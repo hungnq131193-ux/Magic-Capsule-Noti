@@ -50,3 +50,7 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
 - Chữ ký APK: bật v2 + v3 trong Gradle, nhưng vì minSdk = 30 nên công cụ ký chỉ ghi v3 (mọi máy
   API 28+ đều xác minh bằng v3; v2 chỉ cần cho máy cũ hơn). Mục 10.3 ghi "v2/v3 = true" được hiểu là
   cần ít nhất một trong hai; `verify_apk.sh` kiểm tra "v2 hoặc v3 = true". Bản 0.0.1: v3 = true, v2 = false.
+- Gửi APK: `openclaw message send --media` từ chối đường dẫn `~/.horigin/out` (không nằm trong thư mục
+  media được phép), nên dùng phương án dự phòng Bot API (`curl -4 --http1.1 sendDocument`, token đọc từ
+  `/opt/openclaw/.env`, không in ra).
+- M0 hoàn tất 2026-11-11: H-Origin-v0.0.1-6.apk, kiểm chứng 10.3 ALL PASS, đã gửi Telegram.

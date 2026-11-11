@@ -85,3 +85,4 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
 - B8: màu chọn từ bảng 8 màu nền / 8 màu viền (không có bộ chọn màu tự do); màu chữ tự đổi đen/trắng theo nền.
 - Danh sách ứng dụng (chặn popup, không hiện trên đảo) chỉ gồm app có biểu tượng trên màn hình chính.
 - Khi có bong bóng đảo đôi, viên thuốc rộng tự thu hẹp để cả hai không vượt bề ngang màn hình.
+- M2 gửi Telegram 2026-11-12: H-Origin-v0.2.0-12.apk, kiểm chứng 10.3 ALL PASS.

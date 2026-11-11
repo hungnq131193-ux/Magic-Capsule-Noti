@@ -114,8 +114,8 @@ fun AppearanceScreen(settings: SettingsData) {
         SettingSwitch(
             stringResource(R.string.app_handle),
             stringResource(R.string.app_handle_desc),
-            settings.touchHandle,
-        ) { AppSettings.edit { copy(touchHandle = it) } }
+            settings.extendPill,
+        ) { AppSettings.edit { copy(extendPill = it) } }
         HorizontalDivider()
         SettingSlider(label(R.string.app_offset_x, settings.offsetXDp), settings.offsetXDp, -160..160) {
             AppSettings.edit { copy(offsetXDp = it) }

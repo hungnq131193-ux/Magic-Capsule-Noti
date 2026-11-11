@@ -21,8 +21,8 @@ data class Geometry(
     val statusBarPx: Int = 0,
     val screenWPx: Int = 0,
     val landscape: Boolean = false,
-    /** Height of the touch handle zone under the pill; 0 when the pill itself is reachable. */
-    val handlePx: Int = 0,
+    /** Device geometry summary for the debug log (no user data). */
+    val debug: String = "",
 )
 
 object IslandGeometry {
@@ -65,25 +65,24 @@ object IslandGeometry {
         val overCamera = cutout != null &&
             y < cutout.bottom && y + h > cutout.bottom - hole &&
             abs(dp(s.offsetXDp)) < w / 2
-        // The system status bar sits above overlay windows and takes touches inside its area, so a pill
-        // that lies within it gets a handle reaching just below the status bar.
-        val pillBottom = y + h
-        val handle = if (s.touchHandle && pillBottom < statusBar + dp(8)) {
-            max(0, statusBar - pillBottom) + dp(20)
-        } else {
-            0
-        }
+        // The system status bar sits above overlay windows and can take touches inside its area. A
+        // pill that starts inside it is stretched to end a little below it, so its lower part is
+        // always tappable; the content stays vertically centred.
+        val reach = statusBar + dp(12)
+        val fullH = if (s.extendPill && y < statusBar && y + h < reach) reach - y else h
+        val fullCorner = if (s.cornerDp >= 0) min(dp(s.cornerDp), fullH / 2) else fullH / 2
         return Geometry(
             xPx = x,
             yPx = y,
             wPx = w,
-            hPx = h,
-            cornerPx = corner,
+            hPx = fullH,
+            cornerPx = fullCorner,
             gapPx = if (overCamera) hole + dp(8) else 0,
             statusBarPx = statusBar,
             screenWPx = bounds.width(),
             landscape = bounds.width() > bounds.height(),
-            handlePx = handle,
+            debug = "screen=${bounds.width()}x${bounds.height()} statusBar=$statusBar " +
+                "cutout=${cutout?.toShortString() ?: "none"} pill=$y..${y + fullH} (base ${y + h}) w=$w x=$x",
         )
     }
 }

@@ -151,10 +151,7 @@ fun IslandRoot(geo: Geometry, actions: IslandActions) {
             Row(verticalAlignment = Alignment.Top) {
                 val primaryState = rememberUpdatedState(ui.primary)
                 val settingsState = rememberUpdatedState(settings)
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    MainPill(ui, geo, primaryState, settingsState, actions)
-                    if (geo.handlePx > 0 && !ui.expanded) Handle(geo, primaryState, settingsState, actions)
-                }
+                MainPill(ui, geo, primaryState, settingsState, actions)
                 val secondary = ui.secondary
                 if (secondary != null && !ui.expanded) {
                     Spacer(Modifier.width(BUBBLE_GAP_DP.dp))
@@ -230,32 +227,6 @@ private fun Modifier.islandGestures(
             }
         },
     )
-}
-
-/**
- * Grab handle shown just below the status bar when the pill lies inside it, because the system
- * status bar takes every touch within its own area. Behaves exactly like tapping the pill.
- */
-@Composable
-private fun Handle(
-    geo: Geometry,
-    primary: State<IslandContent?>,
-    settings: State<SettingsData>,
-    actions: IslandActions,
-) {
-    val height = with(LocalDensity.current) { geo.handlePx.toDp() }
-    Box(
-        Modifier.size(84.dp, height).islandGestures(primary, settings, actions),
-        contentAlignment = Alignment.BottomCenter,
-    ) {
-        Box(
-            Modifier
-                .padding(bottom = 7.dp)
-                .size(40.dp, 5.dp)
-                .clip(RoundedCornerShape(3.dp))
-                .background(Color(0xCC8E8E93)),
-        )
-    }
 }
 
 // ---------- Compact (pill) ----------

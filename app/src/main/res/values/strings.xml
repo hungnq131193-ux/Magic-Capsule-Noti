@@ -16,7 +16,7 @@
     <string name="home_need_overlay">Chưa có quyền “Hiển thị trên ứng dụng khác”. Đảo không thể hiển thị nếu thiếu quyền này.</string>
     <string name="home_no_notif_access">Đảo thông báo/nhạc/cuộc gọi bị tắt do thiếu quyền Truy cập thông báo. Các đảo khác vẫn hoạt động bình thường.</string>
     <string name="home_open_perms">Mở trang Quyền</string>
-    <string name="home_tips">Chạm vạch nhỏ ngay dưới viên thuốc để mở rộng, giữ lâu để mở ứng dụng này.</string>
+    <string name="home_tips">Chạm viên thuốc để mở rộng, giữ lâu để mở ứng dụng này.</string>
 
     <string name="perm_intro">Chỉ cấp quyền cho tính năng bạn dùng. Trạng thái tự kiểm tra lại khi bạn quay về ứng dụng.</string>
     <string name="perm_open">Mở</string>
@@ -82,7 +82,7 @@
     <string name="fgs_stop">Tắt</string>
     <string name="tile_master">H Origin</string>
 
-    <string name="island_idle_hint">Giữ lâu vạch nhỏ dưới viên thuốc để mở cài đặt</string>
+    <string name="island_idle_hint">Giữ lâu viên thuốc để mở cài đặt</string>
     <string name="island_battery">Pin %1$d%%</string>
     <string name="island_charging">Đang sạc</string>
     <string name="island_unplugged">Đã rút sạc</string>
@@ -152,8 +152,8 @@
     <string name="popup_apps">Ứng dụng bị chặn popup: %1$d</string>
     <string name="popup_apps_desc">Bấm “Chọn ứng dụng” rồi đánh dấu từng ứng dụng muốn chặn (ví dụ Zalo, Messenger).</string>
     <string name="popup_no_apps">Chưa chọn ứng dụng nào nên chưa có popup nào bị chặn.</string>
-    <string name="app_handle">Tay nắm chạm dưới thanh trạng thái</string>
-    <string name="app_handle_desc">Hệ thống giữ mọi thao tác chạm trong vùng thanh trạng thái, nên chạm thẳng vào viên thuốc quanh camera không ăn. Tay nắm là vạch nhỏ ngay dưới viên thuốc: chạm để mở rộng, giữ lâu để mở ứng dụng.</string>
+    <string name="app_handle">Kéo dài viên thuốc để chạm được</string>
+    <string name="app_handle_desc">Hệ thống có thể giữ thao tác chạm trong vùng thanh trạng thái. Khi bật, viên thuốc quanh camera được kéo dài xuống dưới thanh trạng thái một chút để phần dưới của nó luôn chạm được. Tắt nếu máy bạn chạm thẳng vào viên thuốc vẫn ăn.</string>
     <string name="popup_warn_title">Thông báo sẽ biến mất khỏi khay</string>
     <string name="popup_warn_body">Android không cho ứng dụng thường tắt riêng popup của ứng dụng khác. Cách duy nhất là xóa thông báo đó ngay khi nó xuất hiện.
 

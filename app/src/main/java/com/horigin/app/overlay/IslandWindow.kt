@@ -42,6 +42,7 @@ class IslandWindow(private val windowContext: Context) : IslandActions {
     private val geometry = mutableStateOf(Geometry())
     private var root: View? = null
     private var last: Inputs? = null
+    private var loggedGeometry = ""
 
     private data class Inputs(val s: SettingsData, val ui: IslandUiState, val fullscreen: Boolean, val screenOn: Boolean)
 
@@ -127,6 +128,10 @@ class IslandWindow(private val windowContext: Context) : IslandActions {
         val view = root ?: return
         val geo = IslandGeometry.compute(wm, density(), input.s)
         geometry.value = geo
+        if (geo.debug != loggedGeometry) {
+            loggedGeometry = geo.debug
+            DebugLog.log("Geo", geo.debug)
+        }
 
         val hidden = !input.screenOn ||
             (geo.landscape && input.s.hideInLandscape) ||

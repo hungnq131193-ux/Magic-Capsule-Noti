@@ -105,7 +105,7 @@ class NotifListener : NotificationListenerService() {
         if (watched && !block) {
             DebugLog.log("Popup", "skip: ack=${s.popupAck} clearable=${sbn.isClearable}")
         }
-        if (s.popupBlock && !watched) DebugLog.log("Popup", "notification from an app that is not selected")
+        if (s.popupBlock && !watched) DebugLog.log("Popup", "notification from an app that is not selected (selected apps: ${s.popupApps.size})")
         if (!block && !s.notifEnabled) return
 
         val content = IslandContent.Notif(

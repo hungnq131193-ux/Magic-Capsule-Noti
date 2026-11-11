@@ -39,3 +39,11 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
   dùng cho `apksigner`/`aapt2` trong bước kiểm chứng.
 - Tắt sao lưu đám mây và chuyển thiết bị (`allowBackup=false` + `data_extraction_rules.xml`).
 - Kết quả thử 2026-11-11: `assembleDebug lintDebug testDebugUnitTest` chạy thành công với tổ hợp phiên bản trên.
+
+## 2026-11-11 — Ký APK
+- Theo yêu cầu của người dùng, H Origin ký bằng key phát hành của Circle Bar (alias `naviai`,
+  SHA-256 chứng chỉ 5F:59:2B:06…) thay vì tạo keystore mới. Keystore được sao chép vào
+  `~/.horigin/keystore/horigin-release.jks`; agent tạo `~/.horigin/secrets.env` (chmod 600) từ cấu hình
+  build sẵn có của Circle Bar. Không có bí mật nào trong repo.
+- AGP 9 mặc định chỉ tạo unit test cho build type debug; bật lại `testReleaseUnitTest` bằng
+  `android.onlyEnableUnitTestForTheTestedBuildType=false` để giữ đúng lệnh build mục 10.2.

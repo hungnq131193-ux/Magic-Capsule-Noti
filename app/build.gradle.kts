@@ -28,6 +28,8 @@ android {
             storePassword = System.getenv("HORIGIN_KS_PASS")
             keyAlias = System.getenv("HORIGIN_KEY_ALIAS")
             keyPassword = System.getenv("HORIGIN_KEY_PASS")
+            enableV2Signing = true
+            enableV3Signing = true
         }
     }
 

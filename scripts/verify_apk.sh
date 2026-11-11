@@ -16,7 +16,7 @@ check() { if "${@:2}"; then echo "PASS  $1"; else echo "FAIL  $1"; fail=1; fi; }
   check "apksigner: Verifies"      grep -q "^Verifies" <<<"$SIG"
   check "apksigner: v2 = true"     grep -q "APK Signature Scheme v2): true" <<<"$SIG"
   check "apksigner: v3 = true"     grep -q "APK Signature Scheme v3): true" <<<"$SIG"
-  "$BT/aapt2" dump badging "$OUT" | grep -E "^package:|sdkVersion|targetSdkVersion|^application-label:"
+  "$BT/aapt2" dump badging "$OUT" | grep -E "^package:|[sS]dkVersion|^application-label:"
   "$BT/aapt2" dump xmltree "$OUT" --file AndroidManifest.xml > "$MAN"
   check "R1 manifest: no accessibility"   bash -c "! grep -qi 'BIND_ACCESSIBILITY_SERVICE\|AccessibilityService\|accessibilityservice' '$MAN'"
   check "R3 manifest: no INTERNET"        bash -c "! grep -q 'android.permission.INTERNET' '$MAN'"

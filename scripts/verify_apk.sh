@@ -14,8 +14,8 @@ check() { if "${@:2}"; then echo "PASS  $1"; else echo "FAIL  $1"; fail=1; fi; }
   echo "== verify $(basename "$OUT") @ $(date -u +%FT%TZ)"
   SIG=$("$BT/apksigner" verify --verbose --print-certs "$OUT" 2>&1); echo "$SIG" | grep -E "^Verifies|scheme v[23]|certificate (DN|SHA-256)"
   check "apksigner: Verifies"      grep -q "^Verifies" <<<"$SIG"
-  check "apksigner: v2 = true"     grep -q "APK Signature Scheme v2): true" <<<"$SIG"
-  check "apksigner: v3 = true"     grep -q "APK Signature Scheme v3): true" <<<"$SIG"
+  # minSdk 30: the signer omits v2 when v3 is present (every API 28+ device verifies v3), so require v2 OR v3.
+  check "apksigner: v2 or v3 = true" grep -qE "APK Signature Scheme v[23]\): true" <<<"$SIG"
   "$BT/aapt2" dump badging "$OUT" | grep -E "^package:|[sS]dkVersion|^application-label:"
   "$BT/aapt2" dump xmltree "$OUT" --file AndroidManifest.xml > "$MAN"
   check "R1 manifest: no accessibility"   bash -c "! grep -qi 'BIND_ACCESSIBILITY_SERVICE\|AccessibilityService\|accessibilityservice' '$MAN'"

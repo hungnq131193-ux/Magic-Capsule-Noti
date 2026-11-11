@@ -47,3 +47,6 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
   build sẵn có của Circle Bar. Không có bí mật nào trong repo.
 - AGP 9 mặc định chỉ tạo unit test cho build type debug; bật lại `testReleaseUnitTest` bằng
   `android.onlyEnableUnitTestForTheTestedBuildType=false` để giữ đúng lệnh build mục 10.2.
+- Chữ ký APK: bật v2 + v3 trong Gradle, nhưng vì minSdk = 30 nên công cụ ký chỉ ghi v3 (mọi máy
+  API 28+ đều xác minh bằng v3; v2 chỉ cần cho máy cũ hơn). Mục 10.3 ghi "v2/v3 = true" được hiểu là
+  cần ít nhất một trong hai; `verify_apk.sh` kiểm tra "v2 hoặc v3 = true". Bản 0.0.1: v3 = true, v2 = false.

@@ -86,3 +86,10 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
 - Danh sách ứng dụng (chặn popup, không hiện trên đảo) chỉ gồm app có biểu tượng trên màn hình chính.
 - Khi có bong bóng đảo đôi, viên thuốc rộng tự thu hẹp để cả hai không vượt bề ngang màn hình.
 - M2 gửi Telegram 2026-11-12: H-Origin-v0.2.0-12.apk, kiểm chứng 10.3 ALL PASS.
+
+## 2026-11-12 — v0.2.1 (sửa theo phản hồi HONOR)
+- Thêm tay nắm chạm dưới thanh trạng thái (mặc định bật) thay vì đổi mặc định sang "hạ đảo xuống dưới thanh
+  trạng thái": viên thuốc vẫn nằm quanh camera như kế hoạch, vùng chạm thêm chỉ rộng 84dp × ~20dp dưới thanh trạng thái.
+- Nhật ký gỡ lỗi ghi thêm: lần chạm vào đảo (loại đảo, có bị khóa không) và lý do một thông báo của app đã chọn
+  không bị chặn popup. Không ghi tên ứng dụng hay nội dung thông báo.
+- Gửi Telegram: H-Origin-v0.2.1-14.apk, kiểm chứng 10.3 ALL PASS.

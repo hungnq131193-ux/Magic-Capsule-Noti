@@ -23,3 +23,11 @@
 - Đảo cuộc gọi chỉ bắt được ứng dụng đặt category cuộc gọi hoặc dùng CallStyle cho thông báo.
 - Chưa kiểm tra được trên máy ảo: cuộc gọi, tiến trình tải, đo dB (máy ảo không có micro thật), chặn popup,
   các ô Control Center mới (lệnh bấm ô qua dòng lệnh không hoạt động trên máy ảo).
+
+## Phản hồi máy thật: HONOR BRT-AN00, Android 17 (MagicOS), bản 0.2.0 (2026-11-12)
+- Chạm vào viên thuốc quanh camera không mở rộng: giống máy ảo AOSP, thanh trạng thái giữ thao tác chạm.
+  Bản 0.2.1 thêm "tay nắm" (vạch nhỏ ngay dưới thanh trạng thái, dưới viên thuốc), bật mặc định, tắt được ở
+  Giao diện. Trên máy ảo: chạm tay nắm mở rộng, chạm ngoài thu lại, giữ lâu mở app. Chờ xác nhận trên HONOR.
+- Chặn popup cho một ứng dụng cụ thể "không thấy được": chưa rõ là không tìm thấy chỗ chọn ứng dụng hay đã chọn
+  mà popup vẫn hiện. Bản 0.2.1 làm rõ nút "Chọn ứng dụng" và ghi nhật ký lý do (không chứa tên app/nội dung).
+  Chờ nhật ký từ người dùng.

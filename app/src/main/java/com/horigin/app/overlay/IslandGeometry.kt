@@ -21,6 +21,8 @@ data class Geometry(
     val statusBarPx: Int = 0,
     val screenWPx: Int = 0,
     val landscape: Boolean = false,
+    /** Height of the touch handle zone under the pill; 0 when the pill itself is reachable. */
+    val handlePx: Int = 0,
 )
 
 object IslandGeometry {
@@ -63,6 +65,14 @@ object IslandGeometry {
         val overCamera = cutout != null &&
             y < cutout.bottom && y + h > cutout.bottom - hole &&
             abs(dp(s.offsetXDp)) < w / 2
+        // The system status bar sits above overlay windows and takes touches inside its area, so a pill
+        // that lies within it gets a handle reaching just below the status bar.
+        val pillBottom = y + h
+        val handle = if (s.touchHandle && pillBottom < statusBar + dp(8)) {
+            max(0, statusBar - pillBottom) + dp(20)
+        } else {
+            0
+        }
         return Geometry(
             xPx = x,
             yPx = y,
@@ -73,6 +83,7 @@ object IslandGeometry {
             statusBarPx = statusBar,
             screenWPx = bounds.width(),
             landscape = bounds.width() > bounds.height(),
+            handlePx = handle,
         )
     }
 }

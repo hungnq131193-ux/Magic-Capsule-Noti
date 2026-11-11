@@ -179,8 +179,15 @@ fun FeaturesScreen(settings: SettingsData, resumeTick: Int, openPermissions: () 
         }
         ChooseRow(
             stringResource(R.string.popup_apps, settings.popupApps.size),
-            "",
+            stringResource(R.string.popup_apps_desc),
         ) { dialog = DIALOG_POPUP_APPS }
+        if (settings.popupBlock && settings.popupApps.isEmpty()) {
+            Text(
+                stringResource(R.string.popup_no_apps),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
     }
 
     SectionCard {

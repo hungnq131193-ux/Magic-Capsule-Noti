@@ -41,6 +41,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -72,6 +73,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.horigin.app.R
 import com.horigin.app.core.AppSettings
+import com.horigin.app.core.DebugLog
 import com.horigin.app.core.IslandContent
 import com.horigin.app.core.IslandManager
 import com.horigin.app.core.IslandUiState
@@ -147,7 +149,12 @@ fun IslandRoot(geo: Geometry, actions: IslandActions) {
     MaterialTheme(colorScheme = darkColorScheme()) {
         CompositionLocalProvider(LocalStyle provides islandStyle(settings)) {
             Row(verticalAlignment = Alignment.Top) {
-                MainPill(ui, geo, settings, actions)
+                val primaryState = rememberUpdatedState(ui.primary)
+                val settingsState = rememberUpdatedState(settings)
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    MainPill(ui, geo, primaryState, settingsState, actions)
+                    if (geo.handlePx > 0 && !ui.expanded) Handle(geo, primaryState, settingsState, actions)
+                }
                 val secondary = ui.secondary
                 if (secondary != null && !ui.expanded) {
                     Spacer(Modifier.width(BUBBLE_GAP_DP.dp))
@@ -179,13 +186,17 @@ fun PreviewPill(s: SettingsData, width: Dp, height: Dp, corner: Dp) {
 }
 
 @Composable
-private fun MainPill(ui: IslandUiState, geo: Geometry, settings: SettingsData, actions: IslandActions) {
+private fun MainPill(
+    ui: IslandUiState,
+    geo: Geometry,
+    primary: State<IslandContent?>,
+    settings: State<SettingsData>,
+    actions: IslandActions,
+) {
     val style = LocalStyle.current
     val density = LocalDensity.current
     val restCorner = with(density) { geo.cornerPx.toDp() }
     val corner by animateDpAsState(if (ui.expanded) 28.dp else restCorner, label = "corner")
-    val primary by rememberUpdatedState(ui.primary)
-    val currentSettings by rememberUpdatedState(settings)
     val shape = RoundedCornerShape(corner)
     Box(
         Modifier
@@ -193,22 +204,57 @@ private fun MainPill(ui: IslandUiState, geo: Geometry, settings: SettingsData, a
             .clip(shape)
             .background(style.background)
             .then(if (style.border != null) Modifier.border(1.5.dp, style.border, shape) else Modifier)
-            .pointerInput(Unit) {
-                detectTapGestures(
-                    onLongPress = { actions.onLongPress() },
-                    onTap = {
-                        val p = primary
-                        when {
-                            // Blocked interaction: the pill keeps its shape and does nothing.
-                            isTouchLocked(p, currentSettings) -> Unit
-                            p is IslandContent.Notif -> actions.onNotifTap(p)
-                            else -> IslandManager.toggleExpanded()
-                        }
-                    },
-                )
-            },
+            .islandGestures(primary, settings, actions),
     ) {
         if (ui.expanded) Expanded(ui.primary, geo, actions) else Compact(ui.primary, geo, ui.secondary != null)
+    }
+}
+
+/** Tap: expand (or open the notification); long press: open the app. Honours "block interaction". */
+private fun Modifier.islandGestures(
+    primary: State<IslandContent?>,
+    settings: State<SettingsData>,
+    actions: IslandActions,
+): Modifier = pointerInput(Unit) {
+    detectTapGestures(
+        onLongPress = { actions.onLongPress() },
+        onTap = {
+            val p = primary.value
+            val locked = isTouchLocked(p, settings.value)
+            DebugLog.log("Island", "tap kind=${p?.kind ?: "IDLE"} locked=$locked")
+            when {
+                // Blocked interaction: the pill keeps its shape and does nothing.
+                locked -> Unit
+                p is IslandContent.Notif -> actions.onNotifTap(p)
+                else -> IslandManager.toggleExpanded()
+            }
+        },
+    )
+}
+
+/**
+ * Grab handle shown just below the status bar when the pill lies inside it, because the system
+ * status bar takes every touch within its own area. Behaves exactly like tapping the pill.
+ */
+@Composable
+private fun Handle(
+    geo: Geometry,
+    primary: State<IslandContent?>,
+    settings: State<SettingsData>,
+    actions: IslandActions,
+) {
+    val height = with(LocalDensity.current) { geo.handlePx.toDp() }
+    Box(
+        Modifier.size(84.dp, height).islandGestures(primary, settings, actions),
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+        Box(
+            Modifier
+                .padding(bottom = 7.dp)
+                .size(40.dp, 5.dp)
+                .clip(RoundedCornerShape(3.dp))
+                .background(Color(0xCC8E8E93)),
+        )
     }
 }
 

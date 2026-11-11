@@ -16,7 +16,7 @@
     <string name="home_need_overlay">Chưa có quyền “Hiển thị trên ứng dụng khác”. Đảo không thể hiển thị nếu thiếu quyền này.</string>
     <string name="home_no_notif_access">Đảo thông báo/nhạc/cuộc gọi bị tắt do thiếu quyền Truy cập thông báo. Các đảo khác vẫn hoạt động bình thường.</string>
     <string name="home_open_perms">Mở trang Quyền</string>
-    <string name="home_tips">Chạm viên thuốc để mở rộng, giữ lâu để mở ứng dụng này.</string>
+    <string name="home_tips">Chạm vạch nhỏ ngay dưới viên thuốc để mở rộng, giữ lâu để mở ứng dụng này.</string>
 
     <string name="perm_intro">Chỉ cấp quyền cho tính năng bạn dùng. Trạng thái tự kiểm tra lại khi bạn quay về ứng dụng.</string>
     <string name="perm_open">Mở</string>
@@ -82,7 +82,7 @@
     <string name="fgs_stop">Tắt</string>
     <string name="tile_master">H Origin</string>
 
-    <string name="island_idle_hint">Giữ lâu để mở cài đặt</string>
+    <string name="island_idle_hint">Giữ lâu vạch nhỏ dưới viên thuốc để mở cài đặt</string>
     <string name="island_battery">Pin %1$d%%</string>
     <string name="island_charging">Đang sạc</string>
     <string name="island_unplugged">Đã rút sạc</string>
@@ -134,7 +134,7 @@
     <string name="feat_db_calibration">Hiệu chỉnh độ ồn: %1$d dB</string>
     <string name="feat_blocked_apps">Ứng dụng không hiện trên đảo</string>
     <string name="feat_blocked_apps_desc">Đã chọn %1$d ứng dụng. Thông báo của các ứng dụng này không lên đảo.</string>
-    <string name="feat_choose">Chọn</string>
+    <string name="feat_choose">Chọn ứng dụng</string>
 
     <string name="lock_title">Chặn thao tác đảo</string>
     <string name="lock_desc">Khi bật, chạm vào đảo không mở rộng; đảo giữ nguyên dạng viên thuốc. Giữ lâu vẫn mở ứng dụng.</string>
@@ -149,7 +149,11 @@
 
     <string name="popup_title">Chặn popup thông báo</string>
     <string name="popup_desc">Với ứng dụng bạn chọn: nội dung hiện lên đảo và popup của hệ thống không bật ra.</string>
-    <string name="popup_apps">Đã chọn %1$d ứng dụng</string>
+    <string name="popup_apps">Ứng dụng bị chặn popup: %1$d</string>
+    <string name="popup_apps_desc">Bấm “Chọn ứng dụng” rồi đánh dấu từng ứng dụng muốn chặn (ví dụ Zalo, Messenger).</string>
+    <string name="popup_no_apps">Chưa chọn ứng dụng nào nên chưa có popup nào bị chặn.</string>
+    <string name="app_handle">Tay nắm chạm dưới thanh trạng thái</string>
+    <string name="app_handle_desc">Hệ thống giữ mọi thao tác chạm trong vùng thanh trạng thái, nên chạm thẳng vào viên thuốc quanh camera không ăn. Tay nắm là vạch nhỏ ngay dưới viên thuốc: chạm để mở rộng, giữ lâu để mở ứng dụng.</string>
     <string name="popup_warn_title">Thông báo sẽ biến mất khỏi khay</string>
     <string name="popup_warn_body">Android không cho ứng dụng thường tắt riêng popup của ứng dụng khác. Cách duy nhất là xóa thông báo đó ngay khi nó xuất hiện.
 

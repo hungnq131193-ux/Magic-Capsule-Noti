@@ -63,7 +63,10 @@ class IslandWindow(private val windowContext: Context) : IslandActions {
 
     fun attach(): Boolean {
         if (root != null) return true
-        val layout = OutsideTouchLayout(windowContext) { IslandManager.setExpanded(false) }
+        val layout = OutsideTouchLayout(windowContext) {
+            if (IslandManager.uiState.value.expanded) DebugLog.log("Island", "outside touch, collapsing")
+            IslandManager.setExpanded(false)
+        }
         val compose = ComposeView(windowContext).apply {
             setContent { IslandRoot(geometry.value, this@IslandWindow) }
         }

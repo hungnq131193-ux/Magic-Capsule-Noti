@@ -64,13 +64,24 @@ class NotifListener : NotificationListenerService() {
             return
         }
 
-        if (sbn.isOngoing) return
-        if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
+        // Diagnostics below record only which rule applied, never the app or the content.
+        val watched = s.popupBlock && sbn.packageName in s.popupApps
+        if (sbn.isOngoing) {
+            if (watched) DebugLog.log("Popup", "skip: ongoing")
+            return
+        }
+        if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) {
+            if (watched) DebugLog.log("Popup", "skip: group summary")
+            return
+        }
         when (n.category) {
             Notification.CATEGORY_TRANSPORT,
             Notification.CATEGORY_PROGRESS,
             Notification.CATEGORY_SERVICE,
-            -> return
+            -> {
+                if (watched) DebugLog.log("Popup", "skip: category")
+                return
+            }
         }
         if (sbn.packageName in s.notifBlockedApps) return
 
@@ -79,14 +90,22 @@ class NotifListener : NotificationListenerService() {
         if (rankingMap != null && rankingMap.getRanking(sbn.key, ranking) &&
             ranking.importance < NotificationManager.IMPORTANCE_DEFAULT
         ) {
+            if (watched) DebugLog.log("Popup", "skip: silent (importance ${ranking.importance})")
             return
         }
 
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty().trim()
         val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty().trim()
-        if (title.isEmpty() && text.isEmpty()) return
+        if (title.isEmpty() && text.isEmpty()) {
+            if (watched) DebugLog.log("Popup", "skip: no title/text")
+            return
+        }
 
         val block = shouldBlockPopup(s, sbn)
+        if (watched && !block) {
+            DebugLog.log("Popup", "skip: ack=${s.popupAck} clearable=${sbn.isClearable}")
+        }
+        if (s.popupBlock && !watched) DebugLog.log("Popup", "notification from an app that is not selected")
         if (!block && !s.notifEnabled) return
 
         val content = IslandContent.Notif(
@@ -105,6 +124,7 @@ class NotifListener : NotificationListenerService() {
             IslandManager.addRecent(content)
             try {
                 cancelNotification(sbn.key)
+                DebugLog.log("Popup", "shown on island and removed from shade")
             } catch (e: RuntimeException) {
                 selfCancelled.remove(sbn.key)
                 DebugLog.log("Notif", "cancel failed: ${e.javaClass.simpleName}")

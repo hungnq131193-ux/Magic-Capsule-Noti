@@ -111,6 +111,12 @@ fun AppearanceScreen(settings: SettingsData) {
             settings.belowStatusBar,
         ) { AppSettings.edit { copy(belowStatusBar = it) } }
         HorizontalDivider()
+        SettingSwitch(
+            stringResource(R.string.app_handle),
+            stringResource(R.string.app_handle_desc),
+            settings.touchHandle,
+        ) { AppSettings.edit { copy(touchHandle = it) } }
+        HorizontalDivider()
         SettingSlider(label(R.string.app_offset_x, settings.offsetXDp), settings.offsetXDp, -160..160) {
             AppSettings.edit { copy(offsetXDp = it) }
         }

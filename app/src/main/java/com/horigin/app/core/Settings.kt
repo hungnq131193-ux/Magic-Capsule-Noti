@@ -29,6 +29,8 @@ data class SettingsData(
     val hideInFullscreen: Boolean = true,
     val hideInLandscape: Boolean = true,
     val belowStatusBar: Boolean = false,
+    /** Small grab handle just below the status bar, for ROMs where the status bar swallows touches. */
+    val touchHandle: Boolean = true,
     val offsetXDp: Int = 0,
     val offsetYDp: Int = 0,
     val widthDp: Int = 0,
@@ -83,6 +85,7 @@ object AppSettings {
     private val kWidth = intPreferencesKey("width")
     private val kHeight = intPreferencesKey("height")
     private val kCorner = intPreferencesKey("corner")
+    private val kTouchHandle = booleanPreferencesKey("touch_handle")
     private val k2CallEnabled = booleanPreferencesKey("call")
     private val k2ProgressEnabled = booleanPreferencesKey("progress")
     private val k2RamEnabled = booleanPreferencesKey("ram")
@@ -157,6 +160,7 @@ object AppSettings {
             widthDp = p[kWidth] ?: d.widthDp,
             heightDp = p[kHeight] ?: d.heightDp,
             cornerDp = p[kCorner] ?: d.cornerDp,
+            touchHandle = p[kTouchHandle] ?: d.touchHandle,
             callEnabled = p[k2CallEnabled] ?: d.callEnabled,
             progressEnabled = p[k2ProgressEnabled] ?: d.progressEnabled,
             ramEnabled = p[k2RamEnabled] ?: d.ramEnabled,
@@ -198,6 +202,7 @@ object AppSettings {
         p[kWidth] = s.widthDp
         p[kHeight] = s.heightDp
         p[kCorner] = s.cornerDp
+        p[kTouchHandle] = s.touchHandle
         p[k2CallEnabled] = s.callEnabled
         p[k2ProgressEnabled] = s.progressEnabled
         p[k2RamEnabled] = s.ramEnabled

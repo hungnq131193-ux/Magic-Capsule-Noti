@@ -1,7 +1,90 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">H Origin</string>
-    <string name="hello_title">Xin chào, H Origin</string>
-    <string name="hello_body">Bản dựng thử nghiệm đường ống build → ký → gửi → cài. Chưa có tính năng đảo.</string>
-    <string name="hello_version">Phiên bản %1$s (build %2$d)</string>
+
+    <string name="tab_home">Trang chủ</string>
+    <string name="tab_perms">Quyền</string>
+    <string name="tab_features">Tính năng</string>
+    <string name="tab_appearance">Giao diện</string>
+    <string name="tab_about">Giới thiệu</string>
+
+    <string name="home_service">Dịch vụ đảo</string>
+    <string name="home_running">Đang chạy</string>
+    <string name="home_stopped">Đã tắt</string>
+    <string name="home_master">Bật H Origin</string>
+    <string name="home_master_desc">Hiển thị viên thuốc quanh camera. Có thể bật/tắt nhanh bằng ô “H Origin” trong Trung tâm điều khiển.</string>
+    <string name="home_need_overlay">Chưa có quyền “Hiển thị trên ứng dụng khác”. Đảo không thể hiển thị nếu thiếu quyền này.</string>
+    <string name="home_no_notif_access">Đảo thông báo/nhạc/cuộc gọi bị tắt do thiếu quyền Truy cập thông báo. Các đảo khác vẫn hoạt động bình thường.</string>
+    <string name="home_open_perms">Mở trang Quyền</string>
+    <string name="home_tips">Chạm viên thuốc để mở rộng, giữ lâu để mở ứng dụng này.</string>
+
+    <string name="perm_intro">Chỉ cấp quyền cho tính năng bạn dùng. Trạng thái tự kiểm tra lại khi bạn quay về ứng dụng.</string>
+    <string name="perm_open">Mở</string>
+    <string name="perm_granted">✅ Đã cấp</string>
+    <string name="perm_missing">❌ Chưa cấp</string>
+    <string name="perm_unknown">Không tự kiểm tra được</string>
+    <string name="perm_overlay">1. Hiển thị trên ứng dụng khác</string>
+    <string name="perm_overlay_desc">Bắt buộc để vẽ viên thuốc lên màn hình.</string>
+    <string name="perm_notif">2. Truy cập thông báo</string>
+    <string name="perm_notif_desc">Cần cho đảo thông báo, nhạc và cuộc gọi. Nội dung thông báo chỉ xử lý trong bộ nhớ tạm, không lưu, không gửi đi đâu.</string>
+    <string name="perm_notif_restricted">Nếu công tắc bị mờ trên OriginOS: mở Thông tin ứng dụng → nút ⋮ ở góc trên → “Cho phép cài đặt bị hạn chế”, rồi quay lại bật quyền. Nếu máy không cho gỡ hạn chế, ứng dụng vẫn chạy với các đảo không cần thông báo.</string>
+    <string name="perm_open_app_info">Thông tin ứng dụng</string>
+    <string name="perm_battery">3. Bỏ tối ưu hóa pin</string>
+    <string name="perm_battery_desc">Giúp dịch vụ không bị hệ thống tắt khi chạy nền.</string>
+    <string name="perm_autostart">4. Tự khởi chạy / chạy nền</string>
+    <string name="perm_autostart_desc">Trên vivo/iQOO, Xiaomi, OPPO cần bật “Tự khởi chạy” và cho phép tiêu thụ pin nền cao. Nếu không mở đúng trang, ứng dụng sẽ mở Thông tin ứng dụng để bạn tự tìm.</string>
+    <string name="perm_post">5. Quyền thông báo</string>
+    <string name="perm_post_desc">Để hiện thông báo thường trực của dịch vụ (có nút Tắt).</string>
+    <string name="perm_mic">6. Micro</string>
+    <string name="perm_mic_desc">Chỉ cần khi bật đo độ ồn (sẽ có ở bản sau).</string>
+    <string name="perm_lock_title">Khóa ứng dụng trong đa nhiệm</string>
+    <string name="perm_lock_desc">Mở màn hình đa nhiệm, kéo thẻ H Origin xuống (hoặc chạm biểu tượng ở góc thẻ) rồi chọn “Khóa”. Thẻ có hình ổ khóa sẽ không bị dọn khi xóa tất cả.</string>
+
+    <string name="feat_music">Đảo nhạc</string>
+    <string name="feat_music_desc">Ảnh bìa, sóng nhạc và nút điều khiển khi đang phát nhạc.</string>
+    <string name="feat_charge">Đảo sạc</string>
+    <string name="feat_charge_desc">Hiện phần trăm pin 3 giây khi cắm hoặc rút sạc.</string>
+    <string name="feat_notif">Đảo thông báo</string>
+    <string name="feat_notif_desc">Hiện biểu tượng ứng dụng và tiêu đề; chạm để mở thông báo.</string>
+    <string name="feat_notif_seconds">Thời gian hiện thông báo: %1$d giây</string>
+    <string name="feat_dual">Đảo đôi</string>
+    <string name="feat_dual_desc">Hiện thêm bong bóng nhỏ cho mục ưu tiên thứ hai.</string>
+    <string name="feat_fullscreen">Ẩn khi toàn màn hình</string>
+    <string name="feat_fullscreen_desc">Ẩn đảo khi xem video hoặc chơi game toàn màn hình. Tắt nếu đảo bị ẩn nhầm.</string>
+    <string name="feat_landscape">Ẩn khi xoay ngang</string>
+    <string name="feat_landscape_desc">Ẩn đảo khi màn hình nằm ngang.</string>
+    <string name="feat_autostart">Tự chạy khi khởi động máy</string>
+    <string name="feat_autostart_desc">Bật lại dịch vụ sau khi khởi động lại điện thoại.</string>
+    <string name="feat_needs_notif_access">Cần quyền Truy cập thông báo</string>
+
+    <string name="app_hint">Thay đổi áp dụng ngay lên đảo đang chạy.</string>
+    <string name="app_below_sb">Hạ đảo xuống dưới thanh trạng thái</string>
+    <string name="app_below_sb_desc">Dùng khi chạm vào đảo lại kéo khay thông báo xuống.</string>
+    <string name="app_offset_x">Lệch ngang</string>
+    <string name="app_offset_y">Lệch dọc</string>
+    <string name="app_width">Chiều rộng</string>
+    <string name="app_height">Chiều cao</string>
+    <string name="app_corner">Bo góc</string>
+    <string name="app_value_dp">%1$d dp</string>
+    <string name="app_recenter">Căn lại theo camera</string>
+
+    <string name="about_version">Phiên bản %1$s (build %2$d)</string>
+    <string name="about_limits_title">Giới hạn đã biết</string>
+    <string name="about_limit_lock">• Đảo không hiển thị trên màn hình khóa (giới hạn của lớp phủ thông thường, vì ứng dụng không dùng Trợ năng).</string>
+    <string name="about_limit_touch">• Đảo nằm dưới thanh trạng thái của hệ thống: trên một số máy, chạm vào đảo có thể kéo khay thông báo. Khi đó hãy bật “Hạ đảo xuống dưới thanh trạng thái”.</string>
+    <string name="about_limit_privacy">• Ứng dụng không có quyền Internet và không dùng Trợ năng. Nội dung thông báo không được lưu lại.</string>
+    <string name="about_copy_log">Sao chép nhật ký gỡ lỗi</string>
+    <string name="about_log_copied">Đã sao chép nhật ký (không chứa nội dung thông báo)</string>
+
+    <string name="fgs_channel">Dịch vụ đảo</string>
+    <string name="fgs_title">H Origin đang chạy</string>
+    <string name="fgs_text">Chạm để mở cài đặt</string>
+    <string name="fgs_stop">Tắt</string>
+    <string name="tile_master">H Origin</string>
+
+    <string name="island_idle_hint">Giữ lâu để mở cài đặt</string>
+    <string name="island_battery">Pin %1$d%%</string>
+    <string name="island_charging">Đang sạc</string>
+    <string name="island_unplugged">Đã rút sạc</string>
+    <string name="island_on_battery">Đang dùng pin</string>
 </resources>

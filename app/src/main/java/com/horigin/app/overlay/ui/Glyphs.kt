@@ -9,7 +9,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 
-enum class Glyph { PLAY, PAUSE, NEXT, PREVIOUS, BOLT, NOTE, LOCK }
+enum class Glyph { PLAY, PAUSE, NEXT, PREVIOUS, BOLT, NOTE, LOCK, PHONE }
 
 /** Tiny vector icons drawn on a Canvas, so the app needs no icon library. */
 @Composable
@@ -56,6 +56,18 @@ fun GlyphIcon(glyph: Glyph, modifier: Modifier = Modifier, color: Color = Color.
                 drawRect(color, Offset(w * 0.46f, h * 0.14f), Size(w * 0.08f, h * 0.6f))
                 drawRect(color, Offset(w * 0.46f, h * 0.14f), Size(w * 0.3f, h * 0.14f))
             }
+            Glyph.PHONE -> drawArc(
+                color = color,
+                startAngle = 200f,
+                sweepAngle = 140f,
+                useCenter = false,
+                topLeft = Offset(w * 0.1f, h * 0.3f),
+                size = Size(w * 0.8f, h * 0.7f),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(
+                    width = w * 0.2f,
+                    cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                ),
+            )
             Glyph.LOCK -> {
                 drawRoundRect(color, Offset(w * 0.2f, h * 0.44f), Size(w * 0.6f, h * 0.46f), CornerRadius(w * 0.08f))
                 drawArc(

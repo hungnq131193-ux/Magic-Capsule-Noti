@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import com.horigin.app.R
 import com.horigin.app.core.PermissionChecker
 import com.horigin.app.oem.OemIntents
+import com.horigin.app.sources.NoiseSource
 import com.horigin.app.overlay.ui.Glyph
 import com.horigin.app.overlay.ui.GlyphIcon
 import com.horigin.app.ui.common.SectionCard
@@ -100,7 +101,7 @@ fun PermissionWizard(resumeTick: Int) {
         }
     }
 
-    Step(R.string.perm_mic, R.string.perm_mic_desc, granted = null, onOpen = null)
+    Step(R.string.perm_mic, R.string.perm_mic_desc, granted = remember(key) { NoiseSource.hasPermission(context) }, onOpen = null)
 
     SectionCard {
         Text(stringResource(R.string.perm_lock_title), style = MaterialTheme.typography.titleMedium)

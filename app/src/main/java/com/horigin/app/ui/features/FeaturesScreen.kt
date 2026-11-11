@@ -1,25 +1,71 @@
 package com.horigin.app.ui.features
 
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import com.horigin.app.R
 import com.horigin.app.core.AppSettings
 import com.horigin.app.core.PermissionChecker
 import com.horigin.app.core.SettingsData
+import com.horigin.app.overlay.OverlayService
+import com.horigin.app.sources.NoiseSource
+import com.horigin.app.ui.common.AppPickerDialog
 import com.horigin.app.ui.common.SectionCard
 import com.horigin.app.ui.common.SettingSlider
 import com.horigin.app.ui.common.SettingSwitch
 import com.horigin.app.ui.common.WarningCard
 
+private const val DIALOG_NONE = 0
+private const val DIALOG_POPUP_WARNING = 1
+private const val DIALOG_POPUP_APPS = 2
+private const val DIALOG_BLOCKED_APPS = 3
+
 @Composable
 fun FeaturesScreen(settings: SettingsData, resumeTick: Int, openPermissions: () -> Unit) {
     val context = LocalContext.current
     val notifAccess = remember(resumeTick) { PermissionChecker.hasNotificationAccess(context) }
+    val running by OverlayService.running.collectAsState()
+    val micActive by OverlayService.micActive.collectAsState()
+    var dialog by remember { mutableIntStateOf(DIALOG_NONE) }
+
+    // The microphone permission is requested only at the moment the noise meter is switched on.
+    val micLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            AppSettings.edit { copy(dbEnabled = true) }
+            OverlayService.refresh(context)
+        }
+    }
+
+    fun needsAccess(on: Boolean) {
+        if (on && !notifAccess) openPermissions()
+    }
+    val accessDesc: @Composable (Int) -> String = { normal ->
+        stringResource(if (notifAccess) normal else R.string.feat_needs_notif_access)
+    }
 
     if (!notifAccess) {
         WarningCard(stringResource(R.string.home_no_notif_access)) {
@@ -28,24 +74,33 @@ fun FeaturesScreen(settings: SettingsData, resumeTick: Int, openPermissions: () 
     }
 
     SectionCard {
-        // Turning on a feature that needs notification access sends the user to the permission page.
-        fun needsAccess(on: Boolean) {
-            if (on && !notifAccess) openPermissions()
+        Text(stringResource(R.string.feat_section_islands), style = MaterialTheme.typography.labelLarge)
+        SettingSwitch(stringResource(R.string.feat_call), accessDesc(R.string.feat_call_desc), settings.callEnabled) {
+            AppSettings.edit { copy(callEnabled = it) }
+            needsAccess(it)
         }
+        HorizontalDivider()
         SettingSwitch(
-            stringResource(R.string.feat_music),
-            stringResource(if (notifAccess) R.string.feat_music_desc else R.string.feat_needs_notif_access),
-            settings.musicEnabled,
+            stringResource(R.string.feat_progress),
+            accessDesc(R.string.feat_progress_desc),
+            settings.progressEnabled,
         ) {
+            AppSettings.edit { copy(progressEnabled = it) }
+            needsAccess(it)
+        }
+        HorizontalDivider()
+        SettingSwitch(stringResource(R.string.feat_music), accessDesc(R.string.feat_music_desc), settings.musicEnabled) {
             AppSettings.edit { copy(musicEnabled = it) }
             needsAccess(it)
         }
         HorizontalDivider()
         SettingSwitch(
-            stringResource(R.string.feat_notif),
-            stringResource(if (notifAccess) R.string.feat_notif_desc else R.string.feat_needs_notif_access),
-            settings.notifEnabled,
-        ) {
+            stringResource(R.string.feat_charge),
+            stringResource(R.string.feat_charge_desc),
+            settings.chargeEnabled,
+        ) { AppSettings.edit { copy(chargeEnabled = it) } }
+        HorizontalDivider()
+        SettingSwitch(stringResource(R.string.feat_notif), accessDesc(R.string.feat_notif_desc), settings.notifEnabled) {
             AppSettings.edit { copy(notifEnabled = it) }
             needsAccess(it)
         }
@@ -54,21 +109,82 @@ fun FeaturesScreen(settings: SettingsData, resumeTick: Int, openPermissions: () 
             settings.notifSeconds,
             2..10,
         ) { AppSettings.edit { copy(notifSeconds = it) } }
+        ChooseRow(
+            stringResource(R.string.feat_blocked_apps),
+            stringResource(R.string.feat_blocked_apps_desc, settings.notifBlockedApps.size),
+        ) { dialog = DIALOG_BLOCKED_APPS }
         HorizontalDivider()
-        SettingSwitch(
-            stringResource(R.string.feat_charge),
-            stringResource(R.string.feat_charge_desc),
-            settings.chargeEnabled,
-        ) { AppSettings.edit { copy(chargeEnabled = it) } }
+        SettingSwitch(stringResource(R.string.feat_ram), stringResource(R.string.feat_ram_desc), settings.ramEnabled) {
+            AppSettings.edit { copy(ramEnabled = it) }
+        }
         HorizontalDivider()
-        SettingSwitch(
-            stringResource(R.string.feat_dual),
-            stringResource(R.string.feat_dual_desc),
-            settings.dualIsland,
-        ) { AppSettings.edit { copy(dualIsland = it) } }
+        SettingSwitch(stringResource(R.string.feat_db), stringResource(R.string.feat_db_desc), settings.dbEnabled) { on ->
+            when {
+                !on -> AppSettings.edit { copy(dbEnabled = false) }
+                NoiseSource.hasPermission(context) -> {
+                    AppSettings.edit { copy(dbEnabled = true) }
+                    OverlayService.refresh(context)
+                }
+                else -> micLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            }
+        }
+        if (settings.dbEnabled) {
+            if (running && !micActive) {
+                Text(
+                    stringResource(R.string.feat_db_inactive),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            SettingSlider(
+                stringResource(R.string.feat_db_calibration, settings.dbCalibration),
+                settings.dbCalibration,
+                -30..30,
+            ) { AppSettings.edit { copy(dbCalibration = it) } }
+        }
+        HorizontalDivider()
+        SettingSwitch(stringResource(R.string.feat_dual), stringResource(R.string.feat_dual_desc), settings.dualIsland) {
+            AppSettings.edit { copy(dualIsland = it) }
+        }
     }
 
     SectionCard {
+        SettingSwitch(stringResource(R.string.lock_title), stringResource(R.string.lock_desc), settings.touchLock) {
+            AppSettings.edit { copy(touchLock = it) }
+        }
+        if (settings.touchLock) {
+            Text(stringResource(R.string.lock_types), style = MaterialTheme.typography.labelLarge)
+            LockRow(R.string.lock_music, settings.lockMusic) { AppSettings.edit { copy(lockMusic = it) } }
+            LockRow(R.string.lock_call, settings.lockCall) { AppSettings.edit { copy(lockCall = it) } }
+            LockRow(R.string.lock_progress, settings.lockProgress) { AppSettings.edit { copy(lockProgress = it) } }
+            LockRow(R.string.lock_notif, settings.lockNotif) { AppSettings.edit { copy(lockNotif = it) } }
+            LockRow(R.string.lock_charge, settings.lockCharge) { AppSettings.edit { copy(lockCharge = it) } }
+            LockRow(R.string.lock_ram, settings.lockRam) { AppSettings.edit { copy(lockRam = it) } }
+            LockRow(R.string.lock_db, settings.lockDb) { AppSettings.edit { copy(lockDb = it) } }
+        }
+    }
+
+    SectionCard {
+        SettingSwitch(
+            stringResource(R.string.popup_title),
+            accessDesc(R.string.popup_desc),
+            settings.popupBlock,
+        ) { on ->
+            when {
+                !on -> AppSettings.edit { copy(popupBlock = false) }
+                !notifAccess -> openPermissions()
+                // The consequence must be accepted every time before this is switched on.
+                else -> dialog = DIALOG_POPUP_WARNING
+            }
+        }
+        ChooseRow(
+            stringResource(R.string.popup_apps, settings.popupApps.size),
+            "",
+        ) { dialog = DIALOG_POPUP_APPS }
+    }
+
+    SectionCard {
+        Text(stringResource(R.string.feat_section_behavior), style = MaterialTheme.typography.labelLarge)
         SettingSwitch(
             stringResource(R.string.feat_fullscreen),
             stringResource(R.string.feat_fullscreen_desc),
@@ -86,5 +202,67 @@ fun FeaturesScreen(settings: SettingsData, resumeTick: Int, openPermissions: () 
             stringResource(R.string.feat_autostart_desc),
             settings.autoStart,
         ) { AppSettings.edit { copy(autoStart = it) } }
+    }
+
+    when (dialog) {
+        DIALOG_POPUP_WARNING -> AlertDialog(
+            onDismissRequest = { dialog = DIALOG_NONE },
+            title = { Text(stringResource(R.string.popup_warn_title)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text(stringResource(R.string.popup_warn_body))
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    AppSettings.edit { copy(popupBlock = true, popupAck = true) }
+                    dialog = if (settings.popupApps.isEmpty()) DIALOG_POPUP_APPS else DIALOG_NONE
+                }) { Text(stringResource(R.string.popup_warn_ok)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { dialog = DIALOG_NONE }) { Text(stringResource(R.string.cancel)) }
+            },
+        )
+        DIALOG_POPUP_APPS -> AppPickerDialog(
+            title = stringResource(R.string.popup_title),
+            selected = settings.popupApps,
+            onChange = { AppSettings.edit { copy(popupApps = it) } },
+            onClose = { dialog = DIALOG_NONE },
+        )
+        DIALOG_BLOCKED_APPS -> AppPickerDialog(
+            title = stringResource(R.string.feat_blocked_apps),
+            selected = settings.notifBlockedApps,
+            onChange = { AppSettings.edit { copy(notifBlockedApps = it) } },
+            onClose = { dialog = DIALOG_NONE },
+        )
+    }
+}
+
+@Composable
+private fun ChooseRow(title: String, description: String, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyMedium)
+            if (description.isNotEmpty()) {
+                Text(
+                    description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        OutlinedButton(onClick = onClick) { Text(stringResource(R.string.feat_choose)) }
+    }
+}
+
+@Composable
+private fun LockRow(title: Int, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(stringResource(title), style = MaterialTheme.typography.bodyMedium)
+        androidx.compose.material3.Switch(checked = checked, onCheckedChange = onChange)
     }
 }

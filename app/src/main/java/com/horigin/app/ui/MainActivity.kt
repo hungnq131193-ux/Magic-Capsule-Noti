@@ -48,7 +48,13 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         AppSettings.init(applicationContext)
         setContent {
-            MaterialTheme(colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
+            val settings by AppSettings.state.collectAsState()
+            val dark = when (settings.theme) {
+                1 -> false
+                2 -> true
+                else -> isSystemInDarkTheme()
+            }
+            MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
                 Surface(Modifier.fillMaxSize()) { AppContent(resumeTick.intValue) }
             }
         }
@@ -61,6 +67,8 @@ class MainActivity : ComponentActivity() {
         if (AppSettings.state.value.masterEnabled && !OverlayService.running.value && PermissionChecker.canOverlay(this)) {
             OverlayService.start(this)
         }
+        // The microphone foreground type can only be (re)acquired while the app is in front.
+        OverlayService.refresh(this)
     }
 }
 

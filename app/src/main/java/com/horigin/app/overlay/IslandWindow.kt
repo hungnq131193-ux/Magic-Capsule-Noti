@@ -163,7 +163,11 @@ class IslandWindow(private val windowContext: Context) : IslandActions {
 
     override fun onNotifTap(notif: IslandContent.Notif) {
         IslandManager.hide(IslandKind.NOTIF)
-        val intent = notif.contentIntent ?: return
+        send(notif.contentIntent)
+    }
+
+    override fun send(intent: PendingIntent?) {
+        if (intent == null) return
         try {
             if (Build.VERSION.SDK_INT >= 34) {
                 val options = ActivityOptions.makeBasic()
@@ -173,9 +177,9 @@ class IslandWindow(private val windowContext: Context) : IslandActions {
                 intent.send()
             }
         } catch (e: PendingIntent.CanceledException) {
-            DebugLog.log("Island", "content intent cancelled")
+            DebugLog.log("Island", "pending intent cancelled")
         } catch (e: RuntimeException) {
-            DebugLog.log("Island", "content intent failed: ${e.javaClass.simpleName}")
+            DebugLog.log("Island", "pending intent failed: ${e.javaClass.simpleName}")
         }
     }
 }

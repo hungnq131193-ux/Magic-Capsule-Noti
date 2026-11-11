@@ -2,23 +2,33 @@ package com.horigin.app.sources
 
 import android.app.Notification
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.graphics.Bitmap
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import androidx.core.graphics.drawable.toBitmap
+import androidx.core.os.BundleCompat
 import com.horigin.app.core.AppSettings
 import com.horigin.app.core.DebugLog
 import com.horigin.app.core.IslandContent
+import com.horigin.app.core.IslandKind
 import com.horigin.app.core.IslandManager
+import com.horigin.app.core.SettingsData
 import com.horigin.app.overlay.OverlayService
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * Feeds the notification island. Notification content stays in RAM (IslandManager) only: nothing
- * here writes it to disk, and DebugLog calls never include titles, texts or package names.
+ * Feeds the notification, call and transfer-progress islands. Notification content stays in RAM
+ * (IslandManager) only: nothing here writes it to disk, and DebugLog calls never include titles,
+ * texts or package names.
  */
 class NotifListener : NotificationListenerService() {
+    /** Keys this app cancelled itself (popup blocking), so their removal must not hide the island. */
+    private val selfCancelled = HashSet<String>()
+
+    /** Progress notifications already announced as finished, to avoid repeating "done". */
+    private val completed = HashSet<String>()
 
     override fun onListenerConnected() {
         _connected.value = true
@@ -34,21 +44,35 @@ class NotifListener : NotificationListenerService() {
 
     override fun onNotificationPosted(sbn: StatusBarNotification, rankingMap: RankingMap?) {
         if (!OverlayService.running.value) return
-        val settings = AppSettings.state.value
-        if (!settings.notifEnabled) return
-        if (sbn.packageName == packageName || sbn.isOngoing) return
+        if (sbn.packageName == packageName) return
         val n = sbn.notification ?: return
+        val s = AppSettings.state.value
+        val extras = n.extras
+
+        if (isCall(n)) {
+            if (s.callEnabled) IslandManager.show(callContent(sbn, n))
+            return
+        }
+        if (extras.containsKey(Notification.EXTRA_MEDIA_SESSION)) return
+
+        val max = extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0)
+        if (max > 0) {
+            val indeterminate = extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false)
+            if (!indeterminate && s.progressEnabled) {
+                onProgress(sbn, extras.getInt(Notification.EXTRA_PROGRESS, 0) * 100L / max)
+            }
+            return
+        }
+
+        if (sbn.isOngoing) return
         if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
         when (n.category) {
-            Notification.CATEGORY_CALL,
             Notification.CATEGORY_TRANSPORT,
             Notification.CATEGORY_PROGRESS,
             Notification.CATEGORY_SERVICE,
             -> return
         }
-        val extras = n.extras
-        if (extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0) > 0) return
-        if (extras.containsKey(Notification.EXTRA_MEDIA_SESSION)) return
+        if (sbn.packageName in s.notifBlockedApps) return
 
         // Only notifications that would alert the user; silent ones stay in the shade.
         val ranking = Ranking()
@@ -62,20 +86,95 @@ class NotifListener : NotificationListenerService() {
         val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty().trim()
         if (title.isEmpty() && text.isEmpty()) return
 
-        IslandManager.show(
-            IslandContent.Notif(
-                key = sbn.key,
-                icon = appIcon(sbn.packageName),
-                title = title.ifEmpty { text },
-                text = if (title.isEmpty()) "" else text,
-                contentIntent = n.contentIntent,
-            ),
-            settings.notifSeconds.coerceIn(1, 30) * 1000L,
+        val block = shouldBlockPopup(s, sbn)
+        if (!block && !s.notifEnabled) return
+
+        val content = IslandContent.Notif(
+            key = sbn.key,
+            icon = appIcon(sbn.packageName),
+            title = title.ifEmpty { text },
+            text = if (title.isEmpty()) "" else text,
+            contentIntent = n.contentIntent,
         )
+        IslandManager.show(content, s.notifSeconds.coerceIn(1, 30) * 1000L)
+
+        if (block) {
+            // Removing the notification is the only way a normal app can suppress another app's
+            // heads-up popup. The content stays reachable from the island's recent list (RAM only).
+            selfCancelled.add(sbn.key)
+            IslandManager.addRecent(content)
+            try {
+                cancelNotification(sbn.key)
+            } catch (e: RuntimeException) {
+                selfCancelled.remove(sbn.key)
+                DebugLog.log("Notif", "cancel failed: ${e.javaClass.simpleName}")
+            }
+        }
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
-        IslandManager.hideNotif(sbn.key)
+        val key = sbn.key
+        if (selfCancelled.remove(key)) return
+        IslandManager.hideNotif(key)
+        IslandManager.hideIfKey(IslandKind.CALL, key)
+        completed.remove(key)
+        val progress = IslandManager.current(IslandKind.PROGRESS) as? IslandContent.Progress
+        if (progress != null && progress.key == key && !progress.done) {
+            IslandManager.show(progress.copy(percent = 100, done = true), DONE_MS)
+        }
+    }
+
+    /** Popup blocking never touches calls, ongoing or system notifications (filtered before / here). */
+    private fun shouldBlockPopup(s: SettingsData, sbn: StatusBarNotification): Boolean =
+        s.popupBlock && s.popupAck &&
+            sbn.packageName in s.popupApps &&
+            sbn.isClearable &&
+            sbn.packageName !in SYSTEM_PACKAGES
+
+    private fun onProgress(sbn: StatusBarNotification, percentLong: Long) {
+        val percent = percentLong.coerceIn(0, 100).toInt()
+        val title = sbn.notification.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty().trim()
+        val content = IslandContent.Progress(sbn.key, appIcon(sbn.packageName), title, percent, done = percent >= 100)
+        if (content.done) {
+            if (completed.add(sbn.key)) IslandManager.show(content, DONE_MS)
+        } else {
+            completed.remove(sbn.key)
+            IslandManager.show(content)
+        }
+    }
+
+    private fun isCall(n: Notification): Boolean =
+        n.category == Notification.CATEGORY_CALL ||
+            n.extras.getString(Notification.EXTRA_TEMPLATE) == CALL_STYLE_TEMPLATE
+
+    private fun callContent(sbn: StatusBarNotification, n: Notification): IslandContent.Call {
+        val extras = n.extras
+        fun intent(key: String): PendingIntent? = try {
+            BundleCompat.getParcelable(extras, key, PendingIntent::class.java)
+        } catch (e: RuntimeException) {
+            null
+        }
+        val answer = intent(EXTRA_ANSWER_INTENT)
+        val decline = intent(EXTRA_DECLINE_INTENT)
+        val hangUp = intent(EXTRA_HANG_UP_INTENT)
+        val others = if (answer == null && decline == null && hangUp == null) {
+            n.actions.orEmpty().filter { it.actionIntent != null && !it.title.isNullOrBlank() }.take(3)
+                .map { IslandContent.CallAction(it.title.toString(), it.actionIntent) }
+        } else {
+            emptyList()
+        }
+        val chronometer = extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER, false)
+        return IslandContent.Call(
+            key = sbn.key,
+            icon = appIcon(sbn.packageName),
+            name = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty().trim(),
+            subtitle = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty().trim(),
+            sinceMs = if (chronometer && n.`when` > 0) n.`when` else null,
+            answer = answer,
+            decline = decline,
+            hangUp = hangUp,
+            otherActions = others,
+        )
     }
 
     private fun appIcon(pkg: String): Bitmap? = try {
@@ -86,6 +185,16 @@ class NotifListener : NotificationListenerService() {
 
     companion object {
         private const val ICON_PX = 96
+        private const val DONE_MS = 2000L
+        private const val CALL_STYLE_TEMPLATE = "android.app.Notification\$CallStyle"
+
+        // Literal keys of Notification.EXTRA_*_INTENT (API 31) so API 30 needs no special casing.
+        private const val EXTRA_ANSWER_INTENT = "android.answerIntent"
+        private const val EXTRA_DECLINE_INTENT = "android.declineIntent"
+        private const val EXTRA_HANG_UP_INTENT = "android.hangUpIntent"
+
+        private val SYSTEM_PACKAGES = setOf("android", "com.android.systemui", "com.android.settings")
+
         private val _connected = MutableStateFlow(false)
         val connected: StateFlow<Boolean> = _connected
     }

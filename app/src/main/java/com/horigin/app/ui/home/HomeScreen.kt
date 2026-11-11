@@ -69,4 +69,6 @@ fun HomeScreen(settings: SettingsData, running: Boolean, resumeTick: Int, openPe
             TextButton(onClick = openPermissions) { Text(stringResource(R.string.home_open_perms)) }
         }
     }
+
+    DeviceInfoCards()
 }

@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -33,6 +34,35 @@ data class SettingsData(
     val widthDp: Int = 0,
     val heightDp: Int = 0,
     val cornerDp: Int = -1,
+    // M2 features
+    val callEnabled: Boolean = true,
+    val progressEnabled: Boolean = true,
+    val ramEnabled: Boolean = false,
+    val dbEnabled: Boolean = false,
+    val dbCalibration: Int = 0,
+    /** Master "block interaction" switch; the per-type switches below apply only while it is on. */
+    val touchLock: Boolean = false,
+    val lockMusic: Boolean = true,
+    val lockCall: Boolean = true,
+    val lockProgress: Boolean = true,
+    val lockNotif: Boolean = true,
+    val lockCharge: Boolean = true,
+    val lockRam: Boolean = true,
+    val lockDb: Boolean = true,
+    val popupBlock: Boolean = false,
+    /** True once the user has read and accepted the popup-block warning. */
+    val popupAck: Boolean = false,
+    val popupApps: Set<String> = emptySet(),
+    val notifBlockedApps: Set<String> = emptySet(),
+    // Appearance
+    val bgColor: Int = 0xFF000000.toInt(),
+    /** 0 = no border. */
+    val borderColor: Int = 0,
+    val opacity: Int = 100,
+    /** 0 slow, 1 medium, 2 fast. */
+    val animSpeed: Int = 1,
+    /** 0 follow system, 1 light, 2 dark. */
+    val theme: Int = 0,
 )
 
 private val Context.settingsStore: DataStore<Preferences> by preferencesDataStore("settings")
@@ -53,6 +83,28 @@ object AppSettings {
     private val kWidth = intPreferencesKey("width")
     private val kHeight = intPreferencesKey("height")
     private val kCorner = intPreferencesKey("corner")
+    private val k2CallEnabled = booleanPreferencesKey("call")
+    private val k2ProgressEnabled = booleanPreferencesKey("progress")
+    private val k2RamEnabled = booleanPreferencesKey("ram")
+    private val k2DbEnabled = booleanPreferencesKey("db")
+    private val k2TouchLock = booleanPreferencesKey("touch_lock")
+    private val k2LockMusic = booleanPreferencesKey("lock_music")
+    private val k2LockCall = booleanPreferencesKey("lock_call")
+    private val k2LockProgress = booleanPreferencesKey("lock_progress")
+    private val k2LockNotif = booleanPreferencesKey("lock_notif")
+    private val k2LockCharge = booleanPreferencesKey("lock_charge")
+    private val k2LockRam = booleanPreferencesKey("lock_ram")
+    private val k2LockDb = booleanPreferencesKey("lock_db")
+    private val k2PopupBlock = booleanPreferencesKey("popup_block")
+    private val k2PopupAck = booleanPreferencesKey("popup_ack")
+    private val k2DbCalibration = intPreferencesKey("db_calibration")
+    private val k2BgColor = intPreferencesKey("bg_color")
+    private val k2BorderColor = intPreferencesKey("border_color")
+    private val k2Opacity = intPreferencesKey("opacity")
+    private val k2AnimSpeed = intPreferencesKey("anim_speed")
+    private val k2Theme = intPreferencesKey("theme")
+    private val k2PopupApps = stringSetPreferencesKey("popup_apps")
+    private val k2NotifBlockedApps = stringSetPreferencesKey("notif_blocked_apps")
 
     // Single-threaded so edits are applied in the order they were requested.
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
@@ -105,6 +157,28 @@ object AppSettings {
             widthDp = p[kWidth] ?: d.widthDp,
             heightDp = p[kHeight] ?: d.heightDp,
             cornerDp = p[kCorner] ?: d.cornerDp,
+            callEnabled = p[k2CallEnabled] ?: d.callEnabled,
+            progressEnabled = p[k2ProgressEnabled] ?: d.progressEnabled,
+            ramEnabled = p[k2RamEnabled] ?: d.ramEnabled,
+            dbEnabled = p[k2DbEnabled] ?: d.dbEnabled,
+            touchLock = p[k2TouchLock] ?: d.touchLock,
+            lockMusic = p[k2LockMusic] ?: d.lockMusic,
+            lockCall = p[k2LockCall] ?: d.lockCall,
+            lockProgress = p[k2LockProgress] ?: d.lockProgress,
+            lockNotif = p[k2LockNotif] ?: d.lockNotif,
+            lockCharge = p[k2LockCharge] ?: d.lockCharge,
+            lockRam = p[k2LockRam] ?: d.lockRam,
+            lockDb = p[k2LockDb] ?: d.lockDb,
+            popupBlock = p[k2PopupBlock] ?: d.popupBlock,
+            popupAck = p[k2PopupAck] ?: d.popupAck,
+            dbCalibration = p[k2DbCalibration] ?: d.dbCalibration,
+            bgColor = p[k2BgColor] ?: d.bgColor,
+            borderColor = p[k2BorderColor] ?: d.borderColor,
+            opacity = p[k2Opacity] ?: d.opacity,
+            animSpeed = p[k2AnimSpeed] ?: d.animSpeed,
+            theme = p[k2Theme] ?: d.theme,
+            popupApps = p[k2PopupApps] ?: d.popupApps,
+            notifBlockedApps = p[k2NotifBlockedApps] ?: d.notifBlockedApps,
         )
     }
 
@@ -124,5 +198,27 @@ object AppSettings {
         p[kWidth] = s.widthDp
         p[kHeight] = s.heightDp
         p[kCorner] = s.cornerDp
+        p[k2CallEnabled] = s.callEnabled
+        p[k2ProgressEnabled] = s.progressEnabled
+        p[k2RamEnabled] = s.ramEnabled
+        p[k2DbEnabled] = s.dbEnabled
+        p[k2TouchLock] = s.touchLock
+        p[k2LockMusic] = s.lockMusic
+        p[k2LockCall] = s.lockCall
+        p[k2LockProgress] = s.lockProgress
+        p[k2LockNotif] = s.lockNotif
+        p[k2LockCharge] = s.lockCharge
+        p[k2LockRam] = s.lockRam
+        p[k2LockDb] = s.lockDb
+        p[k2PopupBlock] = s.popupBlock
+        p[k2PopupAck] = s.popupAck
+        p[k2DbCalibration] = s.dbCalibration
+        p[k2BgColor] = s.bgColor
+        p[k2BorderColor] = s.borderColor
+        p[k2Opacity] = s.opacity
+        p[k2AnimSpeed] = s.animSpeed
+        p[k2Theme] = s.theme
+        p[k2PopupApps] = s.popupApps
+        p[k2NotifBlockedApps] = s.notifBlockedApps
     }
 }

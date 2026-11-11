@@ -24,7 +24,10 @@ import com.horigin.app.core.IslandKind
 import com.horigin.app.core.IslandManager
 import com.horigin.app.core.PermissionChecker
 import com.horigin.app.sources.BatterySource
+import com.horigin.app.core.IslandContent
 import com.horigin.app.sources.MediaSource
+import com.horigin.app.sources.NoiseSource
+import com.horigin.app.sources.RamSource
 import com.horigin.app.sources.NotifListener
 import com.horigin.app.tiles.MasterTile
 import com.horigin.app.ui.MainActivity
@@ -33,7 +36,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 /** Foreground service that keeps the island overlay alive. */
@@ -43,6 +50,10 @@ class OverlayService : Service() {
     private var detector: FullscreenDetector? = null
     private var battery: BatterySource? = null
     private var detectorOn = false
+    private var notification: Notification? = null
+    private var micRequested = false
+
+    private data class InfoInputs(val ram: Boolean, val db: Boolean, val active: Boolean, val mic: Boolean)
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -58,7 +69,7 @@ class OverlayService : Service() {
     override fun onCreate() {
         super.onCreate()
         AppSettings.init(applicationContext)
-        startInForeground()
+        applyForeground(mic = false)
         if (!PermissionChecker.canOverlay(this)) {
             DebugLog.log("Service", "no overlay permission, stopping")
             stopSelf()
@@ -97,6 +108,39 @@ class OverlayService : Service() {
                 if (!s.musicEnabled) IslandManager.hide(IslandKind.MEDIA) else MediaSource.refresh()
                 if (!s.chargeEnabled) IslandManager.hide(IslandKind.CHARGE)
                 if (!s.notifEnabled) IslandManager.hide(IslandKind.NOTIF)
+                if (!s.callEnabled) IslandManager.hide(IslandKind.CALL)
+                if (!s.progressEnabled) IslandManager.hide(IslandKind.PROGRESS)
+                // The microphone foreground type is only added while the noise meter is switched on.
+                val wantMic = s.dbEnabled && NoiseSource.hasPermission(this@OverlayService)
+                if (wantMic != micRequested) {
+                    micRequested = wantMic
+                    applyForeground(wantMic)
+                }
+            }
+        }
+        scope.launch {
+            combine(
+                AppSettings.state,
+                IslandManager.screenOn,
+                IslandManager.fullscreen,
+                micActive,
+            ) { s, on, fs, mic ->
+                InfoInputs(s.ramEnabled, s.dbEnabled, on && !(fs && s.hideInFullscreen), mic)
+            }.distinctUntilChanged().collectLatest { i ->
+                // Sampling runs only while the island is on screen; it stops with the screen off.
+                if (i.db && i.active && i.mic) NoiseSource.start(this@OverlayService) else NoiseSource.stop()
+                if (!i.ram && !i.db) {
+                    IslandManager.hide(IslandKind.INFO)
+                    return@collectLatest
+                }
+                if (!i.active) return@collectLatest
+                while (true) {
+                    val ram = if (i.ram) RamSource.read(this@OverlayService) else null
+                    IslandManager.show(
+                        IslandContent.Info(ram?.first, ram?.second ?: 0L, i.db, NoiseSource.level.value),
+                    )
+                    delay(1000)
+                }
             }
         }
         _running.value = true
@@ -109,6 +153,9 @@ class OverlayService : Service() {
             AppSettings.edit { copy(masterEnabled = false) }
             stopSelf()
             return START_NOT_STICKY
+        }
+        if (intent?.action == ACTION_REFRESH && micRequested && !micActive.value) {
+            applyForeground(mic = true)
         }
         return START_STICKY
     }
@@ -128,6 +175,8 @@ class OverlayService : Service() {
             }
         }
         battery?.stop()
+        NoiseSource.stop()
+        _micActive.value = false
         MediaSource.stop()
         detector?.detach()
         window?.detach()
@@ -139,7 +188,29 @@ class OverlayService : Service() {
         super.onDestroy()
     }
 
-    private fun startInForeground() {
+    /**
+     * (Re)enters the foreground. The microphone type can only be added while the app is in a state
+     * that allows it (app or tile in front); when the system refuses, the service keeps running
+     * without the noise meter and tries again the next time the app is opened.
+     */
+    private fun applyForeground(mic: Boolean) {
+        val n = notification ?: buildNotification().also { notification = it }
+        val base = if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
+        if (mic) {
+            try {
+                startForeground(NOTIFICATION_ID, n, base or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+                _micActive.value = true
+                DebugLog.log("Service", "microphone type active")
+                return
+            } catch (e: Exception) {
+                DebugLog.log("Service", "microphone type refused: ${e.javaClass.simpleName}")
+            }
+        }
+        _micActive.value = false
+        if (base != 0) startForeground(NOTIFICATION_ID, n, base) else startForeground(NOTIFICATION_ID, n)
+    }
+
+    private fun buildNotification(): Notification {
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL_ID, getString(R.string.fgs_channel), NotificationManager.IMPORTANCE_MIN)
@@ -151,7 +222,7 @@ class OverlayService : Service() {
         val stop = PendingIntent.getService(
             this, 1, Intent(this, OverlayService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE,
         )
-        val notification = Notification.Builder(this, CHANNEL_ID)
+        return Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_island)
             .setContentTitle(getString(R.string.fgs_title))
             .setContentText(getString(R.string.fgs_text))
@@ -159,20 +230,31 @@ class OverlayService : Service() {
             .setOngoing(true)
             .addAction(Notification.Action.Builder(null, getString(R.string.fgs_stop), stop).build())
             .build()
-        if (Build.VERSION.SDK_INT >= 34) {
-            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
-        }
     }
 
     companion object {
         const val ACTION_STOP = "com.horigin.app.action.STOP"
+        const val ACTION_REFRESH = "com.horigin.app.action.REFRESH"
         private const val CHANNEL_ID = "island_service"
         private const val NOTIFICATION_ID = 1
 
         private val _running = MutableStateFlow(false)
         val running: StateFlow<Boolean> = _running
+
+        private val _micActive = MutableStateFlow(false)
+
+        /** True while the service holds the microphone foreground type (noise meter can record). */
+        val micActive: StateFlow<Boolean> = _micActive
+
+        /** Asks a running service to retry the microphone type; call while the app is in front. */
+        fun refresh(context: Context) {
+            if (!_running.value) return
+            try {
+                context.startService(Intent(context, OverlayService::class.java).setAction(ACTION_REFRESH))
+            } catch (e: RuntimeException) {
+                DebugLog.log("Service", "refresh refused: ${e.javaClass.simpleName}")
+            }
+        }
 
         /** Returns false when the overlay permission is missing or the system refuses the start. */
         fun start(context: Context): Boolean {

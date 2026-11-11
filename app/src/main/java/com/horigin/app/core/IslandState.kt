@@ -28,6 +28,46 @@ sealed class IslandContent {
         override val kind get() = IslandKind.CHARGE
     }
 
+    data class CallAction(val label: String, val intent: PendingIntent)
+
+    /** A call notification (CATEGORY_CALL / CallStyle) from the dialer or any OTT app. RAM only. */
+    data class Call(
+        val key: String,
+        val icon: Bitmap?,
+        val name: String,
+        val subtitle: String,
+        /** Wall-clock start of the call when the notification shows a chronometer, else null. */
+        val sinceMs: Long?,
+        val answer: PendingIntent?,
+        val decline: PendingIntent?,
+        val hangUp: PendingIntent?,
+        /** Used when the notification does not expose CallStyle intents. */
+        val otherActions: List<CallAction>,
+    ) : IslandContent() {
+        override val kind get() = IslandKind.CALL
+    }
+
+    data class Progress(
+        val key: String,
+        val icon: Bitmap?,
+        val title: String,
+        val percent: Int,
+        val done: Boolean,
+    ) : IslandContent() {
+        override val kind get() = IslandKind.PROGRESS
+    }
+
+    /** RAM usage and/or noise level; a null part is switched off. */
+    data class Info(
+        val ramUsedBytes: Long?,
+        val ramTotalBytes: Long,
+        val showDb: Boolean,
+        /** null while the microphone is not delivering data yet. */
+        val db: Int?,
+    ) : IslandContent() {
+        override val kind get() = IslandKind.INFO
+    }
+
     /** Held in RAM only; never written to disk or logs. */
     data class Notif(
         val key: String,

@@ -1,5 +1,6 @@
 package com.horigin.app.overlay.ui
 
+import android.app.PendingIntent
 import android.os.SystemClock
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.RepeatMode
@@ -10,8 +11,10 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -22,17 +25,21 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -42,11 +49,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -58,9 +71,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.horigin.app.R
+import com.horigin.app.core.AppSettings
 import com.horigin.app.core.IslandContent
 import com.horigin.app.core.IslandManager
 import com.horigin.app.core.IslandUiState
+import com.horigin.app.core.SettingsData
 import com.horigin.app.overlay.Geometry
 import com.horigin.app.sources.BatterySource
 import com.horigin.app.sources.MediaSource
@@ -72,51 +87,128 @@ const val BUBBLE_GAP_DP = 6
 interface IslandActions {
     fun onLongPress()
     fun onNotifTap(notif: IslandContent.Notif)
+    fun send(intent: PendingIntent?)
 }
 
-private val Dim = Color(0xFFB0B0B8)
-private val Green = Color(0xFF4CD964)
+/** Colours and motion derived from the appearance settings. */
+data class IslandStyle(
+    val background: Color,
+    val border: Color?,
+    val content: Color,
+    val dim: Color,
+    val track: Color,
+    val stiffness: Float,
+)
+
+fun islandStyle(s: SettingsData): IslandStyle {
+    val base = Color(s.bgColor)
+    val light = base.luminance() > 0.5f
+    val content = if (light) Color.Black else Color.White
+    return IslandStyle(
+        background = base.copy(alpha = s.opacity.coerceIn(30, 100) / 100f),
+        border = if (s.borderColor == 0) null else Color(s.borderColor),
+        content = content,
+        dim = content.copy(alpha = 0.62f),
+        track = content.copy(alpha = 0.22f),
+        stiffness = when (s.animSpeed) {
+            0 -> Spring.StiffnessLow
+            2 -> Spring.StiffnessMedium
+            else -> Spring.StiffnessMediumLow
+        },
+    )
+}
+
+private val LocalStyle = staticCompositionLocalOf { islandStyle(SettingsData()) }
+private val Green = Color(0xFF34C759)
+private val Yellow = Color(0xFFFFCC00)
+private val Red = Color(0xFFFF3B30)
+
+/** True when the "block interaction" settings say a tap on this content must be ignored. */
+fun isTouchLocked(content: IslandContent?, s: SettingsData): Boolean {
+    if (!s.touchLock) return false
+    return when (content) {
+        null -> false
+        is IslandContent.Media -> s.lockMusic
+        is IslandContent.Call -> s.lockCall
+        is IslandContent.Progress -> s.lockProgress
+        is IslandContent.Notif -> s.lockNotif
+        is IslandContent.Charge -> s.lockCharge
+        is IslandContent.Info -> (content.ramUsedBytes != null && s.lockRam) || (content.showDb && s.lockDb)
+    }
+}
 
 @Composable
 fun IslandRoot(geo: Geometry, actions: IslandActions) {
     val ui by IslandManager.uiState.collectAsState()
     val screenOn by IslandManager.screenOn.collectAsState()
+    val settings by AppSettings.state.collectAsState()
     // Nothing is composed (so no animation runs) while the screen is off.
     if (!screenOn || geo.hPx <= 0) return
     MaterialTheme(colorScheme = darkColorScheme()) {
-        Row(verticalAlignment = Alignment.Top) {
-            MainPill(ui, geo, actions)
-            val secondary = ui.secondary
-            if (secondary != null && !ui.expanded) {
-                Spacer(Modifier.width(BUBBLE_GAP_DP.dp))
-                Bubble(secondary, geo)
+        CompositionLocalProvider(LocalStyle provides islandStyle(settings)) {
+            Row(verticalAlignment = Alignment.Top) {
+                MainPill(ui, geo, settings, actions)
+                val secondary = ui.secondary
+                if (secondary != null && !ui.expanded) {
+                    Spacer(Modifier.width(BUBBLE_GAP_DP.dp))
+                    Bubble(secondary, geo)
+                }
             }
         }
     }
 }
 
+/** Resting pill drawn with the current appearance, for the live preview in the app. */
 @Composable
-private fun MainPill(ui: IslandUiState, geo: Geometry, actions: IslandActions) {
+fun PreviewPill(s: SettingsData, width: Dp, height: Dp, corner: Dp) {
+    val style = islandStyle(s)
+    val shape = RoundedCornerShape(corner)
+    Row(
+        Modifier
+            .size(maxOf(width, 120.dp), height)
+            .clip(shape)
+            .background(style.background)
+            .then(if (style.border != null) Modifier.border(1.5.dp, style.border, shape) else Modifier)
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        GlyphIcon(Glyph.BOLT, Modifier.size(height * 0.5f), Green)
+        Text("85%", color = style.content, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun MainPill(ui: IslandUiState, geo: Geometry, settings: SettingsData, actions: IslandActions) {
+    val style = LocalStyle.current
     val density = LocalDensity.current
     val restCorner = with(density) { geo.cornerPx.toDp() }
     val corner by animateDpAsState(if (ui.expanded) 28.dp else restCorner, label = "corner")
     val primary by rememberUpdatedState(ui.primary)
+    val currentSettings by rememberUpdatedState(settings)
+    val shape = RoundedCornerShape(corner)
     Box(
         Modifier
-            .animateContentSize(spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow))
-            .clip(RoundedCornerShape(corner))
-            .background(Color.Black)
+            .animateContentSize(spring(dampingRatio = 0.78f, stiffness = style.stiffness))
+            .clip(shape)
+            .background(style.background)
+            .then(if (style.border != null) Modifier.border(1.5.dp, style.border, shape) else Modifier)
             .pointerInput(Unit) {
                 detectTapGestures(
                     onLongPress = { actions.onLongPress() },
                     onTap = {
                         val p = primary
-                        if (p is IslandContent.Notif) actions.onNotifTap(p) else IslandManager.toggleExpanded()
+                        when {
+                            // Blocked interaction: the pill keeps its shape and does nothing.
+                            isTouchLocked(p, currentSettings) -> Unit
+                            p is IslandContent.Notif -> actions.onNotifTap(p)
+                            else -> IslandManager.toggleExpanded()
+                        }
                     },
                 )
             },
     ) {
-        if (ui.expanded) Expanded(ui.primary, geo) else Compact(ui.primary, geo)
+        if (ui.expanded) Expanded(ui.primary, geo, actions) else Compact(ui.primary, geo)
     }
 }
 
@@ -124,12 +216,14 @@ private fun MainPill(ui: IslandUiState, geo: Geometry, actions: IslandActions) {
 
 @Composable
 private fun Compact(primary: IslandContent?, geo: Geometry) {
+    val style = LocalStyle.current
     val density = LocalDensity.current
     val w = with(density) { geo.wPx.toDp() }
     val h = with(density) { geo.hPx.toDp() }
     val gap = with(density) { geo.gapPx.toDp() }
     val screenW = with(density) { geo.screenWPx.toDp() }
     val inner = h - 8.dp
+    val wide = minOf(screenW - 32.dp, 320.dp)
     when (primary) {
         null -> Spacer(Modifier.size(w, h))
         is IslandContent.Media -> SplitRow(
@@ -143,31 +237,68 @@ private fun Compact(primary: IslandContent?, geo: Geometry) {
             width = maxOf(w, gap + 112.dp),
             height = h,
             gap = gap,
-            left = {
-                GlyphIcon(Glyph.BOLT, Modifier.size(inner * 0.8f), if (primary.charging) Green else Dim)
-            },
-            right = {
-                Text(
-                    "${primary.percent}%",
-                    color = if (primary.charging) Green else Color.White,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                )
-            },
+            left = { GlyphIcon(Glyph.BOLT, Modifier.size(inner * 0.8f), if (primary.charging) Green else style.dim) },
+            right = { PillValue("${primary.percent}%", if (primary.charging) Green else style.content) },
         )
         is IslandContent.Notif -> SplitRow(
-            width = minOf(screenW - 32.dp, 320.dp),
+            width = wide,
+            height = h,
+            gap = gap,
+            left = { IconAndText(primary.icon, primary.title, inner) },
+            right = { PillText(primary.text, style.dim) },
+        )
+        is IslandContent.Call -> SplitRow(
+            width = wide,
+            height = h,
+            gap = gap,
+            left = { IconAndText(primary.icon, primary.name, inner) },
+            right = {
+                if (primary.sinceMs != null) {
+                    PillValue(callTimer(primary.sinceMs), Green)
+                } else {
+                    GlyphIcon(Glyph.PHONE, Modifier.size(inner * 0.8f), Green)
+                }
+            },
+        )
+        is IslandContent.Progress -> SplitRow(
+            width = wide,
+            height = h,
+            gap = gap,
+            left = { IconAndText(primary.icon, primary.title, inner) },
+            right = {
+                if (primary.done) {
+                    PillValue(stringResource(R.string.island_done), Green)
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Ring(primary.percent / 100f, Modifier.size(inner * 0.7f))
+                        Spacer(Modifier.width(6.dp))
+                        PillValue("${primary.percent}%", style.content)
+                    }
+                }
+            },
+        )
+        is IslandContent.Info -> SplitRow(
+            width = maxOf(w, gap + 150.dp),
             height = h,
             gap = gap,
             left = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    AppIcon(primary, inner)
-                    Spacer(Modifier.width(6.dp))
-                    PillText(primary.title, Color.White)
+                val used = primary.ramUsedBytes
+                if (used != null) {
+                    PillValue(
+                        stringResource(R.string.island_ram_percent, percentOf(used, primary.ramTotalBytes)),
+                        style.content,
+                    )
+                } else {
+                    PillText(stringResource(R.string.island_noise), style.dim)
                 }
             },
-            right = { PillText(primary.text, Dim) },
+            right = {
+                val used = primary.ramUsedBytes
+                when {
+                    primary.showDb -> PillValue(dbText(primary.db), dbColor(primary.db, style))
+                    used != null -> PillText(gigabytes(used), style.dim)
+                }
+            },
         )
     }
 }
@@ -197,7 +328,22 @@ private fun PillText(text: String, color: Color) {
 }
 
 @Composable
+private fun PillValue(text: String, color: Color) {
+    Text(text, color = color, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+}
+
+@Composable
+private fun IconAndText(icon: android.graphics.Bitmap?, text: String, size: Dp) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        AppIcon(icon, size)
+        Spacer(Modifier.width(6.dp))
+        PillText(text, LocalStyle.current.content)
+    }
+}
+
+@Composable
 private fun Art(media: IslandContent.Media, size: Dp) {
+    val style = LocalStyle.current
     val shape = RoundedCornerShape(size / 4)
     val art = media.art
     if (art != null) {
@@ -208,15 +354,14 @@ private fun Art(media: IslandContent.Media, size: Dp) {
             modifier = Modifier.size(size).clip(shape),
         )
     } else {
-        Box(Modifier.size(size).clip(shape).background(Color(0xFF2A2A30)), contentAlignment = Alignment.Center) {
-            GlyphIcon(Glyph.NOTE, Modifier.size(size * 0.6f))
+        Box(Modifier.size(size).clip(shape).background(style.track), contentAlignment = Alignment.Center) {
+            GlyphIcon(Glyph.NOTE, Modifier.size(size * 0.6f), style.content)
         }
     }
 }
 
 @Composable
-private fun AppIcon(notif: IslandContent.Notif, size: Dp) {
-    val icon = notif.icon
+private fun AppIcon(icon: android.graphics.Bitmap?, size: Dp) {
     if (icon != null) {
         Image(
             bitmap = icon.asImageBitmap(),
@@ -224,7 +369,7 @@ private fun AppIcon(notif: IslandContent.Notif, size: Dp) {
             modifier = Modifier.size(size).clip(RoundedCornerShape(size / 4)),
         )
     } else {
-        Box(Modifier.size(size).clip(CircleShape).background(Color(0xFF3A3A44)))
+        Box(Modifier.size(size).clip(CircleShape).background(LocalStyle.current.track))
     }
 }
 
@@ -254,14 +399,57 @@ private fun WaveBar(fraction: Float) {
 }
 
 @Composable
+private fun Ring(fraction: Float, modifier: Modifier) {
+    val style = LocalStyle.current
+    Canvas(modifier) {
+        val stroke = size.minDimension * 0.18f
+        val inset = stroke / 2
+        val arcSize = Size(size.width - stroke, size.height - stroke)
+        drawArc(style.track, 0f, 360f, false, Offset(inset, inset), arcSize, style = Stroke(stroke))
+        drawArc(
+            Green, -90f, 360f * fraction.coerceIn(0f, 1f), false, Offset(inset, inset), arcSize,
+            style = Stroke(stroke, cap = StrokeCap.Round),
+        )
+    }
+}
+
+@Composable
+private fun Bar(fraction: Float, color: Color) {
+    val style = LocalStyle.current
+    Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(style.track)) {
+        Box(Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).fillMaxHeight().background(color))
+    }
+}
+
+@Composable
 private fun Bubble(content: IslandContent, geo: Geometry) {
+    val style = LocalStyle.current
     val size = with(LocalDensity.current) { geo.hPx.toDp() }
-    Box(Modifier.size(size).clip(CircleShape).background(Color.Black), contentAlignment = Alignment.Center) {
+    Box(
+        Modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(style.background)
+            .then(if (style.border != null) Modifier.border(1.5.dp, style.border, CircleShape) else Modifier),
+        contentAlignment = Alignment.Center,
+    ) {
         val inner = size - 8.dp
         when (content) {
             is IslandContent.Media -> Art(content, inner)
-            is IslandContent.Charge -> GlyphIcon(Glyph.BOLT, Modifier.size(inner * 0.8f), if (content.charging) Green else Dim)
-            is IslandContent.Notif -> AppIcon(content, inner)
+            is IslandContent.Charge ->
+                GlyphIcon(Glyph.BOLT, Modifier.size(inner * 0.8f), if (content.charging) Green else style.dim)
+            is IslandContent.Notif -> AppIcon(content.icon, inner)
+            is IslandContent.Call -> GlyphIcon(Glyph.PHONE, Modifier.size(inner * 0.8f), Green)
+            is IslandContent.Progress ->
+                if (content.done) AppIcon(content.icon, inner) else Ring(content.percent / 100f, Modifier.size(inner * 0.8f))
+            is IslandContent.Info -> Text(
+                if (content.showDb) dbText(content.db).substringBefore(' ')
+                else percentOf(content.ramUsedBytes ?: 0, content.ramTotalBytes).toString(),
+                color = if (content.showDb) dbColor(content.db, style) else style.content,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+            )
         }
     }
 }
@@ -269,7 +457,7 @@ private fun Bubble(content: IslandContent, geo: Geometry) {
 // ---------- Expanded (panel) ----------
 
 @Composable
-private fun Expanded(primary: IslandContent?, geo: Geometry) {
+private fun Expanded(primary: IslandContent?, geo: Geometry, actions: IslandActions) {
     val density = LocalDensity.current
     val screenW = with(density) { geo.screenWPx.toDp() }
     // Controls start below the status bar, where touches are not taken by the system.
@@ -281,11 +469,15 @@ private fun Expanded(primary: IslandContent?, geo: Geometry) {
     ) {
         when (primary) {
             is IslandContent.Media -> MediaPanel(primary)
+            is IslandContent.Call -> CallPanel(primary, actions)
+            is IslandContent.Progress -> ProgressPanel(primary)
+            is IslandContent.Info -> InfoPanel(primary)
             is IslandContent.Charge -> BatteryPanel(primary.percent, primary.charging, unplugged = !primary.charging)
             else -> {
                 val context = LocalContext.current
                 val battery = remember { BatterySource.read(context) }
                 BatteryPanel(battery.first, battery.second, unplugged = false)
+                RecentList(actions)
             }
         }
     }
@@ -293,13 +485,14 @@ private fun Expanded(primary: IslandContent?, geo: Geometry) {
 
 @Composable
 private fun BatteryPanel(percent: Int, charging: Boolean, unplugged: Boolean) {
+    val style = LocalStyle.current
     Row(verticalAlignment = Alignment.CenterVertically) {
-        GlyphIcon(Glyph.BOLT, Modifier.size(28.dp), if (charging) Green else Dim)
+        GlyphIcon(Glyph.BOLT, Modifier.size(28.dp), if (charging) Green else style.dim)
         Spacer(Modifier.width(12.dp))
         Column {
             Text(
                 stringResource(R.string.island_battery, percent),
-                color = Color.White,
+                color = style.content,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.SemiBold,
             )
@@ -311,30 +504,188 @@ private fun BatteryPanel(percent: Int, charging: Boolean, unplugged: Boolean) {
                         else -> R.string.island_on_battery
                     },
                 ),
-                color = Dim,
+                color = style.dim,
                 fontSize = 13.sp,
             )
         }
     }
     Spacer(Modifier.height(8.dp))
-    Text(stringResource(R.string.island_idle_hint), color = Dim, fontSize = 12.sp)
+    Text(stringResource(R.string.island_idle_hint), color = style.dim, fontSize = 12.sp)
+}
+
+/** Notifications removed by popup blocking, so the user can still read and open them. */
+@Composable
+private fun RecentList(actions: IslandActions) {
+    val style = LocalStyle.current
+    val recent by IslandManager.recent.collectAsState()
+    if (recent.isEmpty()) return
+    Spacer(Modifier.height(10.dp))
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(stringResource(R.string.island_recent, recent.size), color = style.dim, fontSize = 12.sp)
+        Text(
+            stringResource(R.string.island_recent_clear),
+            color = style.content,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.clickable { IslandManager.clearRecent() },
+        )
+    }
+    Column(Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState())) {
+        for (item in recent) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        IslandManager.removeRecent(item.key)
+                        IslandManager.setExpanded(false)
+                        actions.send(item.contentIntent)
+                    }
+                    .padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AppIcon(item.icon, 28.dp)
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        item.title,
+                        color = style.content,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (item.text.isNotEmpty()) {
+                        Text(item.text, color = style.dim, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CallPanel(call: IslandContent.Call, actions: IslandActions) {
+    val style = LocalStyle.current
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        AppIcon(call.icon, 44.dp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                call.name,
+                color = style.content,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                if (call.sinceMs != null) callTimer(call.sinceMs) else call.subtitle,
+                color = if (call.sinceMs != null) Green else style.dim,
+                fontSize = 13.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+    Spacer(Modifier.height(12.dp))
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+        fun act(intent: PendingIntent?) {
+            IslandManager.setExpanded(false)
+            actions.send(intent)
+        }
+        if (call.decline != null) CallButton(stringResource(R.string.island_call_decline), Red) { act(call.decline) }
+        if (call.hangUp != null) CallButton(stringResource(R.string.island_call_hang_up), Red) { act(call.hangUp) }
+        if (call.answer != null) CallButton(stringResource(R.string.island_call_answer), Green) { act(call.answer) }
+        for (other in call.otherActions) CallButton(other.label, style.track) { act(other.intent) }
+    }
+}
+
+@Composable
+private fun CallButton(label: String, color: Color, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(22.dp))
+            .background(color)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 18.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+    }
+}
+
+@Composable
+private fun ProgressPanel(progress: IslandContent.Progress) {
+    val style = LocalStyle.current
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        AppIcon(progress.icon, 36.dp)
+        Spacer(Modifier.width(12.dp))
+        Text(
+            progress.title,
+            color = style.content,
+            fontSize = 14.sp,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            if (progress.done) stringResource(R.string.island_done) else "${progress.percent}%",
+            color = if (progress.done) Green else style.content,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+    }
+    Spacer(Modifier.height(10.dp))
+    Bar(progress.percent / 100f, Green)
+}
+
+@Composable
+private fun InfoPanel(info: IslandContent.Info) {
+    val style = LocalStyle.current
+    val used = info.ramUsedBytes
+    if (used != null) {
+        val percent = percentOf(used, info.ramTotalBytes)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(stringResource(R.string.island_ram), color = style.content, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text("${gigabytes(used)} / ${gigabytes(info.ramTotalBytes)} · $percent%", color = style.dim, fontSize = 13.sp)
+        }
+        Spacer(Modifier.height(6.dp))
+        Bar(percent / 100f, if (percent < 70) Green else if (percent < 88) Yellow else Red)
+    }
+    if (info.showDb) {
+        if (used != null) Spacer(Modifier.height(12.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(stringResource(R.string.island_noise), color = style.content, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(dbText(info.db), color = dbColor(info.db, style), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        }
+        Spacer(Modifier.height(6.dp))
+        Bar((info.db ?: 0) / 100f, dbColor(info.db, style))
+        Spacer(Modifier.height(6.dp))
+        Text(
+            stringResource(if (info.db == null) R.string.island_noise_waiting else R.string.island_noise_note),
+            color = style.dim,
+            fontSize = 11.sp,
+        )
+    }
 }
 
 @Composable
 private fun MediaPanel(media: IslandContent.Media) {
+    val style = LocalStyle.current
     Row(verticalAlignment = Alignment.CenterVertically) {
         Art(media, 52.dp)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 media.title,
-                color = Color.White,
+                color = style.content,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(media.artist, color = Dim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(media.artist, color = style.dim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Wave(media.playing, Modifier.size(22.dp, 20.dp))
     }
@@ -353,6 +704,7 @@ private fun MediaPanel(media: IslandContent.Media) {
 
 @Composable
 private fun SeekBar(media: IslandContent.Media) {
+    val style = LocalStyle.current
     // Ticks at most twice a second, and only while this panel is on screen.
     var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
     LaunchedEffect(media.playing) {
@@ -379,18 +731,18 @@ private fun SeekBar(media: IslandContent.Media) {
         },
         enabled = media.canSeek,
         colors = SliderDefaults.colors(
-            thumbColor = Color.White,
-            activeTrackColor = Color.White,
-            inactiveTrackColor = Color(0xFF4A4A52),
-            disabledThumbColor = Dim,
-            disabledActiveTrackColor = Dim,
-            disabledInactiveTrackColor = Color(0xFF3A3A40),
+            thumbColor = style.content,
+            activeTrackColor = style.content,
+            inactiveTrackColor = style.track,
+            disabledThumbColor = style.dim,
+            disabledActiveTrackColor = style.dim,
+            disabledInactiveTrackColor = style.track,
         ),
         modifier = Modifier.fillMaxWidth().height(28.dp),
     )
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(formatTime((fraction.coerceIn(0f, 1f) * media.durationMs).toLong()), color = Dim, fontSize = 11.sp)
-        Text(formatTime(media.durationMs), color = Dim, fontSize = 11.sp)
+        Text(formatTime((fraction.coerceIn(0f, 1f) * media.durationMs).toLong()), color = style.dim, fontSize = 11.sp)
+        Text(formatTime(media.durationMs), color = style.dim, fontSize = 11.sp)
     }
 }
 
@@ -400,9 +752,37 @@ private fun ControlButton(glyph: Glyph, onClick: () -> Unit) {
         Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        GlyphIcon(glyph, Modifier.size(22.dp))
+        GlyphIcon(glyph, Modifier.size(22.dp), LocalStyle.current.content)
     }
 }
+
+// ---------- Formatting ----------
+
+/** Elapsed call time, ticking once a second while the composable is on screen. */
+@Composable
+private fun callTimer(sinceMs: Long): String {
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(sinceMs) {
+        while (isActive) {
+            now = System.currentTimeMillis()
+            delay(1000)
+        }
+    }
+    return formatTime((now - sinceMs).coerceAtLeast(0))
+}
+
+private fun dbText(db: Int?): String = if (db == null) "-- dB" else "$db dB"
+
+private fun dbColor(db: Int?, style: IslandStyle): Color = when {
+    db == null -> style.dim
+    db < 55 -> Green
+    db < 75 -> Yellow
+    else -> Red
+}
+
+private fun percentOf(used: Long, total: Long): Int = if (total > 0) (used * 100 / total).toInt() else 0
+
+private fun gigabytes(bytes: Long): String = "%.1f GB".format(bytes / 1_073_741_824.0)
 
 private fun formatTime(ms: Long): String {
     val total = ms / 1000

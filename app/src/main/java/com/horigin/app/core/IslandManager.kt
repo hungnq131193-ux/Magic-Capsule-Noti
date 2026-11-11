@@ -23,6 +23,22 @@ object IslandManager {
     val screenOn = MutableStateFlow(true)
     val fullscreen = MutableStateFlow(false)
 
+    /** Last notifications removed by popup blocking, newest first. RAM only, at most [MAX_RECENT]. */
+    val recent = MutableStateFlow<List<IslandContent.Notif>>(emptyList())
+    private const val MAX_RECENT = 20
+
+    fun addRecent(notif: IslandContent.Notif) {
+        recent.value = (listOf(notif) + recent.value.filter { it.key != notif.key }).take(MAX_RECENT)
+    }
+
+    fun removeRecent(key: String) {
+        recent.value = recent.value.filter { it.key != key }
+    }
+
+    fun clearRecent() {
+        recent.value = emptyList()
+    }
+
     val uiState: StateFlow<IslandUiState> =
         combine(items, expanded, dualEnabled) { map, exp, dual -> resolveIsland(map.values, exp, dual) }
             .stateIn(scope, SharingStarted.Eagerly, IslandUiState())
@@ -51,12 +67,23 @@ object IslandManager {
         if (current.key == key) hide(IslandKind.NOTIF)
     }
 
+    fun hideIfKey(kind: IslandKind, key: String) {
+        val matches = when (val c = items.value[kind]) {
+            is IslandContent.Call -> c.key == key
+            is IslandContent.Progress -> c.key == key
+            is IslandContent.Notif -> c.key == key
+            else -> false
+        }
+        if (matches) hide(kind)
+    }
+
     fun current(kind: IslandKind): IslandContent? = items.value[kind]
 
     fun clear() {
         timers.values.forEach { it.cancel() }
         timers.clear()
         items.value = emptyMap()
+        recent.value = emptyList()
         expanded.value = false
     }
 

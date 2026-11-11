@@ -36,7 +36,7 @@
     <string name="perm_post">5. Quyền thông báo</string>
     <string name="perm_post_desc">Để hiện thông báo thường trực của dịch vụ (có nút Tắt).</string>
     <string name="perm_mic">6. Micro</string>
-    <string name="perm_mic_desc">Chỉ cần khi bật đo độ ồn (sẽ có ở bản sau).</string>
+    <string name="perm_mic_desc">Chỉ cần khi bật “Đo độ ồn” ở trang Tính năng; quyền được xin lúc bạn bật.</string>
     <string name="perm_lock_title">Khóa ứng dụng trong đa nhiệm</string>
     <string name="perm_lock_desc">Mở màn hình đa nhiệm, kéo thẻ H Origin xuống (hoặc chạm biểu tượng ở góc thẻ) rồi chọn “Khóa”. Thẻ có hình ổ khóa sẽ không bị dọn khi xóa tất cả.</string>
 
@@ -87,4 +87,95 @@
     <string name="island_charging">Đang sạc</string>
     <string name="island_unplugged">Đã rút sạc</string>
     <string name="island_on_battery">Đang dùng pin</string>
+
+    <!-- M2 -->
+    <string name="tile_noise">Đo độ ồn</string>
+    <string name="tile_ram">RAM trên đảo</string>
+    <string name="tile_touch_lock">Chặn thao tác đảo</string>
+    <string name="tile_popup_block">Chặn popup</string>
+
+    <string name="island_done">Hoàn tất</string>
+    <string name="island_ram">RAM</string>
+    <string name="island_ram_percent">RAM %1$d%%</string>
+    <string name="island_noise">Độ ồn</string>
+    <string name="island_noise_note">Giá trị tương đối, không thay máy đo chuyên dụng.</string>
+    <string name="island_noise_waiting">Chưa có dữ liệu micro. Mở ứng dụng H Origin một lần để bật lại đo độ ồn.</string>
+    <string name="island_recent">Thông báo đã chặn popup (%1$d)</string>
+    <string name="island_recent_clear">Xóa hết</string>
+    <string name="island_call_answer">Nghe</string>
+    <string name="island_call_decline">Từ chối</string>
+    <string name="island_call_hang_up">Kết thúc</string>
+
+    <string name="info_device">Máy</string>
+    <string name="info_rom">ROM</string>
+    <string name="info_cpu">CPU</string>
+    <string name="info_ram">RAM</string>
+    <string name="info_storage">Bộ nhớ</string>
+    <string name="info_battery">Pin</string>
+    <string name="info_cores">%1$d nhân · %2$s</string>
+    <string name="info_used_of">Đã dùng %1$s / %2$s (%3$d%%)</string>
+    <string name="info_battery_line">%1$d%% · %2$s</string>
+    <string name="info_battery_detail">%1$s °C · %2$s V · %3$s</string>
+    <string name="info_health_good">Tình trạng tốt</string>
+    <string name="info_health_other">Tình trạng: cần kiểm tra</string>
+    <string name="info_health_unknown">Tình trạng: không rõ</string>
+
+    <string name="feat_section_islands">Các loại đảo</string>
+    <string name="feat_section_behavior">Hành vi</string>
+    <string name="feat_call">Đảo cuộc gọi</string>
+    <string name="feat_call_desc">Cuộc gọi thường và cuộc gọi Zalo, Messenger… (ứng dụng dùng chuẩn thông báo cuộc gọi). Có nút Nghe/Từ chối/Kết thúc.</string>
+    <string name="feat_progress">Đảo tải lên/tải xuống</string>
+    <string name="feat_progress_desc">Hiện phần trăm của thông báo có thanh tiến trình; xong thì báo “Hoàn tất”.</string>
+    <string name="feat_ram">RAM trên đảo</string>
+    <string name="feat_ram_desc">Hiện dung lượng RAM đang dùng, cập nhật mỗi giây khi đảo hiển thị.</string>
+    <string name="feat_db">Đo độ ồn (dB)</string>
+    <string name="feat_db_desc">Dùng micro để đo độ ồn xung quanh. Âm thanh không được lưu hay gửi đi. Giá trị tương đối, không thay máy đo chuyên dụng.</string>
+    <string name="feat_db_inactive">Micro chưa hoạt động: hệ thống chỉ cho bật micro khi ứng dụng đang mở. Hãy mở lại ứng dụng này sau khi khởi động máy.</string>
+    <string name="feat_db_calibration">Hiệu chỉnh độ ồn: %1$d dB</string>
+    <string name="feat_blocked_apps">Ứng dụng không hiện trên đảo</string>
+    <string name="feat_blocked_apps_desc">Đã chọn %1$d ứng dụng. Thông báo của các ứng dụng này không lên đảo.</string>
+    <string name="feat_choose">Chọn</string>
+
+    <string name="lock_title">Chặn thao tác đảo</string>
+    <string name="lock_desc">Khi bật, chạm vào đảo không mở rộng; đảo giữ nguyên dạng viên thuốc. Giữ lâu vẫn mở ứng dụng.</string>
+    <string name="lock_types">Áp dụng cho</string>
+    <string name="lock_music">Nhạc</string>
+    <string name="lock_call">Cuộc gọi</string>
+    <string name="lock_progress">Tải lên/tải xuống</string>
+    <string name="lock_notif">Thông báo</string>
+    <string name="lock_charge">Sạc</string>
+    <string name="lock_ram">RAM</string>
+    <string name="lock_db">Độ ồn</string>
+
+    <string name="popup_title">Chặn popup thông báo</string>
+    <string name="popup_desc">Với ứng dụng bạn chọn: nội dung hiện lên đảo và popup của hệ thống không bật ra.</string>
+    <string name="popup_apps">Đã chọn %1$d ứng dụng</string>
+    <string name="popup_warn_title">Thông báo sẽ biến mất khỏi khay</string>
+    <string name="popup_warn_body">Android không cho ứng dụng thường tắt riêng popup của ứng dụng khác. Cách duy nhất là xóa thông báo đó ngay khi nó xuất hiện.
+
+Vì vậy, với các ứng dụng bạn chọn:
+• Thông báo hiện trên đảo rồi BIẾN MẤT khỏi khay thông báo.
+• 20 thông báo gần nhất được giữ tạm để xem lại khi chạm mở rộng viên thuốc; chúng mất khi dịch vụ tắt.
+• Popup có thể lóe lên rất nhanh trước khi bị xóa.
+
+Không áp dụng cho cuộc gọi, thông báo đang chạy và thông báo hệ thống.</string>
+    <string name="popup_warn_ok">Tôi hiểu, bật</string>
+    <string name="cancel">Hủy</string>
+    <string name="done">Xong</string>
+    <string name="picker_loading">Đang tải danh sách ứng dụng…</string>
+
+    <string name="app_section_position">Vị trí và kích thước</string>
+    <string name="app_section_style">Màu sắc và chuyển động</string>
+    <string name="app_preview">Xem trước</string>
+    <string name="app_bg_color">Màu nền</string>
+    <string name="app_border_color">Màu viền</string>
+    <string name="app_opacity">Độ đậm nền: %1$d%%</string>
+    <string name="app_anim">Tốc độ chuyển động</string>
+    <string name="app_anim_slow">Chậm</string>
+    <string name="app_anim_medium">Vừa</string>
+    <string name="app_anim_fast">Nhanh</string>
+    <string name="app_theme">Giao diện ứng dụng</string>
+    <string name="app_theme_system">Theo hệ thống</string>
+    <string name="app_theme_light">Sáng</string>
+    <string name="app_theme_dark">Tối</string>
 </resources>

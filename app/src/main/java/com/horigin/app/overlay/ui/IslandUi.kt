@@ -208,14 +208,14 @@ private fun MainPill(ui: IslandUiState, geo: Geometry, settings: SettingsData, a
                 )
             },
     ) {
-        if (ui.expanded) Expanded(ui.primary, geo, actions) else Compact(ui.primary, geo)
+        if (ui.expanded) Expanded(ui.primary, geo, actions) else Compact(ui.primary, geo, ui.secondary != null)
     }
 }
 
 // ---------- Compact (pill) ----------
 
 @Composable
-private fun Compact(primary: IslandContent?, geo: Geometry) {
+private fun Compact(primary: IslandContent?, geo: Geometry, hasBubble: Boolean) {
     val style = LocalStyle.current
     val density = LocalDensity.current
     val w = with(density) { geo.wPx.toDp() }
@@ -223,7 +223,9 @@ private fun Compact(primary: IslandContent?, geo: Geometry) {
     val gap = with(density) { geo.gapPx.toDp() }
     val screenW = with(density) { geo.screenWPx.toDp() }
     val inner = h - 8.dp
-    val wide = minOf(screenW - 32.dp, 320.dp)
+    // Leave room for the secondary bubble so pill + bubble never exceed the screen width.
+    val bubble = if (hasBubble) h + BUBBLE_GAP_DP.dp else 0.dp
+    val wide = minOf(screenW - 32.dp - bubble, 320.dp)
     when (primary) {
         null -> Spacer(Modifier.size(w, h))
         is IslandContent.Media -> SplitRow(

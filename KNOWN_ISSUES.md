@@ -13,3 +13,13 @@
 
 ## Chưa kiểm tra được trên máy ảo
 - Đảo nhạc với ứng dụng nhạc thật, ẩn khi toàn màn hình, ô Control Center, tự chạy sau khởi động lại.
+
+## M2 (0.2.0)
+- Chặn popup: thông báo bị xóa ngay khi xuất hiện nên popup của hệ thống có thể lóe lên rất nhanh
+  trước khi biến mất; thông báo không còn trong khay (đã cảnh báo trong hộp thoại khi bật).
+- Đo độ ồn: hệ thống chỉ cho dịch vụ dùng micro khi được bật lúc ứng dụng đang mở. Sau khi khởi động
+  lại máy (hoặc dịch vụ bị hệ thống tắt rồi tự chạy lại), số dB hiện "--" cho tới khi mở ứng dụng một lần.
+- Đảo tải lên/xuống: theo kế hoạch, thông báo tiến trình bị xóa (kể cả do hủy tải) cũng hiện "Hoàn tất".
+- Đảo cuộc gọi chỉ bắt được ứng dụng đặt category cuộc gọi hoặc dùng CallStyle cho thông báo.
+- Chưa kiểm tra được trên máy ảo: cuộc gọi, tiến trình tải, đo dB (máy ảo không có micro thật), chặn popup,
+  các ô Control Center mới (lệnh bấm ô qua dòng lệnh không hoạt động trên máy ảo).

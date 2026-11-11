@@ -70,3 +70,18 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
 - Nhật ký gỡ lỗi (`DebugLog`) ghi cả ra logcat; chỉ chứa trạng thái thành phần, không có nội dung thông báo.
 - Thử trên máy ảo Android 14 của VPS (bản release đã ký): xem KNOWN_ISSUES.md.
 - M1 gửi Telegram 2026-11-11: H-Origin-v0.1.0-9.apk, kiểm chứng 10.3 ALL PASS.
+
+## 2026-11-12 — M2 (v0.2.0)
+- B1 Chặn thao tác: một công tắc tổng (ô Control Center điều khiển công tắc này) + công tắc riêng từng
+  loại đảo, mặc định khóa tất cả khi bật công tắc tổng. Viên thuốc nghỉ không bị khóa; giữ lâu vẫn mở app.
+- B2 Chặn popup: mặc định tắt; mỗi lần bật trong app đều phải xác nhận hộp thoại cảnh báo. Ô Control
+  Center chỉ bật được sau khi đã xác nhận ít nhất một lần, nếu chưa thì mở app. Không áp dụng cho cuộc gọi,
+  thông báo ongoing, thông báo không xóa được và các gói hệ thống (android, systemui, settings).
+  20 thông báo gần nhất giữ trong RAM, xem trong bảng mở rộng của viên thuốc nghỉ.
+- B4 Cuộc gọi: dùng intent Nghe/Từ chối/Kết thúc của CallStyle khi có; nếu không thì hiện tối đa 3 action
+  của thông báo. Không xin READ_PHONE_STATE (không cần cho cách làm này).
+- B5/B6: RAM và dB dùng chung một đảo "Thông tin" (ưu tiên thấp nhất). Màu dB: <55 xanh, <75 vàng, còn lại đỏ.
+  Hệ số hiệu chỉnh mặc định 0, chỉnh ±30 dB. Dịch vụ thêm loại foreground `microphone` chỉ khi bật dB và đã có quyền.
+- B8: màu chọn từ bảng 8 màu nền / 8 màu viền (không có bộ chọn màu tự do); màu chữ tự đổi đen/trắng theo nền.
+- Danh sách ứng dụng (chặn popup, không hiện trên đảo) chỉ gồm app có biểu tượng trên màn hình chính.
+- Khi có bong bóng đảo đôi, viên thuốc rộng tự thu hẹp để cả hai không vượt bề ngang màn hình.

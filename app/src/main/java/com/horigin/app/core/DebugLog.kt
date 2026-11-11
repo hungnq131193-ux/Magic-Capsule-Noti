@@ -18,6 +18,7 @@ object DebugLog {
     fun log(tag: String, message: String) {
         if (lines.size >= MAX) lines.removeFirst()
         lines.addLast("${fmt.format(Date())} $tag: $message")
+        android.util.Log.d("HOrigin", "$tag: $message")
     }
 
     @Synchronized

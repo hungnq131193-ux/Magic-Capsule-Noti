@@ -54,3 +54,19 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
   media được phép), nên dùng phương án dự phòng Bot API (`curl -4 --http1.1 sendDocument`, token đọc từ
   `/opt/openclaw/.env`, không in ra).
 - M0 hoàn tất 2026-11-11: H-Origin-v0.0.1-6.apk, kiểm chứng 10.3 ALL PASS, đã gửi Telegram.
+
+## 2026-11-11 — M1 (v0.1.0)
+- Thêm thư viện: lifecycle-runtime/viewmodel 2.11.0, savedstate 1.5.0, datastore-preferences 1.3.0,
+  kotlinx-coroutines-android 1.11.0 (bản stable mới nhất khi kiểm tra).
+- Object cài đặt đặt tên `AppSettings` (file `core/Settings.kt`) để không trùng `android.provider.Settings`.
+- Không dùng thư viện icon; biểu tượng vẽ bằng Canvas (`overlay/ui/Glyphs.kt`).
+- Biểu tượng ứng dụng trên đảo thông báo lấy qua `<queries>` cho app có launcher, không xin QUERY_ALL_PACKAGES.
+- Đảo thông báo chỉ hiện thông báo có mức quan trọng từ DEFAULT trở lên; bỏ qua ongoing, group summary,
+  category call/transport/progress/service, thông báo có progress và thông báo media.
+- Đảo nhạc đang tạm dừng tự ẩn sau 30 giây; đảo sạc 3 giây; đảo thông báo 4 giây (chỉnh 2–10 giây).
+- Viên thuốc nghỉ khi chạm mở ra bảng pin. Chạm đảo thông báo mở contentIntent thay vì mở rộng.
+- Mặc định offset Y = 0 (đảo quanh camera) theo kế hoạch; preset "Hạ đảo xuống dưới thanh trạng thái" tắt.
+- Danh sách app chặn/cho phép của đảo thông báo dời sang M2 (làm chung bộ chọn app của B2).
+- Nhật ký gỡ lỗi (`DebugLog`) ghi cả ra logcat; chỉ chứa trạng thái thành phần, không có nội dung thông báo.
+- Thử trên máy ảo Android 14 của VPS (bản release đã ký): xem KNOWN_ISSUES.md.
+- M1 gửi Telegram 2026-11-11: H-Origin-v0.1.0-9.apk, kiểm chứng 10.3 ALL PASS.

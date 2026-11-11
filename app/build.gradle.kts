@@ -1,0 +1,67 @@
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.plugin.compose")
+}
+
+// versionCode = number of git commits (section 10.1 of the plan).
+val gitCommitCount: Int = providers.exec {
+    commandLine("git", "rev-list", "--count", "HEAD")
+    isIgnoreExitValue = true
+}.standardOutput.asText.map { it.trim().toIntOrNull() ?: 1 }.getOrElse(1)
+
+android {
+    namespace = "com.horigin.app"
+    compileSdk = 37
+
+    defaultConfig {
+        applicationId = "com.horigin.app"
+        minSdk = 30
+        targetSdk = 37
+        versionCode = gitCommitCount.coerceAtLeast(1)
+        versionName = "0.0.1"
+    }
+
+    signingConfigs {
+        create("release") {
+            // Secrets come from the environment only (~/.horigin/secrets.env); never hard-code.
+            storeFile = file(System.getenv("HOME") + "/.horigin/keystore/horigin-release.jks")
+            storePassword = System.getenv("HORIGIN_KS_PASS")
+            keyAlias = System.getenv("HORIGIN_KEY_ALIAS")
+            keyPassword = System.getenv("HORIGIN_KEY_PASS")
+        }
+    }
+
+    buildTypes {
+        release {
+            signingConfig = signingConfigs.getByName("release")
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    buildFeatures {
+        compose = true
+    }
+
+    lint {
+        abortOnError = true
+        checkReleaseBuilds = true
+    }
+}
+
+dependencies {
+    implementation(platform("androidx.compose:compose-bom:2026.09.00"))
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.foundation:foundation")
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.activity:activity-compose:1.13.0")
+    implementation("androidx.core:core-ktx:1.19.1")
+
+    testImplementation("junit:junit:4.13.2")
+}

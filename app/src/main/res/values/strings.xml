@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">H Origin</string>
+    <string name="hello_title">Xin chào, H Origin</string>
+    <string name="hello_body">Bản dựng thử nghiệm đường ống build → ký → gửi → cài. Chưa có tính năng đảo.</string>
+    <string name="hello_version">Phiên bản %1$s (build %2$d)</string>
+</resources>

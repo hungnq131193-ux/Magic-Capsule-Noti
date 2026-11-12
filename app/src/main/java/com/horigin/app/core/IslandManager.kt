@@ -42,9 +42,40 @@ object IslandManager {
         recent.value = emptyList()
     }
 
+    /** Kinds the user swiped away, with the identity of what was dismissed. */
+    private val dismissed = MutableStateFlow<Map<IslandKind, String>>(emptyMap())
+
     val uiState: StateFlow<IslandUiState> =
-        combine(items, expanded, dualEnabled) { map, exp, dual -> resolveIsland(map.values, exp, dual) }
-            .stateIn(scope, SharingStarted.Eagerly, IslandUiState())
+        combine(items, expanded, dualEnabled, dismissed) { map, exp, dual, gone ->
+            resolveIsland(map.values.filter { gone[it.kind] != identity(it) }, exp, dual)
+        }.stateIn(scope, SharingStarted.Eagerly, IslandUiState())
+
+    private fun identity(content: IslandContent): String = when (content) {
+        is IslandContent.Call -> content.key
+        is IslandContent.Progress -> content.key
+        is IslandContent.Notif -> content.key
+        is IslandContent.Media -> "media"
+        is IslandContent.Charge -> "charge"
+        is IslandContent.Info -> "info"
+    }
+
+    /**
+     * Swipe-away: the capsule disappears although its source is still active (music still playing,
+     * download still running...). It returns when the source starts something new: see [restore].
+     */
+    fun dismiss(kind: IslandKind) {
+        val content = items.value[kind] ?: return
+        expanded.value = false
+        when (kind) {
+            IslandKind.NOTIF, IslandKind.CHARGE -> hide(kind)
+            else -> dismissed.value = dismissed.value + (kind to identity(content))
+        }
+    }
+
+    /** Lets a dismissed kind show again. */
+    fun restore(kind: IslandKind) {
+        if (kind in dismissed.value) dismissed.value = dismissed.value - kind
+    }
 
     fun show(content: IslandContent, autoHideMs: Long? = null) {
         timers.remove(content.kind)?.cancel()
@@ -61,6 +92,7 @@ object IslandManager {
     }
 
     fun hide(kind: IslandKind) {
+        restore(kind)
         timers.remove(kind)?.cancel()
         if (kind in items.value) items.value = items.value - kind
     }
@@ -86,6 +118,7 @@ object IslandManager {
         timers.values.forEach { it.cancel() }
         timers.clear()
         items.value = emptyMap()
+        dismissed.value = emptyMap()
         recent.value = emptyList()
         expanded.value = false
     }

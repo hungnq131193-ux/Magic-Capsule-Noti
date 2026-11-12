@@ -16,7 +16,7 @@
     <string name="home_need_overlay">Chưa có quyền “Hiển thị trên ứng dụng khác”. Đảo không thể hiển thị nếu thiếu quyền này.</string>
     <string name="home_no_notif_access">Đảo thông báo/nhạc/cuộc gọi bị tắt do thiếu quyền Truy cập thông báo. Các đảo khác vẫn hoạt động bình thường.</string>
     <string name="home_open_perms">Mở trang Quyền</string>
-    <string name="home_tips">Chạm viên thuốc để mở rộng, giữ lâu để mở ứng dụng này.</string>
+    <string name="home_tips">Chạm viên nang để mở rộng, vuốt ngang để ẩn viên nang đang hiện, giữ lâu để mở ứng dụng này.</string>
 
     <string name="perm_intro">Chỉ cấp quyền cho tính năng bạn dùng. Trạng thái tự kiểm tra lại khi bạn quay về ứng dụng.</string>
     <string name="perm_open">Mở</string>
@@ -183,7 +183,7 @@ Không áp dụng cho cuộc gọi, thông báo đang chạy và thông báo h�
     <string name="app_theme_light">Sáng</string>
     <string name="app_theme_dark">Tối</string>
     <string name="island_notif_open">Chạm lần nữa để mở ứng dụng</string>
-    <string name="app_glass_desc">Đen đặc: mọi đảo nền đen. Kính mờ: đảo đang hiện nội dung và bảng mở rộng dùng nền kính mờ có viền sáng; nếu máy hỗ trợ, bảng mở rộng làm nhòe thật phần màn hình phía sau. Viên thuốc nghỉ quanh camera luôn màu đen.</string>
+    <string name="app_glass_desc">Áp dụng cho viên nang (đảo thu gọn): nền đen đặc hoặc không có nền. Khi có thông báo và khi mở đảo ra, bảng luôn là kính mờ để nội dung không lẫn với màn hình phía sau.</string>
     <string name="island_power_use">Tiêu thụ pin</string>
     <string name="island_ram_percent_short">%1$d%% RAM</string>
     <string name="island_ram_title">Bộ nhớ RAM: %1$d%%</string>
@@ -220,7 +220,7 @@ Không áp dụng cho cuộc gọi, thông báo đang chạy và thông báo h�
     <string name="weather_showers">Mưa rào</string>
     <string name="weather_thunder">Dông</string>
     <string name="app_bg_black">Đen đặc</string>
-    <string name="app_bg_glass">Kính mờ</string>
+    <string name="app_bg_transparent">Trong suốt</string>
 
     <string name="native_title">Tắt đảo có sẵn của máy</string>
     <string name="native_device">Máy của bạn: %1$s</string>

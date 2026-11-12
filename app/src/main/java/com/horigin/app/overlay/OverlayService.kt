@@ -68,7 +68,11 @@ class OverlayService : Service() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
                 Intent.ACTION_SCREEN_OFF -> IslandManager.screenOn.value = false
-                Intent.ACTION_SCREEN_ON -> IslandManager.screenOn.value = true
+                Intent.ACTION_SCREEN_ON -> {
+                    IslandManager.screenOn.value = true
+                    // A swiped-away info capsule (RAM, noise, weather) returns with the next screen-on.
+                    IslandManager.restore(IslandKind.INFO)
+                }
                 Intent.ACTION_USER_PRESENT -> remeasure()
             }
         }

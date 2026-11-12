@@ -216,3 +216,19 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
   xem đầy đủ" nằm ở các hàng bên dưới (dưới thanh trạng thái). Chạm → mở rộng; chạm lần nữa → mở app.
 - Không thử trên máy ảo (theo yêu cầu của người dùng).
 - Gửi Telegram: H-Origin-v0.4.2-37.apk, kiểm chứng ALL PASS.
+
+## 2026-11-12 — v0.4.3 (4 phản hồi)
+- Nền viên nang (đảo thu gọn): "Đen đặc" hoặc "Trong suốt" (bgColor alpha 0). Bảng mở rộng và viên nang thông báo
+  (có nội dung) LUÔN là kính mờ, không còn tùy chọn bật/tắt kính. Cài đặt `glass` không còn được dùng.
+- Vuốt để ẩn viên nang: vuốt ngang (hoặc lên) quá 44dp trên viên nang đang thu gọn → `IslandManager.dismiss(kind)`.
+  Thông báo/sạc: ẩn luôn. Nhạc: ẩn cho tới khi phát lại sau khi dừng, hoặc app khác bắt đầu phát. Cuộc gọi/tải:
+  ẩn cho tới khi có cuộc gọi/lượt tải khác. RAM/dB/thời tiết: ẩn cho tới lần bật màn hình kế tiếp.
+  Không áp dụng khi đang bật "Chặn thao tác" cho loại đảo đó. Viên nang mờ dần và trượt theo ngón tay khi vuốt.
+- Viên nang "lệch" (ảnh người dùng gửi từ một máy khác, nền trong suốt): nội dung trái căn mép trái, nội dung phải căn
+  mép phải của viên nang có bề ngang cố định, nên vòng đo nằm xa camera còn chữ nằm sát camera. `SplitRow` viết lại
+  thành Layout: hai phía cùng bề ngang (theo phía rộng hơn), cả hai nằm sát hai bên camera, viên nang chỉ rộng vừa đủ
+  nội dung → luôn cân quanh camera. Nếu máy đó lệch vì camera không nằm giữa thì cần dòng "Geo" trong nhật ký.
+- Bảng mở rộng: rộng = bề ngang màn hình − 6dp, luôn căn giữa màn hình (x = 0 khi mở), bo góc 38dp.
+- Kính mờ vẽ lại: nền xám xanh đậm 84% (44% khi hệ thống blur thật), lớp sương sáng dần từ trên, vệt sáng chéo,
+  dải "độ dày" trong mép, viền sáng đậm ở góc trên-trái và dưới-phải.
+- Không thử trên máy ảo (theo yêu cầu của người dùng). Chưa xác nhận trên thiết bị.

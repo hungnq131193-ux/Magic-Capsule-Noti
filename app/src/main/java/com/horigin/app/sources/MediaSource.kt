@@ -27,6 +27,7 @@ object MediaSource {
     private var component: ComponentName? = null
     private var controller: MediaController? = null
     private var started = false
+    private var wasPlaying = false
     private var artSource: Bitmap? = null
     private var artScaled: Bitmap? = null
 
@@ -107,6 +108,8 @@ object MediaSource {
         val allowed = list?.filter { it.packageName !in hidden }
         val chosen = allowed?.firstOrNull { isPlaying(it.playbackState) } ?: allowed?.firstOrNull()
         if (chosen?.sessionToken != controller?.sessionToken) {
+            IslandManager.restore(IslandKind.MEDIA)
+            wasPlaying = false
             controller?.unregisterCallback(callback)
             controller = chosen
             chosen?.registerCallback(callback, handler)
@@ -126,6 +129,9 @@ object MediaSource {
         val md = c.metadata
         val state = c.playbackState
         val playing = isPlaying(state)
+        // A capsule the user swiped away returns the next time playback starts.
+        if (playing && !wasPlaying) IslandManager.restore(IslandKind.MEDIA)
+        wasPlaying = playing
         if (md == null && !playing) {
             IslandManager.hide(IslandKind.MEDIA)
             return

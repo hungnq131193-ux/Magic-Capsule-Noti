@@ -212,13 +212,11 @@ class IslandWindow(private val windowContext: Context) : IslandActions {
         val visibility = if (hidden) View.GONE else View.VISIBLE
         if (view.visibility != visibility) view.visibility = visibility
 
-        // The window stays centred on the camera in every state (the layout inside is symmetric), so
-        // it never has to move sideways while its size changes; moving and resizing in separate
-        // steps made the pill jump for a frame. Only a camera far from the centre needs the opened
-        // panel to be re-centred on the screen.
-        val farOffCentre = kotlin.math.abs(geo.xPx) > (CENTRED_LIMIT_DP * density()).roundToInt()
-        val x = if (input.ui.expanded && farOffCentre) 0 else geo.xPx
-        updateBlur(view, wanted = input.s.glass && input.ui.expanded && !hidden)
+        // The capsule is centred on the camera (the layout inside is symmetric, so it never has to
+        // move sideways while it changes size). An opened panel spans the whole screen width, so it
+        // is centred on the screen instead.
+        val x = if (input.ui.expanded) 0 else geo.xPx
+        updateBlur(view, wanted = input.ui.expanded && !hidden)
         if (params.x != x || params.y != geo.yPx) {
             params.x = x
             params.y = geo.yPx
@@ -291,9 +289,6 @@ class IslandWindow(private val windowContext: Context) : IslandActions {
 
 private const val BLUR_AFTER_MS = 420L
 private const val BLUR_RADIUS_DP = 22
-
-/** Up to this horizontal camera offset the opened panel stays centred on the camera. */
-const val CENTRED_LIMIT_DP = 24
 
 /** Collapses the island when the user touches anywhere outside the window. */
 @SuppressLint("ViewConstructor")

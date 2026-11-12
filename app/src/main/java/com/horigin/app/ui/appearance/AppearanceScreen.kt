@@ -81,11 +81,11 @@ fun AppearanceScreen(settings: SettingsData) {
         Text(stringResource(R.string.app_section_style), style = MaterialTheme.typography.labelLarge)
         Spacer(Modifier.height(6.dp))
         Text(stringResource(R.string.app_bg_color), style = MaterialTheme.typography.bodyMedium)
-        // One choice for the island's look: solid black, or frosted glass.
+        // The capsule is solid black or transparent; whatever is opened is always frosted glass.
         Chips(
-            listOf(R.string.app_bg_black, R.string.app_bg_glass),
-            if (settings.glass) 1 else 0,
-        ) { AppSettings.edit { copy(glass = it == 1, bgColor = 0xFF000000.toInt()) } }
+            listOf(R.string.app_bg_black, R.string.app_bg_transparent),
+            if ((settings.bgColor ushr 24) == 0) 1 else 0,
+        ) { AppSettings.edit { copy(bgColor = if (it == 1) 0 else 0xFF000000.toInt()) } }
         Text(
             stringResource(R.string.app_glass_desc),
             style = MaterialTheme.typography.bodySmall,

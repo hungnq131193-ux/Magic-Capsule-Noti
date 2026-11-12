@@ -9,6 +9,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import com.horigin.app.sources.DeviceInfo
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.runtime.MutableFloatState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
@@ -88,7 +90,6 @@ import com.horigin.app.core.IslandContent
 import com.horigin.app.core.IslandManager
 import com.horigin.app.core.IslandUiState
 import com.horigin.app.core.SettingsData
-import com.horigin.app.overlay.CENTRED_LIMIT_DP
 import com.horigin.app.overlay.Geometry
 import com.horigin.app.sources.BatterySource
 import com.horigin.app.sources.MediaSource
@@ -119,14 +120,15 @@ data class IslandStyle(
 
 fun islandStyle(s: SettingsData): IslandStyle {
     val content = Color.White
+    // The island itself is solid black or has no background at all (alpha 0 = transparent).
+    val transparent = (s.bgColor ushr 24) == 0
     return IslandStyle(
-        // The solid island is always black; "frosted glass" is the only other look.
-        background = Color.Black.copy(alpha = s.opacity.coerceIn(30, 100) / 100f),
+        background = if (transparent) Color.Transparent else Color.Black.copy(alpha = s.opacity.coerceIn(30, 100) / 100f),
         border = if (s.borderColor == 0) null else Color(s.borderColor),
         content = content,
         dim = content.copy(alpha = 0.62f),
         track = content.copy(alpha = 0.22f),
-        glassTint = Color.Black.copy(alpha = 0.86f),
+        glassTint = Color(0xFF14161B).copy(alpha = 0.84f),
         stiffness = when (s.animSpeed) {
             0 -> 300f
             2 -> Spring.StiffnessMedium
@@ -270,7 +272,7 @@ private fun MainPill(
     val notifCapsule = !ui.expanded && ui.primary is IslandContent.Notif
     val animatedCorner by animateDpAsState(
         when {
-            ui.expanded -> 46.dp
+            ui.expanded -> 38.dp
             notifCapsule -> 22.dp
             else -> restCorner
         },
@@ -291,17 +293,25 @@ private fun MainPill(
     }
     val shape = RoundedCornerShape(animatedCorner)
     // "Frosted glass" covers everything the island shows; the idle pill around the camera stays black.
-    val glass = settings.value.glass && (ui.expanded || ui.primary != null)
+    // Anything opened, and a notification with its message, is always frosted glass so its text never
+    // mixes with the screen behind. The capsule itself follows the black / transparent setting.
+    val glass = ui.expanded || notifCapsule
+    val swipe = remember { mutableFloatStateOf(0f) }
     val realBlur by IslandManager.realBlur.collectAsState()
     // Opening and closing settle without overshoot; the pill stretching out of the island for a new
     // notification (or any other content) gets a little spring.
     val damping = if (ui.expanded) Spring.DampingRatioNoBouncy else 0.82f
     // Only touch handling lives on the outer box. The rounded surface itself is what animates its
     // size, centred on the camera, so the pill visibly stretches out of the island and back.
-    Box(Modifier.islandGestures(primary, settings, actions)) {
+    Box(Modifier.islandGestures(primary, settings, actions, swipe)) {
         Box(
             Modifier
                 .padding(bottom = touchPad)
+                // Follows the finger a little and fades while the capsule is being swiped away.
+                .graphicsLayer {
+                    translationX = swipe.floatValue * 0.5f
+                    alpha = 1f - (kotlin.math.abs(swipe.floatValue) / (SWIPE_DISMISS_DP * this.density * 2f)).coerceIn(0f, 0.75f)
+                }
                 // Order matters: the rounded surface wraps the size animation, so it is the pill
                 // shape itself that grows and shrinks (not a full-size pill behind a moving crop).
                 .clip(shape)
@@ -338,15 +348,25 @@ private fun Modifier.islandSurface(
             val h = size.height
             // Frosted body. When the system is blurring what is behind the panel, a lighter tint lets
             // that blur show; otherwise the tint is nearly opaque so nothing behind reads through.
-            drawRect(if (blurred) style.glassTint.copy(alpha = 0.46f) else style.glassTint)
-            drawRect(Color.White.copy(alpha = 0.07f))
-            // Sheen on the upper part, a little depth at the bottom.
+            drawRect(if (blurred) style.glassTint.copy(alpha = 0.44f) else style.glassTint)
+            // Milky veil: brighter at the top, fading out, with a little depth along the bottom.
             drawRect(
                 Brush.verticalGradient(
-                    0f to Color.White.copy(alpha = 0.16f),
-                    0.38f to Color.White.copy(alpha = 0.04f),
-                    0.62f to Color.Transparent,
-                    1f to Color.Black.copy(alpha = 0.10f),
+                    0f to Color.White.copy(alpha = 0.20f),
+                    0.30f to Color.White.copy(alpha = 0.08f),
+                    0.70f to Color.White.copy(alpha = 0.03f),
+                    1f to Color.Black.copy(alpha = 0.14f),
+                ),
+            )
+            // A soft diagonal streak of light across the glass.
+            drawRect(
+                Brush.linearGradient(
+                    0f to Color.Transparent,
+                    0.38f to Color.White.copy(alpha = 0.07f),
+                    0.50f to Color.White.copy(alpha = 0.02f),
+                    1f to Color.Transparent,
+                    start = Offset(0f, 0f),
+                    end = Offset(w, h),
                 ),
             )
 
@@ -354,19 +374,19 @@ private fun Modifier.islandSurface(
 
             val outline = shape.createOutline(size, layoutDirection, this)
             // Thickness of the glass: a wide, very soft band just inside the edge.
-            drawOutline(outline, Color.White.copy(alpha = 0.07f), style = Stroke(10.dp.toPx()))
-            // Refracting rim (half of the stroke is clipped away by the shape).
+            drawOutline(outline, Color.White.copy(alpha = 0.06f), style = Stroke(12.dp.toPx()))
+            // Bright rim, strongest top-left and bottom-right (half of the stroke is clipped away).
             drawOutline(
                 outline,
                 Brush.linearGradient(
-                    0f to Color.White.copy(alpha = 0.85f),
-                    0.35f to Color.White.copy(alpha = 0.12f),
-                    0.65f to Color.White.copy(alpha = 0.10f),
-                    1f to Color.White.copy(alpha = 0.55f),
+                    0f to Color.White.copy(alpha = 0.90f),
+                    0.30f to Color.White.copy(alpha = 0.22f),
+                    0.70f to Color.White.copy(alpha = 0.14f),
+                    1f to Color.White.copy(alpha = 0.60f),
                     start = Offset(0f, 0f),
                     end = Offset(w, h),
                 ),
-                style = Stroke(2.4.dp.toPx()),
+                style = Stroke(2.2.dp.toPx()),
             )
         }
     }
@@ -397,6 +417,7 @@ private fun Modifier.islandGestures(
     primary: State<IslandContent?>,
     settings: State<SettingsData>,
     actions: IslandActions,
+    swipe: MutableFloatState,
 ): Modifier = pointerInput(Unit) {
     detectTapGestures(
         onLongPress = { actions.onLongPress() },
@@ -416,7 +437,39 @@ private fun Modifier.islandGestures(
             }
         },
     )
+}.pointerInput(Unit) {
+    // Swipe sideways (or up) on a capsule to make it go away while its app keeps running.
+    val threshold = SWIPE_DISMISS_DP * density
+    var dx = 0f
+    var dy = 0f
+    fun finish(commit: Boolean) {
+        val p = primary.value
+        val go = commit && p != null && !IslandManager.uiState.value.expanded && !isTouchLocked(p, settings.value) &&
+            (kotlin.math.abs(dx) > threshold || dy < -threshold)
+        if (go && p != null) {
+            DebugLog.log("Island", "swiped away kind=${p.kind}")
+            IslandManager.dismiss(p.kind)
+        }
+        dx = 0f
+        dy = 0f
+        swipe.floatValue = 0f
+    }
+    detectDragGestures(
+        onDragStart = {
+            dx = 0f
+            dy = 0f
+        },
+        onDragEnd = { finish(true) },
+        onDragCancel = { finish(false) },
+    ) { change, drag ->
+        change.consume()
+        dx += drag.x
+        dy += drag.y
+        if (primary.value != null && !IslandManager.uiState.value.expanded) swipe.floatValue = dx
+    }
 }
+
+private const val SWIPE_DISMISS_DP = 44
 
 // ---------- Compact (pill) ----------
 
@@ -437,14 +490,16 @@ private fun Compact(primary: IslandContent?, geo: Geometry, hasBubble: Boolean) 
     when (primary) {
         null -> Spacer(Modifier.size(w, h))
         is IslandContent.Media -> SplitRow(
-            width = maxOf(w, gap + 104.dp, 150.dp),
+            minWidth = w,
+            maxWidth = wide,
             height = h,
             gap = gap,
             left = { Art(primary, inner) },
             right = { Wave(primary.playing, Modifier.size(22.dp, inner * 0.7f)) },
         )
         is IslandContent.Charge -> SplitRow(
-            width = maxOf(w, gap + 148.dp),
+            minWidth = w,
+            maxWidth = wide,
             height = h,
             gap = gap,
             left = { MiniGauge(primary.percent / 100f, if (primary.charging) Green else Blue, "${primary.percent}", inner) },
@@ -452,7 +507,8 @@ private fun Compact(primary: IslandContent?, geo: Geometry, hasBubble: Boolean) 
         )
         is IslandContent.Notif -> NotifCapsule(primary, geo, minOf(wide, 250.dp + gap), h, gap)
         is IslandContent.Call -> SplitRow(
-            width = wide,
+            minWidth = w,
+            maxWidth = wide,
             height = h,
             gap = gap,
             left = { IconAndText(primary.icon, primary.name, inner) },
@@ -465,7 +521,8 @@ private fun Compact(primary: IslandContent?, geo: Geometry, hasBubble: Boolean) 
             },
         )
         is IslandContent.Progress -> SplitRow(
-            width = wide,
+            minWidth = w,
+            maxWidth = wide,
             height = h,
             gap = gap,
             left = { IconAndText(primary.icon, primary.title, inner) },
@@ -486,7 +543,8 @@ private fun Compact(primary: IslandContent?, geo: Geometry, hasBubble: Boolean) 
             val ramPercent = percentOf(used ?: 0, primary.ramTotalBytes)
             val weather = primary.weather
             SplitRow(
-                width = maxOf(w, gap + 148.dp),
+                minWidth = w,
+                maxWidth = wide,
                 height = h,
                 gap = gap,
                 left = {
@@ -520,23 +578,42 @@ private fun weatherShort(weather: WeatherSource.Weather): String {
     }
 }
 
+/**
+ * Two pieces of content sitting directly left and right of the camera. Both sides get the same
+ * width (that of the wider one), so the row is always symmetric about the camera whatever the
+ * content is, and the row is only as wide as it needs to be (between [minWidth] and [maxWidth]).
+ */
 @Composable
 private fun SplitRow(
-    width: Dp,
+    minWidth: Dp,
+    maxWidth: Dp,
     height: Dp,
     gap: Dp,
-    rightAlignment: Alignment = Alignment.CenterEnd,
     left: @Composable () -> Unit,
     right: @Composable () -> Unit,
 ) {
-    Row(
-        Modifier.size(width, height).padding(horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.CenterStart) { left() }
-        // Keep the middle free when the pill sits on top of the camera.
-        Spacer(Modifier.width(if (gap > 0.dp) gap else 8.dp))
-        Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = rightAlignment) { right() }
+    Layout(
+        content = {
+            Box(contentAlignment = Alignment.Center) { left() }
+            Box(contentAlignment = Alignment.Center) { right() }
+        },
+        modifier = Modifier.height(height),
+    ) { measurables, constraints ->
+        val pad = 10.dp.roundToPx()
+        // Free space kept in the middle: the camera, or a small gap when the pill is not over it.
+        val middle = (if (gap > 0.dp) gap else 10.dp).roundToPx()
+        val most = maxWidth.roundToPx().coerceAtMost(constraints.maxWidth)
+        val perSide = ((most - middle) / 2 - pad).coerceAtLeast(0)
+        val side = androidx.compose.ui.unit.Constraints(maxWidth = perSide, maxHeight = constraints.maxHeight)
+        val l = measurables[0].measure(side)
+        val r = measurables[1].measure(side)
+        val widest = maxOf(l.width, r.width)
+        val w = (middle + 2 * (widest + pad)).coerceIn(minOf(minWidth.roundToPx(), most), most)
+        val h = constraints.maxHeight
+        layout(w, h) {
+            l.place(w / 2 - middle / 2 - l.width, (h - l.height) / 2)
+            r.place(w / 2 + middle / 2, (h - r.height) / 2)
+        }
     }
 }
 
@@ -681,12 +758,10 @@ private fun Expanded(primary: IslandContent?, geo: Geometry, actions: IslandActi
     // Content starts below the status bar: the system draws its icons over the top of the island
     // there and keeps the touches.
     val top = with(density) { maxOf(geo.statusBarPx - geo.yPx, 0).toDp() } + 10.dp
-    // The panel is centred on the camera; a slightly off-centre camera trims both sides equally.
-    val offCentre = with(density) { kotlin.math.abs(geo.xPx).toDp() }
-    val sideTrim = if (offCentre <= CENTRED_LIMIT_DP.dp) offCentre * 2 else 0.dp
     Column(
         Modifier
-            .width(screenW - 16.dp - sideTrim)
+            // Full screen width (a hair of margin so the rounded rim is not cut by the screen edge).
+            .width(screenW - 6.dp)
             .padding(start = 18.dp, end = 18.dp, top = top, bottom = 16.dp),
     ) {
         when (primary) {
@@ -884,7 +959,8 @@ private fun NotifCapsule(notif: IslandContent.Notif, geo: Geometry, width: Dp, p
     val strip = maxOf(pillHeight, with(LocalDensity.current) { maxOf(geo.statusBarPx - geo.yPx, 0).toDp() })
     Column(Modifier.width(width)) {
         SplitRow(
-            width = width,
+            minWidth = width,
+            maxWidth = width,
             height = strip,
             gap = gap,
             left = { AppIcon(notif.icon, pillHeight - 8.dp) },

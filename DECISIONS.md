@@ -132,3 +132,21 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
 - Thử trên máy ảo (bản debug cùng mã nguồn), có ảnh chụp: viên thuốc kính 11→127px + dải chạm tới 160px;
   bảng mở rộng 21→1059px.
 - Gửi Telegram: H-Origin-v0.2.6-25.apk, kiểm chứng 10.3 ALL PASS.
+
+## 2026-11-12 — v0.3.0 (làm giống video Origin Island 2.0 người dùng gửi)
+- Nguồn tham chiếu: video màn hình 48 giây (fb_video.mp4) — viên thuốc đen đặc có vòng đo nhỏ bên trái + số liệu
+  bên phải; bảng mở là hình "sân vận động" đen gần full ngang với vòng đo, tiêu đề đậm, dòng phụ xám, vòng % bên phải;
+  nội dung mờ dần khi đóng mở.
+- Áp dụng: MiniGauge/Gauge, PanelRow dùng chung cho pin, RAM, dB, tải, thông báo, cuộc gọi, nhạc; bo góc bảng 46dp;
+  mọi bảng mở rộng full ngang (màn hình − 16dp), căn giữa màn hình; nội dung blur + fade 260ms khi đổi trạng thái.
+- Pin: công suất = |BATTERY_PROPERTY_CURRENT_NOW| × điện áp (đoán đơn vị µA/mA; dấu lấy theo trạng thái sạc);
+  thiết bị không báo dòng thì chỉ hiện %.
+- dB: thêm trung bình/đỉnh kể từ lúc bắt đầu đo; nhãn <40 yên tĩnh, <60 bình thường, <80 hơi ồn, còn lại rất ồn.
+- Giao diện kính: mặc định tắt (khóa lưu mới `glass_v2`) vì video tham chiếu dùng nền đen đặc; vẫn bật được ở Giao diện.
+- Không làm: đảo tốc độ mạng và thời tiết trong video (thời tiết cần Internet → vi phạm R3; tốc độ mạng ngoài phạm vi kế hoạch).
+- Khác với video do không dùng Trợ năng: biểu tượng thanh trạng thái của hệ thống vẽ đè lên phần trên của đảo.
+- Chốt chặn: root layout từ chối kết quả đo cao hơn 70% màn hình (một lần thấy cửa sổ phình gần hết màn hình ngay sau
+  khi dịch vụ khởi động trên máy ảo; không tái hiện được qua nhiều lần thử).
+- Thử trên máy ảo (bản debug cùng mã nguồn, có ảnh chụp): viên thuốc RAM/sạc, bảng pin, bảng RAM, viên thuốc và bảng thông báo.
+  Sửa sau khi chụp, chưa chụp lại: bề ngang viên thuốc thông báo khi có bong bóng đảo đôi.
+- Gửi Telegram: H-Origin-v0.3.0-27.apk, kiểm chứng 10.3 ALL PASS.

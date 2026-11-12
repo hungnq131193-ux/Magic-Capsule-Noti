@@ -309,3 +309,8 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
 - Call: shortcut to the dialer's call notification channel (remembered from the last call notification: package + channel id only) so the user can switch off the system pop-up / full-screen incoming call UI. An app cannot change it itself. Warned: with it off, a locked phone only rings.
 - FB/YouTube invisibility still undiagnosed: log shows island shown and light=true for Facebook. Asked the user to test with the solid black capsule (if hidden, the HONOR status bar is covering the overlay).
 - Sent via Telegram, SHA-256 3c9c7cff…0d16; not tested on emulator.
+
+## 0.5.0 (build 53) — 2026-11-12
+- Removed the "switch off system call window" shortcut (CallChannel) at the user's request.
+- Call card: frosted grey glass (#34363D @0.93, milky top, thin soft rim) laid out like the system heads-up the user sent: app + state line, avatar with app badge, name/subtitle, two wide glass buttons (Từ chối red / Trả lời green; ongoing: Kết thúc).
+- Sent via Telegram, SHA-256 25a8829c…dd46; not tested on emulator.

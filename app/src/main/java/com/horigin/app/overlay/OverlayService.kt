@@ -4,8 +4,6 @@ import android.app.Notification
 import android.app.WallpaperColors
 import android.app.WallpaperManager
 import android.media.AudioManager
-import android.media.projection.MediaProjectionManager
-import com.horigin.app.ui.CaptureActivity
 import android.os.Handler
 import android.os.Looper
 import android.app.NotificationChannel
@@ -60,8 +58,6 @@ class OverlayService : Service() {
     private var battery: BatterySource? = null
     private var notification: Notification? = null
     private var micRequested = false
-    private var sampler: ScreenSampler? = null
-    private var captureActive = false
     private var modeListener: Any? = null
     private var wallpaperLight = false
     private var foreground: ForegroundApp.Front? = null
@@ -215,12 +211,6 @@ class OverlayService : Service() {
         }
         // The text colour of a transparent capsule also depends on the front app and on fullscreen.
         scope.launch { IslandManager.fullscreen.collect { recomputeBackground() } }
-        scope.launch { ScreenSampler.light.collect { recomputeBackground() } }
-        scope.launch {
-            AppSettings.state.collect { st ->
-                if ((!st.exactColor || (st.bgColor ushr 24) != 0) && sampler != null) stopCapture("switched off")
-            }
-        }
         scope.launch {
             combine(AppSettings.state, IslandManager.screenOn) { st, on -> on && (st.bgColor ushr 24) == 0 }
                 .distinctUntilChanged()
@@ -258,11 +248,6 @@ class OverlayService : Service() {
                 }
             }
         }
-        // Screen capture consent does not survive a restart; offer to give it again.
-        scope.launch {
-            delay(4000)
-            postCaptureNotification()
-        }
         _running.value = true
         MasterTile.requestUpdate(this)
         DebugLog.log("Service", "started, sdk=${Build.VERSION.SDK_INT}")
@@ -273,13 +258,6 @@ class OverlayService : Service() {
             AppSettings.edit { copy(masterEnabled = false) }
             stopSelf()
             return START_NOT_STICKY
-        }
-        if (intent?.action == ACTION_CAPTURE) {
-            val code = intent.getIntExtra(EXTRA_CODE, 0)
-            @Suppress("DEPRECATION")
-            val data: Intent? = intent.getParcelableExtra(EXTRA_DATA)
-            if (data != null) startCaptureInternal(code, data)
-            return START_STICKY
         }
         if (intent?.action == ACTION_REFRESH && micRequested && !micActive.value) {
             applyForeground(mic = true)
@@ -338,9 +316,7 @@ class OverlayService : Service() {
         } else {
             null
         }
-        val measured = ScreenSampler.light.value
         val (light, why) = when {
-            measured != null -> measured to "measured on screen"
             IslandManager.fullscreen.value -> false to "fullscreen"
             front != null && front.pkg != home && themed != null -> themed to "app theme of ${front.pkg}"
             front != null && front.pkg != home -> !dark to "app ${front.pkg} (dark mode=$dark)"
@@ -390,8 +366,6 @@ class OverlayService : Service() {
         IslandManager.inCall.value = false
         NoiseSource.stop()
         _micActive.value = false
-        sampler?.stop()
-        sampler = null
         MediaSource.stop()
         detector?.detach()
         window?.detach()
@@ -408,83 +382,9 @@ class OverlayService : Service() {
      * that allows it (app or tile in front); when the system refuses, the service keeps running
      * without the noise meter and tries again the next time the app is opened.
      */
-    private fun startCaptureInternal(code: Int, data: Intent) {
-        stopCapture("restart")
-        captureActive = true
-        applyForeground(micRequested)
-        val projection = try {
-            getSystemService(MediaProjectionManager::class.java).getMediaProjection(code, data)
-        } catch (e: Exception) {
-            DebugLog.log("Sampler", "projection refused: ${e.javaClass.simpleName}")
-            null
-        }
-        val island = window
-        if (projection == null || island == null) {
-            captureActive = false
-            applyForeground(micRequested)
-            return
-        }
-        val metrics = getSystemService(WindowManager::class.java).maximumWindowMetrics.bounds
-        val s = ScreenSampler(
-            projection, metrics.width(), metrics.height(), resources.displayMetrics.densityDpi,
-            geometry = { island.currentGeometry() },
-            onStopped = { scope.launch { onCaptureStopped() } },
-        )
-        if (s.start()) {
-            sampler = s
-            getSystemService(NotificationManager::class.java).cancel(CAPTURE_NOTIFICATION_ID)
-        } else {
-            captureActive = false
-            applyForeground(micRequested)
-        }
-    }
-
-    private fun stopCapture(why: String) {
-        val s = sampler ?: return
-        sampler = null
-        s.stop()
-        captureActive = false
-        applyForeground(micRequested)
-        DebugLog.log("Sampler", "stopped: $why")
-    }
-
-    /** The system ended the capture (e.g. after a restart); offer to switch it back on. */
-    private fun onCaptureStopped() {
-        if (sampler == null) return
-        sampler = null
-        captureActive = false
-        applyForeground(micRequested)
-        recomputeBackground()
-        postCaptureNotification()
-    }
-
-    private fun postCaptureNotification() {
-        val st = AppSettings.state.value
-        if (!st.exactColor || (st.bgColor ushr 24) != 0 || sampler != null) return
-        val nm = getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(
-            NotificationChannel(CAPTURE_CHANNEL_ID, getString(R.string.capture_channel), NotificationManager.IMPORTANCE_LOW),
-        )
-        val pi = PendingIntent.getActivity(
-            this, 2, Intent(this, CaptureActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            PendingIntent.FLAG_IMMUTABLE,
-        )
-        nm.notify(
-            CAPTURE_NOTIFICATION_ID,
-            Notification.Builder(this, CAPTURE_CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_stat_island)
-                .setContentTitle(getString(R.string.capture_stopped_title))
-                .setContentText(getString(R.string.capture_stopped_text))
-                .setContentIntent(pi)
-                .setAutoCancel(true)
-                .build(),
-        )
-    }
-
     private fun applyForeground(mic: Boolean) {
         val n = notification ?: buildNotification().also { notification = it }
-        val base = (if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0) or
-            (if (captureActive) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION else 0)
+        val base = if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
         if (mic) {
             try {
                 startForeground(NOTIFICATION_ID, n, base or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
@@ -496,14 +396,7 @@ class OverlayService : Service() {
             }
         }
         _micActive.value = false
-        try {
-            if (base != 0) startForeground(NOTIFICATION_ID, n, base) else startForeground(NOTIFICATION_ID, n)
-        } catch (e: Exception) {
-            DebugLog.log("Service", "foreground type refused: ${e.javaClass.simpleName}")
-            captureActive = false
-            val plain = if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
-            if (plain != 0) startForeground(NOTIFICATION_ID, n, plain) else startForeground(NOTIFICATION_ID, n)
-        }
+        if (base != 0) startForeground(NOTIFICATION_ID, n, base) else startForeground(NOTIFICATION_ID, n)
     }
 
     private fun buildNotification(): Notification {
@@ -531,23 +424,6 @@ class OverlayService : Service() {
     companion object {
         const val ACTION_STOP = "com.horigin.app.action.STOP"
         const val ACTION_REFRESH = "com.horigin.app.action.REFRESH"
-        private const val ACTION_CAPTURE = "com.horigin.app.action.CAPTURE"
-        private const val EXTRA_CODE = "code"
-        private const val EXTRA_DATA = "data"
-        private const val CAPTURE_CHANNEL_ID = "capture"
-        private const val CAPTURE_NOTIFICATION_ID = 2
-
-        /** Hands the screen capture consent to the service (call from the consent activity). */
-        fun startCapture(context: Context, code: Int, data: Intent) {
-            try {
-                context.startForegroundService(
-                    Intent(context, OverlayService::class.java).setAction(ACTION_CAPTURE)
-                        .putExtra(EXTRA_CODE, code).putExtra(EXTRA_DATA, data),
-                )
-            } catch (e: RuntimeException) {
-                DebugLog.log("Sampler", "service refused: ${e.javaClass.simpleName}")
-            }
-        }
         private const val CHANNEL_ID = "island_service"
         private const val NOTIFICATION_ID = 1
         private const val REMEASURE_MS = 3000L

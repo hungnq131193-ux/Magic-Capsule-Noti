@@ -1,16 +1,6 @@
 package com.horigin.app.ui.appearance
 
-import android.content.Intent
 import android.view.WindowManager
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import com.horigin.app.overlay.ScreenSampler
-import com.horigin.app.ui.CaptureActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -101,40 +91,6 @@ fun AppearanceScreen(settings: SettingsData) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        if ((settings.bgColor ushr 24) == 0) {
-            var warn by remember { mutableStateOf(false) }
-            val measuring by ScreenSampler.light.collectAsState()
-            SettingSwitch(
-                stringResource(R.string.exact_title),
-                stringResource(
-                    if (settings.exactColor && measuring == null) R.string.exact_desc_paused else R.string.exact_desc,
-                ),
-                settings.exactColor,
-            ) { on ->
-                if (on) warn = true else AppSettings.edit { copy(exactColor = false) }
-            }
-            if (settings.exactColor && measuring == null) {
-                TextButton(onClick = {
-                    context.startActivity(Intent(context, CaptureActivity::class.java))
-                }) { Text(stringResource(R.string.exact_resume)) }
-            }
-            if (warn) {
-                AlertDialog(
-                    onDismissRequest = { warn = false },
-                    title = { Text(stringResource(R.string.exact_title)) },
-                    text = { Text(stringResource(R.string.exact_warn)) },
-                    confirmButton = {
-                        TextButton(onClick = {
-                            warn = false
-                            context.startActivity(Intent(context, CaptureActivity::class.java))
-                        }) { Text(stringResource(R.string.exact_ok)) }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = { warn = false }) { Text(stringResource(R.string.cancel)) }
-                    },
-                )
-            }
-        }
         Text(stringResource(R.string.app_border_color), style = MaterialTheme.typography.bodyMedium)
         Swatches(borders, settings.borderColor) { AppSettings.edit { copy(borderColor = it) } }
         SettingSlider(stringResource(R.string.app_opacity, settings.opacity), settings.opacity, 30..100) {

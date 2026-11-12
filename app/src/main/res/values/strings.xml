@@ -250,20 +250,6 @@ Không áp dụng cho cuộc gọi, thông báo đang chạy và thông báo h�
     <string name="island_call_incoming_app">Cuộc gọi đến • %1$s</string>
     <string name="perm_usage">Truy cập dữ liệu sử dụng (tùy chọn)</string>
     <string name="perm_usage_desc">Cho viên nang trong suốt biết đang ở màn hình chính hay trong ứng dụng (như Facebook) để chọn màu chữ đen/trắng cho đúng. Chỉ đọc tên ứng dụng đang mở, không đọc nội dung, không lưu. Không cấp thì màu chữ theo hình nền.</string>
-    <string name="exact_title">Nhận diện màu nền chính xác</string>
-    <string name="exact_desc">Đo độ sáng thật của màn hình ngay cạnh đảo để chữ luôn đen trên nền sáng, trắng trên nền tối, trong mọi ứng dụng. Dùng quyền ghi màn hình của hệ thống.</string>
-    <string name="exact_desc_paused">Đang tạm dừng (hệ thống đã thu hồi quyền ghi màn hình, ví dụ sau khi khởi động lại). Bấm “Bật lại” để tiếp tục.</string>
-    <string name="exact_resume">Bật lại</string>
-    <string name="exact_ok">Tiếp tục</string>
-    <string name="exact_warn">Android không cho ứng dụng biết màu của ứng dụng khác nếu không ghi màn hình. Tính năng này dùng quyền ghi màn hình chỉ để đo độ sáng một dải nhỏ trên thanh trạng thái cạnh đảo (ảnh thu nhỏ 1/8, đọc xong bỏ ngay, không lưu, không gửi đi).
-
-• Ở hộp thoại tiếp theo hãy chọn “Toàn bộ màn hình”.
-• Hệ thống sẽ hiện biểu tượng/chip đang ghi màn hình trên thanh trạng thái khi tính năng chạy.
-• Sau khi khởi động lại máy (hoặc khi hệ thống dừng ghi), phải cho phép lại: H Origin sẽ gửi thông báo để bạn bấm bật lại.
-• Ứng dụng có nội dung bảo mật (ngân hàng…) hiện màu đen trong ảnh ghi.</string>
-    <string name="capture_channel">Nhận diện màu nền</string>
-    <string name="capture_stopped_title">Nhận diện màu nền đã dừng</string>
-    <string name="capture_stopped_text">Chạm để cho phép lại, chữ trên đảo sẽ tự đổi đen/trắng theo màn hình.</string>
     <string name="island_call_answer_wide">Trả lời</string>
     <string name="island_call_hangup_wide">Kết thúc</string>
 </resources>

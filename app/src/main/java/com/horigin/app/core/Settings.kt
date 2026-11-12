@@ -31,8 +31,6 @@ data class SettingsData(
     val hideInLandscape: Boolean = false,
     /** Hide the whole island while a phone or app call is going on. */
     val hideInCall: Boolean = true,
-    /** Measure the real screen brightness beside the island (screen capture consent). */
-    val exactColor: Boolean = false,
     val belowStatusBar: Boolean = false,
     /**
      * Stretch the pill a little below the status bar, so part of the pill itself lies where the
@@ -95,7 +93,6 @@ object AppSettings {
     private val kHideFullscreen = booleanPreferencesKey("hide_fullscreen")
     private val kHideLandscape = booleanPreferencesKey("hide_landscape_v2")
     private val kHideInCall = booleanPreferencesKey("hide_in_call")
-    private val kExactColor = booleanPreferencesKey("exact_color")
     private val kBelowStatusBar = booleanPreferencesKey("below_status_bar")
     private val kOffsetX = intPreferencesKey("offset_x")
     private val kOffsetY = intPreferencesKey("offset_y")
@@ -177,7 +174,6 @@ object AppSettings {
             hideInFullscreen = p[kHideFullscreen] ?: d.hideInFullscreen,
             hideInLandscape = p[kHideLandscape] ?: d.hideInLandscape,
             hideInCall = p[kHideInCall] ?: d.hideInCall,
-            exactColor = p[kExactColor] ?: d.exactColor,
             belowStatusBar = p[kBelowStatusBar] ?: d.belowStatusBar,
             offsetXDp = p[kOffsetX] ?: d.offsetXDp,
             offsetYDp = p[kOffsetY] ?: d.offsetYDp,
@@ -226,7 +222,6 @@ object AppSettings {
         p[kHideFullscreen] = s.hideInFullscreen
         p[kHideLandscape] = s.hideInLandscape
         p[kHideInCall] = s.hideInCall
-        p[kExactColor] = s.exactColor
         p[kBelowStatusBar] = s.belowStatusBar
         p[kOffsetX] = s.offsetXDp
         p[kOffsetY] = s.offsetYDp

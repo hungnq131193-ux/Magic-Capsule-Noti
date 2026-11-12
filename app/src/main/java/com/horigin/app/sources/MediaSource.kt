@@ -68,7 +68,7 @@ object MediaSource {
 
     /** Re-publishes the current state, e.g. after the music switch is turned back on. */
     fun refresh() {
-        if (started) publish()
+        if (started) rescan()
     }
 
     fun playPause() {
@@ -98,7 +98,10 @@ object MediaSource {
     }
 
     private fun pick(list: List<MediaController>?) {
-        val chosen = list?.firstOrNull { isPlaying(it.playbackState) } ?: list?.firstOrNull()
+        // Sessions of apps on the "not shown on the island" list are ignored.
+        val hidden = AppSettings.state.value.notifBlockedApps
+        val allowed = list?.filter { it.packageName !in hidden }
+        val chosen = allowed?.firstOrNull { isPlaying(it.playbackState) } ?: allowed?.firstOrNull()
         if (chosen?.sessionToken != controller?.sessionToken) {
             controller?.unregisterCallback(callback)
             controller = chosen

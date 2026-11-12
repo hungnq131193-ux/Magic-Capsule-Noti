@@ -133,7 +133,7 @@
     <string name="feat_db_inactive">Micro chưa hoạt động: hệ thống chỉ cho bật micro khi ứng dụng đang mở. Hãy mở lại ứng dụng này sau khi khởi động máy.</string>
     <string name="feat_db_calibration">Hiệu chỉnh độ ồn: %1$d dB</string>
     <string name="feat_blocked_apps">Ứng dụng không hiện trên đảo</string>
-    <string name="feat_blocked_apps_desc">Đã chọn %1$d ứng dụng. Thông báo của các ứng dụng này không lên đảo.</string>
+    <string name="feat_blocked_apps_desc">Đã chọn %1$d ứng dụng. Thông báo, cuộc gọi, tiến trình tải và nhạc của các ứng dụng này không lên đảo.</string>
     <string name="feat_choose">Chọn ứng dụng</string>
 
     <string name="lock_title">Chặn thao tác đảo</string>
@@ -183,4 +183,6 @@ Không áp dụng cho cuộc gọi, thông báo đang chạy và thông báo h�
     <string name="app_theme_light">Sáng</string>
     <string name="app_theme_dark">Tối</string>
     <string name="island_notif_open">Chạm lần nữa để mở ứng dụng</string>
+    <string name="app_glass">Giao diện kính</string>
+    <string name="app_glass_desc">Viên thuốc khi có thông báo và mọi bảng mở rộng dùng nền kính trong mờ có viền sáng. Tắt để dùng nền đặc.</string>
 </resources>

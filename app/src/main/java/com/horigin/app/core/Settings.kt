@@ -68,6 +68,8 @@ data class SettingsData(
     val animSpeed: Int = 1,
     /** 0 follow system, 1 light, 2 dark. */
     val theme: Int = 0,
+    /** Glass look for the notification pill and every opened panel. */
+    val glass: Boolean = true,
 )
 
 private val Context.settingsStore: DataStore<Preferences> by preferencesDataStore("settings")
@@ -88,6 +90,7 @@ object AppSettings {
     private val kWidth = intPreferencesKey("width")
     private val kHeight = intPreferencesKey("height")
     private val kCorner = intPreferencesKey("corner")
+    private val kGlass = booleanPreferencesKey("glass")
     private val kExtendPill = booleanPreferencesKey("extend_pill_v2")
     private val k2CallEnabled = booleanPreferencesKey("call")
     private val k2ProgressEnabled = booleanPreferencesKey("progress")
@@ -164,6 +167,7 @@ object AppSettings {
             heightDp = p[kHeight] ?: d.heightDp,
             cornerDp = p[kCorner] ?: d.cornerDp,
             extendPill = p[kExtendPill] ?: d.extendPill,
+            glass = p[kGlass] ?: d.glass,
             callEnabled = p[k2CallEnabled] ?: d.callEnabled,
             progressEnabled = p[k2ProgressEnabled] ?: d.progressEnabled,
             ramEnabled = p[k2RamEnabled] ?: d.ramEnabled,
@@ -206,6 +210,7 @@ object AppSettings {
         p[kHeight] = s.heightDp
         p[kCorner] = s.cornerDp
         p[kExtendPill] = s.extendPill
+        p[kGlass] = s.glass
         p[k2CallEnabled] = s.callEnabled
         p[k2ProgressEnabled] = s.progressEnabled
         p[k2RamEnabled] = s.ramEnabled

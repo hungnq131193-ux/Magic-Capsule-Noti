@@ -91,6 +91,11 @@ fun AppearanceScreen(settings: SettingsData) {
         SettingSlider(stringResource(R.string.app_opacity, settings.opacity), settings.opacity, 30..100) {
             AppSettings.edit { copy(opacity = it) }
         }
+        SettingSwitch(
+            stringResource(R.string.app_glass),
+            stringResource(R.string.app_glass_desc),
+            settings.glass,
+        ) { AppSettings.edit { copy(glass = it) } }
         Text(stringResource(R.string.app_anim), style = MaterialTheme.typography.bodyMedium)
         Chips(
             listOf(R.string.app_anim_slow, R.string.app_anim_medium, R.string.app_anim_fast),

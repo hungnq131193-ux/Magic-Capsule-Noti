@@ -58,6 +58,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -103,6 +104,8 @@ data class IslandStyle(
     val dim: Color,
     val track: Color,
     val stiffness: Float,
+    /** Translucent version of the island colour used under the glass sheen. */
+    val glassTint: Color,
 )
 
 fun islandStyle(s: SettingsData): IslandStyle {
@@ -115,6 +118,7 @@ fun islandStyle(s: SettingsData): IslandStyle {
         content = content,
         dim = content.copy(alpha = 0.62f),
         track = content.copy(alpha = 0.22f),
+        glassTint = base.copy(alpha = 0.74f),
         stiffness = when (s.animSpeed) {
             0 -> 300f
             2 -> Spring.StiffnessMedium
@@ -248,19 +252,22 @@ private fun MainPill(
     val style = LocalStyle.current
     val density = LocalDensity.current
     val restCorner = with(density) { geo.cornerPx.toDp() }
-    val targetCorner = when {
-        ui.expanded -> 28.dp
-        // Fully rounded ends are kept when the active pill is taller than the idle one.
-        ui.primary != null && geo.cornerPx * 2 >= geo.hPx -> activeHeight(geo) / 2
-        else -> restCorner
+    val animatedCorner by animateDpAsState(if (ui.expanded) 28.dp else restCorner, label = "corner")
+    // A pill that shows something gets an invisible touch strip underneath, reaching 12dp below the
+    // status bar, so it can be tapped even where the system keeps touches inside the status bar.
+    val touchPad = if (!ui.expanded && ui.primary != null) {
+        with(density) { maxOf(geo.statusBarPx - (geo.yPx + geo.hPx), 0).toDp() + 12.dp }
+            .takeIf { geo.yPx + geo.hPx < geo.statusBarPx + with(density) { 12.dp.roundToPx() } } ?: 0.dp
+    } else {
+        0.dp
     }
-    val animatedCorner by animateDpAsState(targetCorner, label = "corner")
     if (sizer) {
         // Measured only: final size, no animation, no drawing, no touch handling.
-        Box { PillContent(ui, geo, actions) }
+        Box(Modifier.padding(bottom = touchPad)) { PillContent(ui, geo, actions) }
         return
     }
     val shape = RoundedCornerShape(animatedCorner)
+    val glass = settings.value.glass && (ui.expanded || ui.primary is IslandContent.Notif)
     Box(
         Modifier
             // Critically damped: no overshoot, so the pill never grows past the size the window has.
@@ -268,24 +275,58 @@ private fun MainPill(
                 animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = style.stiffness),
                 finishedListener = { _, _ -> onSettled() },
             )
-            .clip(shape)
-            .background(style.background)
-            .then(if (style.border != null) Modifier.border(1.5.dp, style.border, shape) else Modifier)
             .islandGestures(primary, settings, actions),
     ) {
-        PillContent(ui, geo, actions)
+        Box(
+            Modifier
+                .padding(bottom = touchPad)
+                .clip(shape)
+                .islandSurface(style, glass, shape),
+        ) {
+            PillContent(ui, geo, actions)
+        }
     }
 }
+
+/**
+ * Solid pill, or the glass look: a translucent tint of the island colour, a soft top-to-bottom
+ * sheen, a corner highlight and a bright hairline edge. (Overlay windows cannot blur what is behind
+ * a rounded shape, so the frosted effect is drawn rather than a real background blur.)
+ */
+private fun Modifier.islandSurface(style: IslandStyle, glass: Boolean, shape: RoundedCornerShape): Modifier =
+    if (!glass) {
+        background(style.background)
+            .then(if (style.border != null) Modifier.border(1.5.dp, style.border, shape) else Modifier)
+    } else {
+        background(style.glassTint)
+            .background(
+                Brush.verticalGradient(
+                    listOf(style.content.copy(alpha = 0.20f), style.content.copy(alpha = 0.06f), style.content.copy(alpha = 0.02f)),
+                ),
+            )
+            .background(
+                Brush.radialGradient(
+                    colors = listOf(style.content.copy(alpha = 0.16f), Color.Transparent),
+                    center = Offset.Zero,
+                    radius = 520f,
+                ),
+            )
+            .border(
+                1.dp,
+                Brush.linearGradient(
+                    listOf(
+                        style.content.copy(alpha = 0.60f),
+                        style.content.copy(alpha = 0.10f),
+                        style.content.copy(alpha = 0.32f),
+                    ),
+                ),
+                shape,
+            )
+    }
 
 @Composable
 private fun PillContent(ui: IslandUiState, geo: Geometry, actions: IslandActions) {
     if (ui.expanded) Expanded(ui.primary, geo, actions) else Compact(ui.primary, geo, ui.secondary != null)
-}
-
-/** Height of a non-idle pill: at least the pill itself, and at least 12dp below the status bar. */
-@Composable
-private fun activeHeight(geo: Geometry): Dp = with(LocalDensity.current) {
-    maxOf(geo.hPx.toDp(), maxOf(geo.statusBarPx - geo.yPx, 0).toDp() + 12.dp)
 }
 
 /** Tap: expand (or open the notification); long press: open the app. Honours "block interaction". */
@@ -323,9 +364,6 @@ private fun Compact(primary: IslandContent?, geo: Geometry, hasBubble: Boolean) 
     val gap = with(density) { geo.gapPx.toDp() }
     val screenW = with(density) { geo.screenWPx.toDp() }
     val inner = h - 8.dp
-    // An island that shows something is made just tall enough to reach below the status bar, so it
-    // can always be tapped; the idle pill keeps the exact camera shape.
-    val active = activeHeight(geo)
     // Leave room for the secondary bubble so pill + bubble never exceed the screen width.
     val bubble = if (hasBubble) h + BUBBLE_GAP_DP.dp else 0.dp
     val wide = minOf(screenW - 32.dp - bubble, 320.dp)
@@ -333,28 +371,28 @@ private fun Compact(primary: IslandContent?, geo: Geometry, hasBubble: Boolean) 
         null -> Spacer(Modifier.size(w, h))
         is IslandContent.Media -> SplitRow(
             width = maxOf(w, gap + 104.dp),
-            height = active,
+            height = h,
             gap = gap,
             left = { Art(primary, inner) },
             right = { Wave(primary.playing, Modifier.size(22.dp, inner * 0.7f)) },
         )
         is IslandContent.Charge -> SplitRow(
             width = maxOf(w, gap + 112.dp),
-            height = active,
+            height = h,
             gap = gap,
             left = { GlyphIcon(Glyph.BOLT, Modifier.size(inner * 0.8f), if (primary.charging) Green else style.dim) },
             right = { PillValue("${primary.percent}%", if (primary.charging) Green else style.content) },
         )
         is IslandContent.Notif -> SplitRow(
             width = wide,
-            height = active,
+            height = h,
             gap = gap,
             left = { IconAndText(primary.icon, primary.title, inner) },
             right = { PillText(primary.text, style.dim) },
         )
         is IslandContent.Call -> SplitRow(
             width = wide,
-            height = active,
+            height = h,
             gap = gap,
             left = { IconAndText(primary.icon, primary.name, inner) },
             right = {
@@ -367,7 +405,7 @@ private fun Compact(primary: IslandContent?, geo: Geometry, hasBubble: Boolean) 
         )
         is IslandContent.Progress -> SplitRow(
             width = wide,
-            height = active,
+            height = h,
             gap = gap,
             left = { IconAndText(primary.icon, primary.title, inner) },
             right = {
@@ -384,7 +422,7 @@ private fun Compact(primary: IslandContent?, geo: Geometry, hasBubble: Boolean) 
         )
         is IslandContent.Info -> SplitRow(
             width = maxOf(w, gap + 150.dp),
-            height = active,
+            height = h,
             gap = gap,
             left = {
                 val used = primary.ramUsedBytes
@@ -593,7 +631,7 @@ private fun Expanded(primary: IslandContent?, geo: Geometry, actions: IslandActi
     val top = with(density) { maxOf(geo.statusBarPx - geo.yPx, 0).toDp() } + 12.dp
     Column(
         Modifier
-            .width(minOf(screenW - 24.dp, 360.dp))
+            .width(if (primary is IslandContent.Notif) screenW - 16.dp else minOf(screenW - 24.dp, 360.dp))
             .padding(start = 16.dp, end = 16.dp, top = top, bottom = 14.dp),
     ) {
         when (primary) {

@@ -49,6 +49,12 @@ class NotifListener : NotificationListenerService() {
         val s = AppSettings.state.value
         val extras = n.extras
 
+        // "Apps not shown on the island" applies to every kind of island this listener feeds.
+        if (sbn.packageName in s.notifBlockedApps) {
+            DebugLog.log("Notif", "skip: app is in the hidden list (${s.notifBlockedApps.size} apps)")
+            return
+        }
+
         if (isCall(n)) {
             if (s.callEnabled) IslandManager.show(callContent(sbn, n))
             return
@@ -83,8 +89,6 @@ class NotifListener : NotificationListenerService() {
                 return
             }
         }
-        if (sbn.packageName in s.notifBlockedApps) return
-
         // Only notifications that would alert the user; silent ones stay in the shade.
         val ranking = Ranking()
         if (rankingMap != null && rankingMap.getRanking(sbn.key, ranking) &&

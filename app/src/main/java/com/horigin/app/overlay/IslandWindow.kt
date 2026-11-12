@@ -151,7 +151,10 @@ class IslandWindow(private val windowContext: Context) : IslandActions {
         } else {
             0
         }
-        val x = geo.xPx + bubbleShift
+        // The enlarged notification spans the whole screen width, so it is centred on the screen
+        // rather than on the camera.
+        val fullWidth = input.ui.expanded && input.ui.primary is IslandContent.Notif
+        val x = if (fullWidth) 0 else geo.xPx + bubbleShift
         if (params.x != x || params.y != geo.yPx) {
             params.x = x
             params.y = geo.yPx
@@ -201,6 +204,24 @@ class IslandWindow(private val windowContext: Context) : IslandActions {
 /** Collapses the island when the user touches anywhere outside the window. */
 @SuppressLint("ViewConstructor")
 private class OutsideTouchLayout(context: Context, private val onOutside: () -> Unit) : FrameLayout(context) {
+    /**
+     * For WRAP_CONTENT windows the system first offers only a dialog-sized width (about 320dp) and
+     * keeps it unless the content says that is too small. Compose never says so, which capped the
+     * island at 320dp. Measure against the real screen width and report "too small" when needed.
+     */
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val offered = MeasureSpec.getSize(widthMeasureSpec)
+        val screen = resources.displayMetrics.widthPixels
+        if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.AT_MOST && offered < screen) {
+            super.onMeasure(MeasureSpec.makeMeasureSpec(screen, MeasureSpec.AT_MOST), heightMeasureSpec)
+            if (measuredWidth > offered) {
+                setMeasuredDimension(offered or MEASURED_STATE_TOO_SMALL, measuredHeight)
+            }
+        } else {
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        }
+    }
+
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         if (ev.actionMasked == MotionEvent.ACTION_OUTSIDE) {
             onOutside()

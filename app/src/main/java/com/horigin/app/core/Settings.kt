@@ -33,7 +33,7 @@ data class SettingsData(
      * Stretch the pill a little below the status bar, so part of the pill itself lies where the
      * system delivers touches to overlays.
      */
-    val extendPill: Boolean = true,
+    val extendPill: Boolean = false,
     val offsetXDp: Int = 0,
     val offsetYDp: Int = 0,
     val widthDp: Int = 0,
@@ -88,7 +88,7 @@ object AppSettings {
     private val kWidth = intPreferencesKey("width")
     private val kHeight = intPreferencesKey("height")
     private val kCorner = intPreferencesKey("corner")
-    private val kExtendPill = booleanPreferencesKey("extend_pill")
+    private val kExtendPill = booleanPreferencesKey("extend_pill_v2")
     private val k2CallEnabled = booleanPreferencesKey("call")
     private val k2ProgressEnabled = booleanPreferencesKey("progress")
     private val k2RamEnabled = booleanPreferencesKey("ram")

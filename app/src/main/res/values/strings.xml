@@ -153,7 +153,7 @@
     <string name="popup_apps_desc">Bấm “Chọn ứng dụng” rồi đánh dấu từng ứng dụng muốn chặn (ví dụ Zalo, Messenger).</string>
     <string name="popup_no_apps">Chưa chọn ứng dụng nào nên chưa có popup nào bị chặn.</string>
     <string name="app_handle">Kéo dài viên thuốc để chạm được</string>
-    <string name="app_handle_desc">Hệ thống có thể giữ thao tác chạm trong vùng thanh trạng thái. Khi bật, viên thuốc quanh camera được kéo dài xuống dưới thanh trạng thái một chút để phần dưới của nó luôn chạm được. Tắt nếu máy bạn chạm thẳng vào viên thuốc vẫn ăn.</string>
+    <string name="app_handle_desc">Mặc định tắt: viên thuốc ôm đúng quanh camera. Chỉ bật nếu trên máy bạn chạm vào viên thuốc không ăn; khi đó viên thuốc được kéo dài xuống dưới thanh trạng thái một chút để chạm được.</string>
     <string name="popup_warn_title">Thông báo sẽ biến mất khỏi khay</string>
     <string name="popup_warn_body">Android không cho ứng dụng thường tắt riêng popup của ứng dụng khác. Cách duy nhất là xóa thông báo đó ngay khi nó xuất hiện.
 

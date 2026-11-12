@@ -45,6 +45,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,6 +54,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -63,6 +65,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -113,14 +116,17 @@ fun islandStyle(s: SettingsData): IslandStyle {
         dim = content.copy(alpha = 0.62f),
         track = content.copy(alpha = 0.22f),
         stiffness = when (s.animSpeed) {
-            0 -> Spring.StiffnessLow
+            0 -> 300f
             2 -> Spring.StiffnessMedium
-            else -> Spring.StiffnessMediumLow
+            else -> 750f
         },
     )
 }
 
 private val LocalStyle = staticCompositionLocalOf { islandStyle(SettingsData()) }
+
+/** True inside the invisible measuring copy of the pill, where nothing needs to animate. */
+private val LocalSizer = staticCompositionLocalOf { false }
 private val Green = Color(0xFF34C759)
 private val Yellow = Color(0xFFFFCC00)
 private val Red = Color(0xFFFF3B30)
@@ -151,7 +157,7 @@ fun IslandRoot(geo: Geometry, actions: IslandActions) {
             Row(verticalAlignment = Alignment.Top) {
                 val primaryState = rememberUpdatedState(ui.primary)
                 val settingsState = rememberUpdatedState(settings)
-                MainPill(ui, geo, primaryState, settingsState, actions)
+                PillHost(ui, geo, primaryState, settingsState, actions)
                 val secondary = ui.secondary
                 if (secondary != null && !ui.expanded) {
                     Spacer(Modifier.width(BUBBLE_GAP_DP.dp))
@@ -182,6 +188,53 @@ fun PreviewPill(s: SettingsData, width: Dp, height: Dp, corner: Dp) {
     }
 }
 
+/**
+ * Hosts the pill so that the overlay window is resized at most once per transition instead of on
+ * every animation frame (per-frame window resizes are what makes the animation stutter).
+ *
+ * An invisible copy of the pill is laid out at its final size straight away, and the largest size
+ * the visible pill had since the last finished animation is held. The host is as large as both:
+ * growing = the window jumps to the final size once and the pill animates inside it;
+ * shrinking = the window keeps its size until the animation has finished, then shrinks once.
+ */
+@Composable
+private fun PillHost(
+    ui: IslandUiState,
+    geo: Geometry,
+    primary: State<IslandContent?>,
+    settings: State<SettingsData>,
+    actions: IslandActions,
+) {
+    val held = remember { IntArray(2) }
+    var settled by remember { mutableIntStateOf(0) }
+    Layout(
+        content = {
+            CompositionLocalProvider(LocalSizer provides true) {
+                Box(Modifier.alpha(0f)) { MainPill(ui, geo, primary, settings, actions, sizer = true) {} }
+            }
+            MainPill(ui, geo, primary, settings, actions, sizer = false) {
+                held[0] = 0
+                held[1] = 0
+                settled++
+            }
+        },
+    ) { measurables, constraints ->
+        // Reading this state re-runs the measurement when a size animation finishes.
+        @Suppress("UNUSED_EXPRESSION")
+        settled
+        val target = measurables[0].measure(constraints)
+        val pill = measurables[1].measure(constraints)
+        held[0] = maxOf(held[0], pill.width)
+        held[1] = maxOf(held[1], pill.height)
+        val w = maxOf(target.width, held[0])
+        val h = maxOf(target.height, held[1])
+        layout(w, h) {
+            target.place((w - target.width) / 2, 0)
+            pill.place((w - pill.width) / 2, 0)
+        }
+    }
+}
+
 @Composable
 private fun MainPill(
     ui: IslandUiState,
@@ -189,22 +242,39 @@ private fun MainPill(
     primary: State<IslandContent?>,
     settings: State<SettingsData>,
     actions: IslandActions,
+    sizer: Boolean,
+    onSettled: () -> Unit,
 ) {
     val style = LocalStyle.current
     val density = LocalDensity.current
     val restCorner = with(density) { geo.cornerPx.toDp() }
-    val corner by animateDpAsState(if (ui.expanded) 28.dp else restCorner, label = "corner")
-    val shape = RoundedCornerShape(corner)
+    val targetCorner = if (ui.expanded) 28.dp else restCorner
+    val animatedCorner by animateDpAsState(targetCorner, label = "corner")
+    if (sizer) {
+        // Measured only: final size, no animation, no drawing, no touch handling.
+        Box { PillContent(ui, geo, actions) }
+        return
+    }
+    val shape = RoundedCornerShape(animatedCorner)
     Box(
         Modifier
-            .animateContentSize(spring(dampingRatio = 0.78f, stiffness = style.stiffness))
+            // Critically damped: no overshoot, so the pill never grows past the size the window has.
+            .animateContentSize(
+                animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = style.stiffness),
+                finishedListener = { _, _ -> onSettled() },
+            )
             .clip(shape)
             .background(style.background)
             .then(if (style.border != null) Modifier.border(1.5.dp, style.border, shape) else Modifier)
             .islandGestures(primary, settings, actions),
     ) {
-        if (ui.expanded) Expanded(ui.primary, geo, actions) else Compact(ui.primary, geo, ui.secondary != null)
+        PillContent(ui, geo, actions)
     }
+}
+
+@Composable
+private fun PillContent(ui: IslandUiState, geo: Geometry, actions: IslandActions) {
+    if (ui.expanded) Expanded(ui.primary, geo, actions) else Compact(ui.primary, geo, ui.secondary != null)
 }
 
 /** Tap: expand (or open the notification); long press: open the app. Honours "block interaction". */
@@ -395,7 +465,7 @@ private fun AppIcon(icon: android.graphics.Bitmap?, size: Dp) {
 @Composable
 private fun Wave(playing: Boolean, modifier: Modifier) {
     Row(modifier, horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        if (playing) {
+        if (playing && !LocalSizer.current) {
             val transition = rememberInfiniteTransition(label = "wave")
             for (duration in listOf(420, 560, 380, 500)) {
                 val fraction by transition.animateFloat(

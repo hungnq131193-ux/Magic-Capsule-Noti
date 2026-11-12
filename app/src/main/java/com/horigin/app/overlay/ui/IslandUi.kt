@@ -127,7 +127,7 @@ fun islandStyle(s: SettingsData): IslandStyle {
         content = content,
         dim = content.copy(alpha = 0.62f),
         track = content.copy(alpha = 0.22f),
-        glassTint = base.copy(alpha = 0.56f),
+        glassTint = base.copy(alpha = 0.30f),
         stiffness = when (s.animSpeed) {
             0 -> 300f
             2 -> Spring.StiffnessMedium
@@ -284,13 +284,6 @@ private fun MainPill(
     }
     val shape = RoundedCornerShape(animatedCorner)
     val glass = settings.value.glass && (ui.expanded || ui.primary is IslandContent.Notif)
-    // The colours move only while the glass is showing; nothing animates otherwise.
-    val phase = if (glass) {
-        val drift = rememberInfiniteTransition(label = "glass")
-        drift.animateFloat(0f, 1f, infiniteRepeatable(tween(9000, easing = LinearEasing)), label = "phase").value
-    } else {
-        0f
-    }
     // Opening and closing settle without overshoot; the pill stretching out of the island for a new
     // notification (or any other content) gets a little spring.
     val damping = if (ui.expanded) Spring.DampingRatioNoBouncy else 0.82f
@@ -303,7 +296,7 @@ private fun MainPill(
                 // Order matters: the rounded surface wraps the size animation, so it is the pill
                 // shape itself that grows and shrinks (not a full-size pill behind a moving crop).
                 .clip(shape)
-                .islandSurface(style, glass, shape, phase)
+                .islandSurface(style, glass, shape)
                 .animateContentSize(
                     animationSpec = spring(dampingRatio = damping, stiffness = style.stiffness),
                     alignment = Alignment.TopCenter,
@@ -315,22 +308,13 @@ private fun MainPill(
     }
 }
 
-private val Liquid = listOf(
-    Color(0xFF5AC8FA), // cyan
-    Color(0xFF7B61FF), // violet
-    Color(0xFFFF6FD8), // pink
-    Color(0xFFFFB86B), // amber
-    Color(0xFF5AF2C0), // mint
-    Color(0xFF5AC8FA),
-)
-
 /**
- * Solid pill, or "liquid glass": a translucent body with slowly drifting colour pools, a soft sheen,
- * a depth shadow along the bottom and an iridescent rim whose colours travel around the edge.
- * [phase] runs 0..1 and only animates while the glass is on screen. (Overlay windows cannot blur
- * what is behind a rounded shape, so the glass is painted rather than a real background blur.)
+ * Solid pill, or clear "liquid glass": the background stays visible through a light tint, with a
+ * soft sheen, a faint thickness glow inside the edge and a bright refracting rim (strong at the
+ * top-left and bottom-right, like light caught by a curved glass edge). No colour pools and no
+ * animation. (Overlay windows cannot blur what is behind a rounded shape, so this is drawn glass.)
  */
-private fun Modifier.islandSurface(style: IslandStyle, glass: Boolean, shape: RoundedCornerShape, phase: Float): Modifier =
+private fun Modifier.islandSurface(style: IslandStyle, glass: Boolean, shape: RoundedCornerShape): Modifier =
     if (!glass) {
         background(style.background)
             .then(if (style.border != null) Modifier.border(1.5.dp, style.border, shape) else Modifier)
@@ -338,56 +322,36 @@ private fun Modifier.islandSurface(style: IslandStyle, glass: Boolean, shape: Ro
         drawWithContent {
             val w = size.width
             val h = size.height
-            val angle = phase * 2f * Math.PI.toFloat()
-            val cx = w / 2f
-            val cy = h / 2f
-
-            // Body.
+            // Clear body: just enough tint for white text to stay readable.
             drawRect(style.glassTint)
-            // Colour pools drifting inside the glass.
-            fun pool(color: Color, fx: Float, fy: Float, radius: Float, offset: Float) {
-                val px = w * fx + kotlin.math.cos(angle + offset) * w * 0.10f
-                val py = h * fy + kotlin.math.sin(angle * 2f + offset) * h * 0.18f
-                drawRect(
-                    Brush.radialGradient(
-                        colors = listOf(color.copy(alpha = 0.58f), color.copy(alpha = 0.18f), Color.Transparent),
-                        center = Offset(px, py),
-                        radius = radius,
-                    ),
-                )
-            }
-            val reach = maxOf(w * 0.42f, h * 0.9f)
-            pool(Liquid[0], 0.12f, 0.20f, reach, 0f)
-            pool(Liquid[1], 0.48f, 0.95f, reach, 1.7f)
-            pool(Liquid[2], 0.90f, 0.15f, reach, 3.1f)
-            pool(Liquid[3], 0.72f, 0.80f, reach * 0.8f, 4.4f)
-            // Sheen on the upper half, depth along the bottom.
+            // Sheen on the upper part, a little depth at the bottom.
             drawRect(
                 Brush.verticalGradient(
-                    0f to Color.White.copy(alpha = 0.26f),
-                    0.42f to Color.White.copy(alpha = 0.05f),
-                    0.60f to Color.Transparent,
-                    1f to Color.Black.copy(alpha = 0.22f),
+                    0f to Color.White.copy(alpha = 0.16f),
+                    0.38f to Color.White.copy(alpha = 0.04f),
+                    0.62f to Color.Transparent,
+                    1f to Color.Black.copy(alpha = 0.10f),
                 ),
             )
-            // Keeps text readable over the colours.
-            drawRect(style.background.copy(alpha = 0.20f))
 
             drawContent()
 
-            // Iridescent rim: the gradient axis rotates, so colours travel around the edge.
-            val rim = 1.6.dp.toPx()
-            val dx = kotlin.math.cos(angle) * w / 2f
-            val dy = kotlin.math.sin(angle) * h / 2f
             val outline = shape.createOutline(size, layoutDirection, this)
+            // Thickness of the glass: a wide, very soft band just inside the edge.
+            drawOutline(outline, Color.White.copy(alpha = 0.07f), style = Stroke(10.dp.toPx()))
+            // Refracting rim (half of the stroke is clipped away by the shape).
             drawOutline(
                 outline,
-                Brush.linearGradient(Liquid, start = Offset(cx - dx, cy - dy), end = Offset(cx + dx, cy + dy)),
-                alpha = 0.95f,
-                style = Stroke(rim * 2f), // half of it is clipped away by the shape
+                Brush.linearGradient(
+                    0f to Color.White.copy(alpha = 0.85f),
+                    0.35f to Color.White.copy(alpha = 0.12f),
+                    0.65f to Color.White.copy(alpha = 0.10f),
+                    1f to Color.White.copy(alpha = 0.55f),
+                    start = Offset(0f, 0f),
+                    end = Offset(w, h),
+                ),
+                style = Stroke(2.4.dp.toPx()),
             )
-            // Thin bright inner line for the wet-glass edge.
-            drawOutline(outline, Color.White.copy(alpha = 0.35f), style = Stroke(rim * 0.7f))
         }
     }
 
@@ -469,9 +433,10 @@ private fun Compact(primary: IslandContent?, geo: Geometry, hasBubble: Boolean) 
             right = { PillValue("${primary.percent}%", if (primary.charging) Green else style.content) },
         )
         is IslandContent.Notif -> SplitRow(
-            width = wide,
+            width = minOf(wide, 264.dp + gap),
             height = h,
             gap = gap,
+            rightAlignment = Alignment.CenterStart,
             left = { IconAndText(primary.icon, primary.title, inner) },
             right = { PillText(primary.text, style.dim) },
         )
@@ -536,6 +501,7 @@ private fun SplitRow(
     width: Dp,
     height: Dp,
     gap: Dp,
+    rightAlignment: Alignment = Alignment.CenterEnd,
     left: @Composable () -> Unit,
     right: @Composable () -> Unit,
 ) {
@@ -546,7 +512,7 @@ private fun SplitRow(
         Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.CenterStart) { left() }
         // Keep the middle free when the pill sits on top of the camera.
         Spacer(Modifier.width(if (gap > 0.dp) gap else 8.dp))
-        Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.CenterEnd) { right() }
+        Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = rightAlignment) { right() }
     }
 }
 
@@ -727,12 +693,13 @@ private fun PanelRow(
     val style = LocalStyle.current
     Row(verticalAlignment = Alignment.CenterVertically) {
         leading()
-        Spacer(Modifier.width(14.dp))
+        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 title,
                 color = style.content,
                 fontSize = 17.sp,
+                lineHeight = 21.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = titleLines,
                 overflow = TextOverflow.Ellipsis,
@@ -742,6 +709,7 @@ private fun PanelRow(
                     subtitle,
                     color = subtitleColor ?: style.dim,
                     fontSize = 13.sp,
+                    lineHeight = 17.sp,
                     maxLines = subtitleLines,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -891,9 +859,9 @@ private fun NotifPanel(notif: IslandContent.Notif) {
         titleLines = 2,
         subtitleLines = 10,
         subtitleColor = style.content.copy(alpha = 0.86f),
-    ) { AppIcon(notif.icon, 52.dp) }
-    Spacer(Modifier.height(8.dp))
-    Text(stringResource(R.string.island_notif_open), color = style.dim, fontSize = 12.sp)
+    ) { AppIcon(notif.icon, 44.dp) }
+    Spacer(Modifier.height(4.dp))
+    Text(stringResource(R.string.island_notif_open), color = style.dim, fontSize = 11.sp)
 }
 
 @Composable

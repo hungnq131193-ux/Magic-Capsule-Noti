@@ -184,7 +184,7 @@ Không áp dụng cho cuộc gọi, thông báo đang chạy và thông báo h�
     <string name="app_theme_dark">Tối</string>
     <string name="island_notif_open">Chạm lần nữa để mở ứng dụng</string>
     <string name="app_glass">Giao diện kính</string>
-    <string name="app_glass_desc">Kính lỏng nhiều sắc màu cho viên thuốc khi có thông báo và mọi bảng mở rộng: các mảng màu trôi chậm bên trong, viền ánh sắc chạy quanh mép. Tắt để dùng nền đen đặc.</string>
+    <string name="app_glass_desc">Kính lỏng trong suốt cho viên thuốc khi có thông báo và mọi bảng mở rộng: nhìn xuyên được nền phía sau, có viền sáng khúc xạ quanh mép bo cong. Tắt để dùng nền đen đặc.</string>
     <string name="island_power_use">Tiêu thụ pin</string>
     <string name="island_ram_percent_short">%1$d%% RAM</string>
     <string name="island_ram_title">Bộ nhớ RAM: %1$d%%</string>

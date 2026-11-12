@@ -1,6 +1,11 @@
 package com.horigin.app.overlay
 
 import android.app.Notification
+import android.app.WallpaperColors
+import android.app.WallpaperManager
+import android.media.AudioManager
+import android.os.Handler
+import android.os.Looper
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -53,6 +58,8 @@ class OverlayService : Service() {
     private var detectorOn = false
     private var notification: Notification? = null
     private var micRequested = false
+    private var modeListener: Any? = null
+    private val wallpaperListener = WallpaperManager.OnColorsChangedListener { _, _ -> updateBackground() }
 
     private data class InfoInputs(
         val ram: Boolean,
@@ -194,6 +201,30 @@ class OverlayService : Service() {
                 }
             }
         }
+        // Text colour of a transparent capsule follows the brightness of the wallpaper behind it.
+        updateBackground()
+        try {
+            WallpaperManager.getInstance(this).addOnColorsChangedListener(wallpaperListener, Handler(Looper.getMainLooper()))
+        } catch (e: RuntimeException) {
+            DebugLog.log("Background", "wallpaper listener failed: ${e.javaClass.simpleName}")
+        }
+        // Calls: the audio mode is IN_CALL for phone calls and IN_COMMUNICATION for app calls
+        // (Zalo, Messenger, WhatsApp...). No permission is needed to read it.
+        if (Build.VERSION.SDK_INT >= 31) {
+            val listener = AudioManager.OnModeChangedListener { updateCall() }
+            modeListener = listener
+            getSystemService(AudioManager::class.java).addOnModeChangedListener(mainExecutor, listener)
+            updateCall()
+        } else {
+            scope.launch {
+                IslandManager.screenOn.collectLatest { on ->
+                    while (on) {
+                        updateCall()
+                        delay(CALL_POLL_MS)
+                    }
+                }
+            }
+        }
         _running.value = true
         MasterTile.requestUpdate(this)
         DebugLog.log("Service", "started, sdk=${Build.VERSION.SDK_INT}")
@@ -211,6 +242,42 @@ class OverlayService : Service() {
         return START_STICKY
     }
 
+    private fun updateCall() {
+        val mode = getSystemService(AudioManager::class.java).mode
+        val call = mode == AudioManager.MODE_IN_CALL || mode == AudioManager.MODE_IN_COMMUNICATION
+        if (IslandManager.inCall.value != call) {
+            IslandManager.inCall.value = call
+            DebugLog.log("Call", "in call=$call (audio mode $mode)")
+        }
+    }
+
+    /**
+     * Light or dark background behind the island. The wallpaper's own hint is used (the same one
+     * the launcher uses for its icons and clock); without it, the system light/dark mode.
+     * An app cannot read the pixels of other apps without screen recording, so over apps this
+     * follows the wallpaper too; a soft halo around the text keeps it readable either way.
+     */
+    private fun updateBackground() {
+        val dark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+        val colors: WallpaperColors? = try {
+            WallpaperManager.getInstance(this).getWallpaperColors(WallpaperManager.FLAG_SYSTEM)
+        } catch (e: Exception) {
+            null
+        }
+        val light = when {
+            colors == null -> !dark
+            Build.VERSION.SDK_INT >= 31 ->
+                (colors.colorHints and WallpaperColors.HINT_SUPPORTS_DARK_TEXT) != 0 ||
+                    colors.primaryColor.luminance() > 0.6f
+            else -> colors.primaryColor.luminance() > 0.5f
+        }
+        if (IslandManager.lightBackground.value != light) {
+            IslandManager.lightBackground.value = light
+            DebugLog.log("Background", "light=$light (wallpaper colours ${if (colors == null) "unavailable" else "read"})")
+        }
+    }
+
     private fun remeasure() {
         detector?.recheck()
         window?.refreshGeometry()
@@ -219,6 +286,7 @@ class OverlayService : Service() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         window?.onConfigurationChanged()
+        updateBackground()
     }
 
     override fun onDestroy() {
@@ -231,6 +299,18 @@ class OverlayService : Service() {
             }
         }
         battery?.stop()
+        try {
+            WallpaperManager.getInstance(this).removeOnColorsChangedListener(wallpaperListener)
+        } catch (e: RuntimeException) {
+            DebugLog.log("Background", "wallpaper listener removal failed: ${e.javaClass.simpleName}")
+        }
+        if (Build.VERSION.SDK_INT >= 31) {
+            (modeListener as? AudioManager.OnModeChangedListener)?.let {
+                getSystemService(AudioManager::class.java).removeOnModeChangedListener(it)
+            }
+        }
+        modeListener = null
+        IslandManager.inCall.value = false
         NoiseSource.stop()
         _micActive.value = false
         MediaSource.stop()
@@ -294,6 +374,7 @@ class OverlayService : Service() {
         private const val CHANNEL_ID = "island_service"
         private const val NOTIFICATION_ID = 1
         private const val REMEASURE_MS = 3000L
+        private const val CALL_POLL_MS = 2000L
 
         private val _running = MutableStateFlow(false)
         val running: StateFlow<Boolean> = _running

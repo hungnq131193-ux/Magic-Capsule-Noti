@@ -220,6 +220,12 @@ fun FeaturesScreen(settings: SettingsData, resumeTick: Int, openPermissions: () 
         ) { AppSettings.edit { copy(hideInFullscreen = it) } }
         HorizontalDivider()
         SettingSwitch(
+            stringResource(R.string.feat_in_call),
+            stringResource(R.string.feat_in_call_desc),
+            settings.hideInCall,
+        ) { AppSettings.edit { copy(hideInCall = it) } }
+        HorizontalDivider()
+        SettingSwitch(
             stringResource(R.string.feat_landscape),
             stringResource(R.string.feat_landscape_desc),
             settings.hideInLandscape,

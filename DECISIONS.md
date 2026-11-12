@@ -249,3 +249,17 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
   mây, mưa, dông, tuyết, sương mù, gió ≥ 30 km/h). API lấy thêm `is_day`, `wind_speed_10m` (đã gọi thử từ VPS).
 - Không thử trên máy ảo (theo yêu cầu của người dùng); các biểu tượng chưa được xem trên màn hình nào.
 - Gửi Telegram: H-Origin-v0.4.4-41.apk, kiểm chứng ALL PASS.
+
+## 2026-11-12 — v0.4.5 (3 yêu cầu)
+- Màu chữ viên nang trong suốt: tự đổi ngược với độ sáng của nền, đo bằng WallpaperColors của hình nền chính
+  (HINT_SUPPORTS_DARK_TEXT trên API 31+, độ sáng màu chính làm dự phòng; không đọc được thì theo sáng/tối hệ thống),
+  cập nhật khi đổi hình nền hoặc đổi chế độ sáng/tối. Giới hạn: app không đọc được điểm ảnh của app khác nếu không
+  quay màn hình, nên khi đang mở app khác vẫn theo hình nền. Bù lại: chữ trên viên nang trong suốt có viền mờ màu
+  ngược (halo) để luôn đọc được.
+- Thông báo: viên nang (đen/trong suốt, không kính) nở ra chỉ hiện logo + tên ứng dụng, căn quanh camera; nội dung
+  không hiện vì hệ thống đã có biểu ngữ. Nội dung viên nang mờ dần + phóng từ 78% lên 100% khi xuất hiện. Chạm → mở app.
+  Bỏ thẻ thông báo full ngang và bảng thông báo mở rộng khỏi luồng chạm (NotifPanel vẫn còn trong mã, không còn dùng tới).
+- Ẩn khi đang gọi (cài đặt mới `hideInCall`, mặc định bật): ẩn cả đảo khi AudioManager ở MODE_IN_CALL (gọi điện) hoặc
+  MODE_IN_COMMUNICATION (gọi qua app), hoặc khi có thông báo cuộc gọi. API 31+ dùng OnModeChangedListener, API 30 hỏi
+  mỗi 2 giây khi màn hình sáng. Lưu ý: một số app có thể đặt MODE_IN_COMMUNICATION cả khi ghi âm tin nhắn thoại.
+- Không thử trên máy ảo (theo yêu cầu của người dùng). Chưa xác nhận trên thiết bị.

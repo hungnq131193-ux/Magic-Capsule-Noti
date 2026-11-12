@@ -45,7 +45,13 @@ class IslandWindow(private val windowContext: Context) : IslandActions {
     private var loggedGeometry = ""
     private var loggedHidden = ""
 
-    private data class Inputs(val s: SettingsData, val ui: IslandUiState, val fullscreen: Boolean, val screenOn: Boolean)
+    private data class Inputs(
+        val s: SettingsData,
+        val ui: IslandUiState,
+        val fullscreen: Boolean,
+        val screenOn: Boolean,
+        val inCall: Boolean,
+    )
 
     private val params = WindowManager.LayoutParams(
         WindowManager.LayoutParams.WRAP_CONTENT,
@@ -96,7 +102,8 @@ class IslandWindow(private val windowContext: Context) : IslandActions {
                 IslandManager.uiState,
                 IslandManager.fullscreen,
                 IslandManager.screenOn,
-            ) { s, ui, fs, on -> Inputs(s, ui, fs, on) }.collect { update(it) }
+                IslandManager.inCall,
+            ) { s, ui, fs, on, call -> Inputs(s, ui, fs, on, call) }.collect { update(it) }
         }
         return true
     }
@@ -141,6 +148,9 @@ class IslandWindow(private val windowContext: Context) : IslandActions {
 
         val reason = when {
             !input.screenOn -> "screen off"
+            // The phone's own call screen takes over; the island steps aside until the call ends.
+            input.s.hideInCall && (input.inCall || IslandManager.current(IslandKind.CALL) != null) ->
+                "in call (setting on)"
             geo.landscape && input.s.hideInLandscape -> "landscape (setting on)"
             input.fullscreen && input.s.hideInFullscreen && input.ui.primary?.kind != IslandKind.CALL ->
                 "fullscreen (setting on)"
@@ -159,7 +169,7 @@ class IslandWindow(private val windowContext: Context) : IslandActions {
         // The capsule is centred on the camera (the layout inside is symmetric, so it never has to
         // move sideways while it changes size). An opened panel spans the whole screen width, so it
         // is centred on the screen instead.
-        val x = if (input.ui.expanded || input.ui.primary is IslandContent.Notif) 0 else geo.xPx
+        val x = if (input.ui.expanded) 0 else geo.xPx
         if (params.x != x || params.y != geo.yPx) {
             params.x = x
             params.y = geo.yPx

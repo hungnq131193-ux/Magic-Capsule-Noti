@@ -23,6 +23,12 @@ object IslandManager {
     val screenOn = MutableStateFlow(true)
     val fullscreen = MutableStateFlow(false)
 
+    /** True when what is behind the island is light (so a transparent capsule needs dark text). */
+    val lightBackground = MutableStateFlow(false)
+
+    /** True while the audio system is in a phone or app (VoIP) call. */
+    val inCall = MutableStateFlow(false)
+
     /** Last notifications removed by popup blocking, newest first. RAM only, at most [MAX_RECENT]. */
     val recent = MutableStateFlow<List<IslandContent.Notif>>(emptyList())
     private const val MAX_RECENT = 20

@@ -11,7 +11,8 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.runtime.MutableFloatState
-import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
@@ -119,10 +120,11 @@ data class IslandStyle(
     val glassTint: Color,
 )
 
-fun islandStyle(s: SettingsData, darkMode: Boolean = true): IslandStyle {
-    // On a transparent capsule the text sits directly on the screen: black in light mode, white in
-    // dark mode. On black, and on the frosted panels, it is always white.
-    val content = if ((s.bgColor ushr 24) == 0 && !darkMode) Color.Black else Color.White
+fun islandStyle(s: SettingsData, lightBackground: Boolean = false): IslandStyle {
+    // On a transparent capsule the text sits directly on the screen, so it takes the opposite of
+    // the background: black over a light background, white over a dark one. On black, and on the
+    // frosted panels, it is always white.
+    val content = if ((s.bgColor ushr 24) == 0 && lightBackground) Color.Black else Color.White
     // The island itself is solid black or has no background at all (alpha 0 = transparent).
     val transparent = (s.bgColor ushr 24) == 0
     return IslandStyle(
@@ -169,16 +171,25 @@ fun IslandRoot(geo: Geometry, actions: IslandActions) {
     val ui by IslandManager.uiState.collectAsState()
     val screenOn by IslandManager.screenOn.collectAsState()
     val settings by AppSettings.state.collectAsState()
+    val lightBackground by IslandManager.lightBackground.collectAsState()
     // Nothing is composed (so no animation runs) while the screen is off.
     if (!screenOn || geo.hPx <= 0) return
     MaterialTheme(colorScheme = darkColorScheme()) {
-        CompositionLocalProvider(LocalStyle provides islandStyle(settings, isSystemInDarkTheme())) {
+        val transparent = (settings.bgColor ushr 24) == 0
+        // A soft halo in the opposite colour keeps transparent-capsule text readable even where the
+        // guess about the background is wrong (e.g. a white app bar over a dark wallpaper).
+        val halo = if (lightBackground) Color.White.copy(alpha = 0.75f) else Color.Black.copy(alpha = 0.65f)
+        val baseText = LocalTextStyle.current
+        val capsuleText = if (transparent) baseText.copy(shadow = Shadow(halo, Offset.Zero, 10f)) else baseText
+        CompositionLocalProvider(
+            LocalStyle provides islandStyle(settings, lightBackground),
+            LocalTextStyle provides capsuleText,
+        ) {
             Row(verticalAlignment = Alignment.Top) {
                 val primaryState = rememberUpdatedState(ui.primary)
                 val settingsState = rememberUpdatedState(settings)
                 val secondary = ui.secondary
-                // No bubble next to a notification: it uses the full screen width.
-                val bubbleShown = secondary != null && !ui.expanded && ui.primary !is IslandContent.Notif
+                val bubbleShown = secondary != null && !ui.expanded
                 // Invisible twin of the bubble on the left keeps the pill centred on the camera.
                 if (bubbleShown) {
                     Spacer(Modifier.width(BUBBLE_GAP_DP.dp + with(LocalDensity.current) { geo.hPx.toDp() }))
@@ -272,11 +283,10 @@ private fun MainPill(
 ) {
     val density = LocalDensity.current
     val restCorner = with(density) { geo.cornerPx.toDp() }
-    val notifCapsule = !ui.expanded && ui.primary is IslandContent.Notif
-    // Frosted surfaces (anything opened, and a notification) are dark glass with white text; the
-    // plain capsule keeps the colours chosen for black / transparent.
+    // Opened panels are dark frosted glass with white text; the capsule keeps the colours chosen
+    // for black / transparent.
     val capsuleStyle = LocalStyle.current
-    val style = if (ui.expanded || notifCapsule) {
+    val style = if (ui.expanded) {
         capsuleStyle.copy(
             content = Color.White,
             dim = Color.White.copy(alpha = 0.62f),
@@ -288,14 +298,15 @@ private fun MainPill(
     val animatedCorner by animateDpAsState(
         when {
             ui.expanded -> 38.dp
-            notifCapsule -> 22.dp
             else -> restCorner
         },
         label = "corner",
     )
+    // The text halo is for the capsule only; on the dark glass it would just blur the letters.
+    val textStyle = if (ui.expanded) LocalTextStyle.current.copy(shadow = null) else LocalTextStyle.current
     // A pill that shows something gets an invisible touch strip underneath, reaching 12dp below the
     // status bar, so it can be tapped even where the system keeps touches inside the status bar.
-    val touchPad = if (!ui.expanded && ui.primary != null && !notifCapsule) {
+    val touchPad = if (!ui.expanded && ui.primary != null) {
         with(density) { maxOf(geo.statusBarPx - (geo.yPx + geo.hPx), 0).toDp() + 12.dp }
             .takeIf { geo.yPx + geo.hPx < geo.statusBarPx + with(density) { 12.dp.roundToPx() } } ?: 0.dp
     } else {
@@ -303,16 +314,16 @@ private fun MainPill(
     }
     if (sizer) {
         // Measured only: final size, no animation, no drawing, no touch handling.
-        CompositionLocalProvider(LocalStyle provides style) {
+        CompositionLocalProvider(LocalStyle provides style, LocalTextStyle provides textStyle) {
             Box(Modifier.padding(bottom = touchPad)) { PillContent(ui, geo, actions) }
         }
         return
     }
     val shape = RoundedCornerShape(animatedCorner)
     // "Frosted glass" covers everything the island shows; the idle pill around the camera stays black.
-    // Anything opened, and a notification with its message, is always frosted glass so its text never
-    // mixes with the screen behind. The capsule itself follows the black / transparent setting.
-    val glass = ui.expanded || notifCapsule
+    // Anything opened is always frosted glass, so its text never mixes with the screen behind. The
+    // capsule itself (notifications included) follows the black / transparent setting.
+    val glass = ui.expanded
     val swipe = remember { mutableFloatStateOf(0f) }
     // Opening and closing settle without overshoot; the pill stretching out of the island for a new
     // notification (or any other content) gets a little spring.
@@ -338,7 +349,7 @@ private fun MainPill(
                     finishedListener = { _, _ -> onSettled() },
                 ),
         ) {
-            CompositionLocalProvider(LocalStyle provides style) { PillContent(ui, geo, actions) }
+            CompositionLocalProvider(LocalStyle provides style, LocalTextStyle provides textStyle) { PillContent(ui, geo, actions) }
         }
     }
 }
@@ -414,7 +425,12 @@ private fun PillContent(ui: IslandUiState, geo: Geometry, actions: IslandActions
         LaunchedEffect(Unit) { progress.animateTo(1f, tween(durationMillis = 300, delayMillis = 90)) }
         Box(
             Modifier
-                .graphicsLayer { alpha = progress.value }
+                .graphicsLayer {
+                    alpha = progress.value
+                    val scale = 0.78f + 0.22f * progress.value
+                    scaleX = scale
+                    scaleY = scale
+                }
                 .blur(((1f - progress.value) * 10f).dp),
         ) {
             if (ui.expanded) Expanded(ui.primary, geo, actions) else Compact(ui.primary, geo, ui.secondary != null)
@@ -438,9 +454,8 @@ private fun Modifier.islandGestures(
             when {
                 // Blocked interaction: the pill keeps its shape and does nothing.
                 locked -> Unit
-                // Notification: first tap enlarges the card, the next tap opens the app.
-                p is IslandContent.Notif ->
-                    if (IslandManager.uiState.value.expanded) actions.onNotifTap(p) else IslandManager.setExpanded(true)
+                // Notification: the phone's own banner shows the message; the capsule opens the app.
+                p is IslandContent.Notif -> actions.onNotifTap(p)
                 // Opened music panel: a tap outside its buttons goes to the app that is playing.
                 p is IslandContent.Media && IslandManager.uiState.value.expanded -> actions.openMediaApp()
                 else -> IslandManager.toggleExpanded()
@@ -515,7 +530,24 @@ private fun Compact(primary: IslandContent?, geo: Geometry, hasBubble: Boolean) 
             left = { MiniGauge(primary.percent / 100f, if (primary.charging) Green else Blue, "${primary.percent}", inner) },
             right = { PillValue("${primary.percent}%", if (primary.charging) Green else style.content) },
         )
-        is IslandContent.Notif -> NotifCapsule(primary, geo, screenW - 6.dp, h, gap)
+        // New notification: the capsule blooms out to the app's logo (left) and name (right) only.
+        is IslandContent.Notif -> SplitRow(
+            minWidth = w,
+            maxWidth = wide,
+            height = h,
+            gap = gap,
+            left = { AppIcon(primary.icon, inner) },
+            right = {
+                Text(
+                    primary.app.ifEmpty { stringResource(R.string.notif_hidden_title) },
+                    color = style.content,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+        )
         is IslandContent.Call -> SplitRow(
             minWidth = w,
             maxWidth = wide,
@@ -959,66 +991,6 @@ private fun RecentList(actions: IslandActions) {
                     }
                 }
             }
-        }
-    }
-}
-
-/**
- * New notification: the capsule row shows only the app (logo left, name right, camera in between);
- * the message sits on its own rows underneath, below the status bar, where it is easy to tap.
- */
-@Composable
-private fun NotifCapsule(notif: IslandContent.Notif, geo: Geometry, width: Dp, pillHeight: Dp, gap: Dp) {
-    val style = LocalStyle.current
-    // The message rows must start below the status bar to be touchable.
-    val strip = maxOf(pillHeight, with(LocalDensity.current) { maxOf(geo.statusBarPx - geo.yPx, 0).toDp() })
-    Column(Modifier.width(width)) {
-        SplitRow(
-            minWidth = width,
-            maxWidth = width,
-            height = strip,
-            gap = gap,
-            // The card is centred on the screen; the logo and name still sit around the camera.
-            centreOffsetPx = geo.xPx,
-            left = { AppIcon(notif.icon, pillHeight - 8.dp) },
-            right = {
-                Text(
-                    notif.app.ifEmpty { notif.title },
-                    color = style.content,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            },
-        )
-        Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 10.dp)) {
-            Text(
-                notif.title,
-                color = style.content,
-                fontSize = 13.sp,
-                lineHeight = 17.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (notif.text.isNotEmpty()) {
-                Text(
-                    notif.text,
-                    color = style.dim,
-                    fontSize = 12.sp,
-                    lineHeight = 16.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Text(
-                stringResource(R.string.island_notif_expand),
-                color = style.dim.copy(alpha = 0.45f),
-                fontSize = 10.sp,
-                lineHeight = 14.sp,
-                maxLines = 1,
-            )
         }
     }
 }

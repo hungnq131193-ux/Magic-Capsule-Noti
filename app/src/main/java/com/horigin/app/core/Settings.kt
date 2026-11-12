@@ -29,6 +29,8 @@ data class SettingsData(
     val notifSeconds: Int = 4,
     val hideInFullscreen: Boolean = true,
     val hideInLandscape: Boolean = false,
+    /** Hide the whole island while a phone or app call is going on. */
+    val hideInCall: Boolean = true,
     val belowStatusBar: Boolean = false,
     /**
      * Stretch the pill a little below the status bar, so part of the pill itself lies where the
@@ -90,6 +92,7 @@ object AppSettings {
     private val kNotifSeconds = intPreferencesKey("notif_seconds")
     private val kHideFullscreen = booleanPreferencesKey("hide_fullscreen")
     private val kHideLandscape = booleanPreferencesKey("hide_landscape_v2")
+    private val kHideInCall = booleanPreferencesKey("hide_in_call")
     private val kBelowStatusBar = booleanPreferencesKey("below_status_bar")
     private val kOffsetX = intPreferencesKey("offset_x")
     private val kOffsetY = intPreferencesKey("offset_y")
@@ -170,6 +173,7 @@ object AppSettings {
             notifSeconds = p[kNotifSeconds] ?: d.notifSeconds,
             hideInFullscreen = p[kHideFullscreen] ?: d.hideInFullscreen,
             hideInLandscape = p[kHideLandscape] ?: d.hideInLandscape,
+            hideInCall = p[kHideInCall] ?: d.hideInCall,
             belowStatusBar = p[kBelowStatusBar] ?: d.belowStatusBar,
             offsetXDp = p[kOffsetX] ?: d.offsetXDp,
             offsetYDp = p[kOffsetY] ?: d.offsetYDp,
@@ -217,6 +221,7 @@ object AppSettings {
         p[kNotifSeconds] = s.notifSeconds
         p[kHideFullscreen] = s.hideInFullscreen
         p[kHideLandscape] = s.hideInLandscape
+        p[kHideInCall] = s.hideInCall
         p[kBelowStatusBar] = s.belowStatusBar
         p[kOffsetX] = s.offsetXDp
         p[kOffsetY] = s.offsetYDp

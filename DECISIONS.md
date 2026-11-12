@@ -110,3 +110,12 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
   chạm lần 2: mở contentIntent; chạm ngoài: thu lại. Chỉ áp dụng cho thông báo; cuộc gọi/tải/nhạc giữ nguyên.
 - Thử trên máy ảo (bản debug cùng mã nguồn), viên thuốc quanh camera: thẻ 11→291px, chạm ở y=200 mở rộng tới 475px.
 - Gửi Telegram: H-Origin-v0.2.4-21.apk, kiểm chứng 10.3 ALL PASS.
+
+## 2026-11-12 — v0.2.5 (phản hồi: thẻ thông báo 0.2.4 quá to)
+- Bỏ thẻ bung xuống. Đảo đang hiện nội dung (mọi loại, trừ viên thuốc nghỉ) có chiều cao
+  = max(chiều cao viên thuốc, khoảng cách tới mép dưới thanh trạng thái + 12dp): vừa đủ để chạm được.
+  Nếu viên thuốc vốn đã thò xuống dưới thanh trạng thái quá 12dp thì không đổi gì.
+- Thông báo: chạm lần 1 mở rộng, chạm lần 2 mở contentIntent (giữ từ 0.2.4).
+- Thử trên máy ảo (bản debug cùng mã nguồn): viên thuốc thông báo 11→160px (thanh trạng thái 128px),
+  chạm ở y=148 mở rộng, chạm lần nữa đóng.
+- Gửi Telegram: H-Origin-v0.2.5-23.apk, kiểm chứng 10.3 ALL PASS.

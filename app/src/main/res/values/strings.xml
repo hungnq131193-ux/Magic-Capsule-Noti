@@ -220,4 +220,28 @@ Không áp dụng cho cuộc gọi, thông báo đang chạy và thông báo h�
     <string name="weather_snow">Tuyết</string>
     <string name="weather_showers">Mưa rào</string>
     <string name="weather_thunder">Dông</string>
+    <string name="app_bg_black">Đen</string>
+    <string name="app_bg_transparent">Trong suốt</string>
+
+    <string name="native_title">Tắt đảo có sẵn của máy</string>
+    <string name="native_device">Máy của bạn: %1$s</string>
+    <string name="native_none">Ứng dụng không nhận ra tính năng đảo riêng nào của hãng máy này, nên không cần tắt gì.</string>
+    <string name="native_feature">%1$s có tính năng đảo riêng: %2$s. Nên tắt để không hiện hai đảo cùng lúc.</string>
+    <string name="native_verified">Các bước trên lấy từ trang hỗ trợ của hãng. Ứng dụng không tự tắt được công tắc của hệ thống, chỉ mở giúp trang Cài đặt.</string>
+    <string name="native_unverified">Tên mục có thể khác theo phiên bản hệ điều hành; nếu không thấy, hãy gõ tên tính năng vào ô tìm kiếm của Cài đặt. Ứng dụng không tự tắt được công tắc của hệ thống, chỉ mở giúp trang Cài đặt.</string>
+    <string name="native_open">Mở cài đặt thông báo của máy</string>
+    <string name="native_honor">Magic Capsule (Viên nang ma thuật)</string>
+    <string name="native_honor_steps">Cài đặt → Thông báo &amp; thanh trạng thái → Magic Capsule → tắt công tắc của các ứng dụng hệ thống và từng dịch vụ (Đồng hồ, Ghi âm, Nhạc…).</string>
+    <string name="native_vivo">Origin Island / Đảo nguyên tử (原子岛)</string>
+    <string name="native_vivo_steps">Mở Cài đặt, tìm “Origin Island” hoặc “原子岛” (thường nằm trong mục Thông báo &amp; thanh trạng thái) rồi tắt công tắc chính và từng loại nội dung.</string>
+    <string name="native_xiaomi">HyperIsland / Thông báo tiêu điểm (超级岛, 焦点通知)</string>
+    <string name="native_xiaomi_steps">Mở Cài đặt, tìm “HyperIsland”, “Focus notifications” hoặc “焦点通知” (thường nằm trong Thông báo &amp; thanh trạng thái) rồi tắt cho các ứng dụng.</string>
+    <string name="native_oppo">Fluid Cloud / Mini Capsule (流体云)</string>
+    <string name="native_oppo_steps">Mở Cài đặt, tìm “Fluid Cloud”, “Mini Capsule” hoặc “流体云” (thường nằm trong Thông báo &amp; thanh trạng thái) rồi tắt.</string>
+    <string name="native_samsung">Now bar / Thông báo trực tiếp (Live notifications)</string>
+    <string name="native_samsung_steps">Mở Cài đặt, tìm “Now bar” và “Live notifications” (Thông báo trực tiếp) rồi tắt.</string>
+    <string name="native_huawei">Live View (实况窗)</string>
+    <string name="native_huawei_steps">Mở Cài đặt, tìm “Live View” hoặc “实况窗” (thường nằm trong Thông báo &amp; thanh trạng thái) rồi tắt.</string>
+    <string name="native_transsion">Dynamic Bar / Dynamic Port</string>
+    <string name="native_transsion_steps">Mở Cài đặt, tìm “Dynamic Bar” hoặc “Dynamic Port” (thường nằm trong Tính năng đặc biệt) rồi tắt.</string>
 </resources>

@@ -21,6 +21,7 @@ import com.horigin.app.core.IslandKind
 import com.horigin.app.core.IslandManager
 import com.horigin.app.core.IslandUiState
 import com.horigin.app.core.SettingsData
+import com.horigin.app.sources.MediaSource
 import com.horigin.app.overlay.ui.IslandActions
 import com.horigin.app.overlay.ui.IslandRoot
 import com.horigin.app.ui.MainActivity
@@ -193,17 +194,41 @@ class IslandWindow(private val windowContext: Context) : IslandActions {
         if (intent == null) return
         try {
             if (Build.VERSION.SDK_INT >= 34) {
-                val options = ActivityOptions.makeBasic()
-                    .setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
+                // From Android 16 the plain "allowed" mode only works while the sender is visible;
+                // this service has no activity on screen, so it must ask for "allow always".
+                val mode = if (Build.VERSION.SDK_INT >= 36) {
+                    ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_ALWAYS
+                } else {
+                    ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
+                }
+                val options = ActivityOptions.makeBasic().setPendingIntentBackgroundActivityStartMode(mode)
                 intent.send(windowContext, 0, null, null, null, null, options.toBundle())
             } else {
                 intent.send()
             }
+            DebugLog.log("Island", "pending intent sent")
         } catch (e: PendingIntent.CanceledException) {
             DebugLog.log("Island", "pending intent cancelled")
         } catch (e: RuntimeException) {
             DebugLog.log("Island", "pending intent failed: ${e.javaClass.simpleName}")
         }
+    }
+
+    /** Brings the app that is playing to the front (its own launcher entry, else its player intent). */
+    override fun openMediaApp() {
+        IslandManager.setExpanded(false)
+        val pkg = MediaSource.packageName
+        val launch = pkg?.let { windowContext.packageManager.getLaunchIntentForPackage(it) }
+        if (launch != null) {
+            try {
+                windowContext.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                DebugLog.log("Island", "media app launched")
+                return
+            } catch (e: RuntimeException) {
+                DebugLog.log("Island", "media app launch failed: ${e.javaClass.simpleName}")
+            }
+        }
+        send(MediaSource.sessionActivity)
     }
 }
 

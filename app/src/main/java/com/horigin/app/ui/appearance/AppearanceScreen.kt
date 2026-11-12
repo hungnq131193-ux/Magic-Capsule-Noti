@@ -40,10 +40,6 @@ import com.horigin.app.ui.common.SettingSlider
 import com.horigin.app.ui.common.SettingSwitch
 import kotlin.math.roundToInt
 
-private val backgrounds = listOf(
-    0xFF000000, 0xFF1C1C1E, 0xFF0A1A3A, 0xFF2A0A3A, 0xFF0A2A1A, 0xFF3A0A14, 0xFFFFFFFF, 0xFFE5E5EA,
-).map { it.toInt() }
-
 /** 0 means "no border". */
 private val borders = listOf(
     0x00000000, 0xFFFFFFFF, 0xFF8E8E93, 0xFF0A84FF, 0xFF30D158, 0xFFFF9F0A, 0xFFFF375F, 0xFFBF5AF2,
@@ -85,7 +81,11 @@ fun AppearanceScreen(settings: SettingsData) {
         Text(stringResource(R.string.app_section_style), style = MaterialTheme.typography.labelLarge)
         Spacer(Modifier.height(6.dp))
         Text(stringResource(R.string.app_bg_color), style = MaterialTheme.typography.bodyMedium)
-        Swatches(backgrounds, settings.bgColor) { AppSettings.edit { copy(bgColor = it) } }
+        // Two choices only: black, or transparent (stored as alpha 0).
+        Chips(
+            listOf(R.string.app_bg_black, R.string.app_bg_transparent),
+            if ((settings.bgColor ushr 24) == 0) 1 else 0,
+        ) { AppSettings.edit { copy(bgColor = if (it == 1) 0 else 0xFF000000.toInt()) } }
         Text(stringResource(R.string.app_border_color), style = MaterialTheme.typography.bodyMedium)
         Swatches(borders, settings.borderColor) { AppSettings.edit { copy(borderColor = it) } }
         SettingSlider(stringResource(R.string.app_opacity, settings.opacity), settings.opacity, 30..100) {

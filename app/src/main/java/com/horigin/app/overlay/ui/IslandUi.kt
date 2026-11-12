@@ -70,7 +70,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
@@ -103,6 +102,7 @@ interface IslandActions {
     fun onLongPress()
     fun onNotifTap(notif: IslandContent.Notif)
     fun send(intent: PendingIntent?)
+    fun openMediaApp()
 }
 
 /** Colours and motion derived from the appearance settings. */
@@ -118,16 +118,16 @@ data class IslandStyle(
 )
 
 fun islandStyle(s: SettingsData): IslandStyle {
-    val base = Color(s.bgColor)
-    val light = base.luminance() > 0.5f
-    val content = if (light) Color.Black else Color.White
+    // Only two backgrounds exist: black, or none at all (alpha 0 = transparent, no colour).
+    val transparent = (s.bgColor ushr 24) == 0
+    val content = Color.White
     return IslandStyle(
-        background = base.copy(alpha = s.opacity.coerceIn(30, 100) / 100f),
+        background = if (transparent) Color.Transparent else Color.Black.copy(alpha = s.opacity.coerceIn(30, 100) / 100f),
         border = if (s.borderColor == 0) null else Color(s.borderColor),
         content = content,
         dim = content.copy(alpha = 0.62f),
         track = content.copy(alpha = 0.22f),
-        glassTint = base.copy(alpha = 0.86f),
+        glassTint = Color.Black.copy(alpha = 0.86f),
         stiffness = when (s.animSpeed) {
             0 -> 300f
             2 -> Spring.StiffnessMedium
@@ -396,6 +396,8 @@ private fun Modifier.islandGestures(
                 // Notification: first tap enlarges the card, the next tap opens the app.
                 p is IslandContent.Notif ->
                     if (IslandManager.uiState.value.expanded) actions.onNotifTap(p) else IslandManager.setExpanded(true)
+                // Opened music panel: a tap outside its buttons goes to the app that is playing.
+                p is IslandContent.Media && IslandManager.uiState.value.expanded -> actions.openMediaApp()
                 else -> IslandManager.toggleExpanded()
             }
         },

@@ -37,6 +37,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.horigin.app.R
 import com.horigin.app.core.PermissionChecker
+import com.horigin.app.oem.NativeIsland
 import com.horigin.app.oem.OemIntents
 import com.horigin.app.sources.NoiseSource
 import com.horigin.app.overlay.ui.Glyph
@@ -62,6 +63,8 @@ fun PermissionWizard(resumeTick: Int) {
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
+
+    NativeIslandCard()
 
     Step(R.string.perm_overlay, R.string.perm_overlay_desc, overlay) {
         OemIntents.startOrDetails(context, Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, pkgUri))
@@ -187,6 +190,41 @@ private fun LockIllustration() {
             ) {
                 GlyphIcon(Glyph.LOCK, Modifier.size(16.dp), MaterialTheme.colorScheme.onPrimary)
             }
+        }
+    }
+}
+
+/** Detected phone + how to switch off the maker's own island so only H Origin shows. */
+@Composable
+private fun NativeIslandCard() {
+    val context = LocalContext.current
+    val info = remember { NativeIsland.detect() }
+    SectionCard {
+        Text(stringResource(R.string.native_title), style = MaterialTheme.typography.titleMedium)
+        Text(
+            stringResource(R.string.native_device, Build.MANUFACTURER + " " + Build.MODEL),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        if (info == null) {
+            Text(stringResource(R.string.native_none), style = MaterialTheme.typography.bodySmall)
+            return@SectionCard
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            stringResource(R.string.native_feature, info.brand, stringResource(info.feature)),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(stringResource(info.steps), style = MaterialTheme.typography.bodySmall)
+        Text(
+            stringResource(if (info.verified) R.string.native_verified else R.string.native_unverified),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(6.dp))
+        FilledTonalButton(onClick = { NativeIsland.openSettings(context) }) {
+            Text(stringResource(R.string.native_open))
         }
     }
 }

@@ -84,6 +84,10 @@ object MediaSource {
         controller?.transportControls?.skipToPrevious()
     }
 
+    /** Package of the app whose session is shown, and its "open player" intent if it offers one. */
+    val packageName: String? get() = controller?.packageName
+    val sessionActivity: android.app.PendingIntent? get() = controller?.sessionActivity
+
     fun seekTo(positionMs: Long) {
         controller?.transportControls?.seekTo(positionMs)
     }

@@ -189,3 +189,16 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
 - Kính mờ: nền màu đảo alpha 0.86 + lớp sương trắng 7% để chữ phía sau không lộ; vẫn là kính vẽ (không blur nền thật).
 - Theo yêu cầu: không thử trên máy ảo; phần thời tiết chưa chạy trên thiết bị nào.
 - Gửi Telegram: H-Origin-v0.4.0-33.apk, kiểm chứng ALL PASS (R1 giữ nguyên; R3 theo kiểm tra mới).
+
+## 2026-11-12 — v0.4.1 (3 yêu cầu)
+- Màu nền: chỉ còn Đen hoặc Trong suốt (lưu bằng alpha 0). Màu nền cũ khác đen được coi là đen. Chữ luôn trắng.
+  Kính mờ (khi bật) vẫn dùng nền đen đục cho thông báo và bảng mở rộng, kể cả khi chọn nền trong suốt.
+- Mở ứng dụng từ đảo: (a) bảng nhạc đang mở → chạm ngoài các nút sẽ mở app đang phát (launch intent của gói, dự phòng
+  sessionActivity); (b) PendingIntent gửi với MODE_BACKGROUND_ACTIVITY_START_ALLOW_ALWAYS trên SDK ≥ 36 (trước đây dùng
+  ALLOWED, từ Android 16 chỉ có hiệu lực khi app gửi đang hiển thị). Đây là nguyên nhân khả dĩ khiến bấm không vào được
+  YouTube trên Android 17; chưa xác nhận trên máy. Nhật ký ghi "pending intent sent" / "media app launched".
+- Nhận diện máy + tắt đảo có sẵn: `oem/NativeIsland.kt` chọn theo Build.MANUFACTURER/BRAND. Chỉ đường dẫn của HONOR
+  (Cài đặt → Thông báo & thanh trạng thái → Magic Capsule) được xác minh từ trang hỗ trợ của HONOR; các hãng khác chỉ
+  nêu tên tính năng và hướng dẫn tìm trong Cài đặt, có ghi rõ là chưa xác minh. App không thể tự tắt công tắc hệ thống
+  (không có quyền), chỉ mở trang cài đặt thông báo (dự phòng: Cài đặt).
+- Không thử trên máy ảo (theo yêu cầu trước đó của người dùng).

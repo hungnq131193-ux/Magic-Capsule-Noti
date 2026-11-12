@@ -248,3 +248,4 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
 - Thời tiết: bỏ vòng tròn nhiệt độ; thay bằng biểu tượng vẽ theo thời tiết hiện tại (nắng, trăng, nắng/trăng có mây,
   mây, mưa, dông, tuyết, sương mù, gió ≥ 30 km/h). API lấy thêm `is_day`, `wind_speed_10m` (đã gọi thử từ VPS).
 - Không thử trên máy ảo (theo yêu cầu của người dùng); các biểu tượng chưa được xem trên màn hình nào.
+- Gửi Telegram: H-Origin-v0.4.4-41.apk, kiểm chứng ALL PASS.

@@ -21,7 +21,6 @@ import com.horigin.app.core.IslandKind
 import com.horigin.app.core.IslandManager
 import com.horigin.app.core.IslandUiState
 import com.horigin.app.core.SettingsData
-import com.horigin.app.overlay.ui.BUBBLE_GAP_DP
 import com.horigin.app.overlay.ui.IslandActions
 import com.horigin.app.overlay.ui.IslandRoot
 import com.horigin.app.ui.MainActivity
@@ -43,6 +42,7 @@ class IslandWindow(private val windowContext: Context) : IslandActions {
     private var root: View? = null
     private var last: Inputs? = null
     private var loggedGeometry = ""
+    private var loggedHidden = ""
 
     private data class Inputs(val s: SettingsData, val ui: IslandUiState, val fullscreen: Boolean, val screenOn: Boolean)
 
@@ -138,23 +138,29 @@ class IslandWindow(private val windowContext: Context) : IslandActions {
             DebugLog.log("Geo", geo.debug)
         }
 
-        val hidden = !input.screenOn ||
-            (geo.landscape && input.s.hideInLandscape) ||
-            (input.fullscreen && input.s.hideInFullscreen && input.ui.primary?.kind != IslandKind.CALL)
+        val reason = when {
+            !input.screenOn -> "screen off"
+            geo.landscape && input.s.hideInLandscape -> "landscape (setting on)"
+            input.fullscreen && input.s.hideInFullscreen && input.ui.primary?.kind != IslandKind.CALL ->
+                "fullscreen (setting on)"
+            else -> ""
+        }
+        val hidden = reason.isNotEmpty()
+        val state = if (hidden) "hidden: $reason" else "shown (landscape=${geo.landscape} fullscreen=${input.fullscreen})"
+        if (state != loggedHidden) {
+            loggedHidden = state
+            DebugLog.log("Island", state)
+        }
         if (hidden && input.ui.expanded) IslandManager.setExpanded(false)
         val visibility = if (hidden) View.GONE else View.VISIBLE
         if (view.visibility != visibility) view.visibility = visibility
 
-        // The secondary bubble sits to the right of the pill; shift the window so the pill stays on the camera.
-        val bubbleShift = if (input.ui.secondary != null && !input.ui.expanded) {
-            ((BUBBLE_GAP_DP * density()).roundToInt() + geo.hPx) / 2
-        } else {
-            0
-        }
-        // Every opened panel spans the whole screen width, so it is centred on the screen
-        // rather than on the camera.
-        val fullWidth = input.ui.expanded
-        val x = if (fullWidth) 0 else geo.xPx + bubbleShift
+        // The window stays centred on the camera in every state (the layout inside is symmetric), so
+        // it never has to move sideways while its size changes; moving and resizing in separate
+        // steps made the pill jump for a frame. Only a camera far from the centre needs the opened
+        // panel to be re-centred on the screen.
+        val farOffCentre = kotlin.math.abs(geo.xPx) > (CENTRED_LIMIT_DP * density()).roundToInt()
+        val x = if (input.ui.expanded && farOffCentre) 0 else geo.xPx
         if (params.x != x || params.y != geo.yPx) {
             params.x = x
             params.y = geo.yPx
@@ -200,6 +206,9 @@ class IslandWindow(private val windowContext: Context) : IslandActions {
         }
     }
 }
+
+/** Up to this horizontal camera offset the opened panel stays centred on the camera. */
+const val CENTRED_LIMIT_DP = 24
 
 /** Collapses the island when the user touches anywhere outside the window. */
 @SuppressLint("ViewConstructor")

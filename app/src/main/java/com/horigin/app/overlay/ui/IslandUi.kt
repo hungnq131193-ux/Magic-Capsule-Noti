@@ -7,6 +7,9 @@ import androidx.compose.runtime.key
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.graphicsLayer
 import com.horigin.app.sources.DeviceInfo
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
@@ -87,6 +90,7 @@ import com.horigin.app.core.IslandContent
 import com.horigin.app.core.IslandManager
 import com.horigin.app.core.IslandUiState
 import com.horigin.app.core.SettingsData
+import com.horigin.app.overlay.CENTRED_LIMIT_DP
 import com.horigin.app.overlay.Geometry
 import com.horigin.app.sources.BatterySource
 import com.horigin.app.sources.MediaSource
@@ -123,7 +127,7 @@ fun islandStyle(s: SettingsData): IslandStyle {
         content = content,
         dim = content.copy(alpha = 0.62f),
         track = content.copy(alpha = 0.22f),
-        glassTint = base.copy(alpha = 0.74f),
+        glassTint = base.copy(alpha = 0.56f),
         stiffness = when (s.animSpeed) {
             0 -> 300f
             2 -> Spring.StiffnessMedium
@@ -168,8 +172,13 @@ fun IslandRoot(geo: Geometry, actions: IslandActions) {
             Row(verticalAlignment = Alignment.Top) {
                 val primaryState = rememberUpdatedState(ui.primary)
                 val settingsState = rememberUpdatedState(settings)
-                PillHost(ui, geo, primaryState, settingsState, actions)
                 val secondary = ui.secondary
+                val bubbleShown = secondary != null && !ui.expanded
+                // Invisible twin of the bubble on the left keeps the pill centred on the camera.
+                if (bubbleShown) {
+                    Spacer(Modifier.width(BUBBLE_GAP_DP.dp + with(LocalDensity.current) { geo.hPx.toDp() }))
+                }
+                PillHost(ui, geo, primaryState, settingsState, actions)
                 if (secondary != null && !ui.expanded) {
                     Spacer(Modifier.width(BUBBLE_GAP_DP.dp))
                     Bubble(secondary, geo)
@@ -275,60 +284,111 @@ private fun MainPill(
     }
     val shape = RoundedCornerShape(animatedCorner)
     val glass = settings.value.glass && (ui.expanded || ui.primary is IslandContent.Notif)
-    Box(
-        Modifier
-            // Critically damped: no overshoot, so the pill never grows past the size the window has.
-            .animateContentSize(
-                animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = style.stiffness),
-                finishedListener = { _, _ -> onSettled() },
-            )
-            .islandGestures(primary, settings, actions),
-    ) {
+    // The colours move only while the glass is showing; nothing animates otherwise.
+    val phase = if (glass) {
+        val drift = rememberInfiniteTransition(label = "glass")
+        drift.animateFloat(0f, 1f, infiniteRepeatable(tween(9000, easing = LinearEasing)), label = "phase").value
+    } else {
+        0f
+    }
+    // Opening and closing settle without overshoot; the pill stretching out of the island for a new
+    // notification (or any other content) gets a little spring.
+    val damping = if (ui.expanded) Spring.DampingRatioNoBouncy else 0.82f
+    // Only touch handling lives on the outer box. The rounded surface itself is what animates its
+    // size, centred on the camera, so the pill visibly stretches out of the island and back.
+    Box(Modifier.islandGestures(primary, settings, actions)) {
         Box(
             Modifier
                 .padding(bottom = touchPad)
+                // Order matters: the rounded surface wraps the size animation, so it is the pill
+                // shape itself that grows and shrinks (not a full-size pill behind a moving crop).
                 .clip(shape)
-                .islandSurface(style, glass, shape),
+                .islandSurface(style, glass, shape, phase)
+                .animateContentSize(
+                    animationSpec = spring(dampingRatio = damping, stiffness = style.stiffness),
+                    alignment = Alignment.TopCenter,
+                    finishedListener = { _, _ -> onSettled() },
+                ),
         ) {
             PillContent(ui, geo, actions)
         }
     }
 }
 
+private val Liquid = listOf(
+    Color(0xFF5AC8FA), // cyan
+    Color(0xFF7B61FF), // violet
+    Color(0xFFFF6FD8), // pink
+    Color(0xFFFFB86B), // amber
+    Color(0xFF5AF2C0), // mint
+    Color(0xFF5AC8FA),
+)
+
 /**
- * Solid pill, or the glass look: a translucent tint of the island colour, a soft top-to-bottom
- * sheen, a corner highlight and a bright hairline edge. (Overlay windows cannot blur what is behind
- * a rounded shape, so the frosted effect is drawn rather than a real background blur.)
+ * Solid pill, or "liquid glass": a translucent body with slowly drifting colour pools, a soft sheen,
+ * a depth shadow along the bottom and an iridescent rim whose colours travel around the edge.
+ * [phase] runs 0..1 and only animates while the glass is on screen. (Overlay windows cannot blur
+ * what is behind a rounded shape, so the glass is painted rather than a real background blur.)
  */
-private fun Modifier.islandSurface(style: IslandStyle, glass: Boolean, shape: RoundedCornerShape): Modifier =
+private fun Modifier.islandSurface(style: IslandStyle, glass: Boolean, shape: RoundedCornerShape, phase: Float): Modifier =
     if (!glass) {
         background(style.background)
             .then(if (style.border != null) Modifier.border(1.5.dp, style.border, shape) else Modifier)
     } else {
-        background(style.glassTint)
-            .background(
-                Brush.verticalGradient(
-                    listOf(style.content.copy(alpha = 0.20f), style.content.copy(alpha = 0.06f), style.content.copy(alpha = 0.02f)),
-                ),
-            )
-            .background(
-                Brush.radialGradient(
-                    colors = listOf(style.content.copy(alpha = 0.16f), Color.Transparent),
-                    center = Offset.Zero,
-                    radius = 520f,
-                ),
-            )
-            .border(
-                1.dp,
-                Brush.linearGradient(
-                    listOf(
-                        style.content.copy(alpha = 0.60f),
-                        style.content.copy(alpha = 0.10f),
-                        style.content.copy(alpha = 0.32f),
+        drawWithContent {
+            val w = size.width
+            val h = size.height
+            val angle = phase * 2f * Math.PI.toFloat()
+            val cx = w / 2f
+            val cy = h / 2f
+
+            // Body.
+            drawRect(style.glassTint)
+            // Colour pools drifting inside the glass.
+            fun pool(color: Color, fx: Float, fy: Float, radius: Float, offset: Float) {
+                val px = w * fx + kotlin.math.cos(angle + offset) * w * 0.10f
+                val py = h * fy + kotlin.math.sin(angle * 2f + offset) * h * 0.18f
+                drawRect(
+                    Brush.radialGradient(
+                        colors = listOf(color.copy(alpha = 0.58f), color.copy(alpha = 0.18f), Color.Transparent),
+                        center = Offset(px, py),
+                        radius = radius,
                     ),
+                )
+            }
+            val reach = maxOf(w * 0.42f, h * 0.9f)
+            pool(Liquid[0], 0.12f, 0.20f, reach, 0f)
+            pool(Liquid[1], 0.48f, 0.95f, reach, 1.7f)
+            pool(Liquid[2], 0.90f, 0.15f, reach, 3.1f)
+            pool(Liquid[3], 0.72f, 0.80f, reach * 0.8f, 4.4f)
+            // Sheen on the upper half, depth along the bottom.
+            drawRect(
+                Brush.verticalGradient(
+                    0f to Color.White.copy(alpha = 0.26f),
+                    0.42f to Color.White.copy(alpha = 0.05f),
+                    0.60f to Color.Transparent,
+                    1f to Color.Black.copy(alpha = 0.22f),
                 ),
-                shape,
             )
+            // Keeps text readable over the colours.
+            drawRect(style.background.copy(alpha = 0.20f))
+
+            drawContent()
+
+            // Iridescent rim: the gradient axis rotates, so colours travel around the edge.
+            val rim = 1.6.dp.toPx()
+            val dx = kotlin.math.cos(angle) * w / 2f
+            val dy = kotlin.math.sin(angle) * h / 2f
+            val outline = shape.createOutline(size, layoutDirection, this)
+            drawOutline(
+                outline,
+                Brush.linearGradient(Liquid, start = Offset(cx - dx, cy - dy), end = Offset(cx + dx, cy + dy)),
+                alpha = 0.95f,
+                style = Stroke(rim * 2f), // half of it is clipped away by the shape
+            )
+            // Thin bright inner line for the wet-glass edge.
+            drawOutline(outline, Color.White.copy(alpha = 0.35f), style = Stroke(rim * 0.7f))
+        }
     }
 
 @Composable
@@ -338,9 +398,10 @@ private fun PillContent(ui: IslandUiState, geo: Geometry, actions: IslandActions
         return
     }
     // Content dissolves in (blur + fade) whenever the pill opens or closes.
-    key(ui.expanded) {
+    key(ui.expanded, ui.primary?.kind) {
         val progress = remember { Animatable(0f) }
-        LaunchedEffect(Unit) { progress.animateTo(1f, tween(260)) }
+        // The pill stretches out of the island first; its content then comes into focus.
+        LaunchedEffect(Unit) { progress.animateTo(1f, tween(durationMillis = 300, delayMillis = 90)) }
         Box(
             Modifier
                 .graphicsLayer { alpha = progress.value }
@@ -630,9 +691,12 @@ private fun Expanded(primary: IslandContent?, geo: Geometry, actions: IslandActi
     // Content starts below the status bar: the system draws its icons over the top of the island
     // there and keeps the touches.
     val top = with(density) { maxOf(geo.statusBarPx - geo.yPx, 0).toDp() } + 10.dp
+    // The panel is centred on the camera; a slightly off-centre camera trims both sides equally.
+    val offCentre = with(density) { kotlin.math.abs(geo.xPx).toDp() }
+    val sideTrim = if (offCentre <= CENTRED_LIMIT_DP.dp) offCentre * 2 else 0.dp
     Column(
         Modifier
-            .width(screenW - 16.dp)
+            .width(screenW - 16.dp - sideTrim)
             .padding(start = 18.dp, end = 18.dp, top = top, bottom = 16.dp),
     ) {
         when (primary) {

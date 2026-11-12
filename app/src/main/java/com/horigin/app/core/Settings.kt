@@ -27,7 +27,7 @@ data class SettingsData(
     val dualIsland: Boolean = true,
     val notifSeconds: Int = 4,
     val hideInFullscreen: Boolean = true,
-    val hideInLandscape: Boolean = true,
+    val hideInLandscape: Boolean = false,
     val belowStatusBar: Boolean = false,
     /**
      * Stretch the pill a little below the status bar, so part of the pill itself lies where the
@@ -69,7 +69,7 @@ data class SettingsData(
     /** 0 follow system, 1 light, 2 dark. */
     val theme: Int = 0,
     /** Glass look for the notification pill and every opened panel. */
-    val glass: Boolean = false,
+    val glass: Boolean = true,
 )
 
 private val Context.settingsStore: DataStore<Preferences> by preferencesDataStore("settings")
@@ -83,14 +83,14 @@ object AppSettings {
     private val kDual = booleanPreferencesKey("dual")
     private val kNotifSeconds = intPreferencesKey("notif_seconds")
     private val kHideFullscreen = booleanPreferencesKey("hide_fullscreen")
-    private val kHideLandscape = booleanPreferencesKey("hide_landscape")
+    private val kHideLandscape = booleanPreferencesKey("hide_landscape_v2")
     private val kBelowStatusBar = booleanPreferencesKey("below_status_bar")
     private val kOffsetX = intPreferencesKey("offset_x")
     private val kOffsetY = intPreferencesKey("offset_y")
     private val kWidth = intPreferencesKey("width")
     private val kHeight = intPreferencesKey("height")
     private val kCorner = intPreferencesKey("corner")
-    private val kGlass = booleanPreferencesKey("glass_v2")
+    private val kGlass = booleanPreferencesKey("glass_v3")
     private val kExtendPill = booleanPreferencesKey("extend_pill_v2")
     private val k2CallEnabled = booleanPreferencesKey("call")
     private val k2ProgressEnabled = booleanPreferencesKey("progress")

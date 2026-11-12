@@ -52,7 +52,7 @@
     <string name="feat_fullscreen">Ẩn khi toàn màn hình</string>
     <string name="feat_fullscreen_desc">Ẩn đảo khi xem video hoặc chơi game toàn màn hình. Tắt nếu đảo bị ẩn nhầm.</string>
     <string name="feat_landscape">Ẩn khi xoay ngang</string>
-    <string name="feat_landscape_desc">Ẩn đảo khi màn hình nằm ngang.</string>
+    <string name="feat_landscape_desc">Ẩn đảo khi màn hình nằm ngang (video, game xoay ngang). Mặc định tắt; khi tắt, việc ẩn hay hiện lúc toàn màn hình chỉ do công tắc bên trên quyết định.</string>
     <string name="feat_autostart">Tự chạy khi khởi động máy</string>
     <string name="feat_autostart_desc">Bật lại dịch vụ sau khi khởi động lại điện thoại.</string>
     <string name="feat_needs_notif_access">Cần quyền Truy cập thông báo</string>
@@ -184,7 +184,7 @@ Không áp dụng cho cuộc gọi, thông báo đang chạy và thông báo h�
     <string name="app_theme_dark">Tối</string>
     <string name="island_notif_open">Chạm lần nữa để mở ứng dụng</string>
     <string name="app_glass">Giao diện kính</string>
-    <string name="app_glass_desc">Viên thuốc khi có thông báo và mọi bảng mở rộng dùng nền kính trong mờ có viền sáng. Tắt để dùng nền đặc.</string>
+    <string name="app_glass_desc">Kính lỏng nhiều sắc màu cho viên thuốc khi có thông báo và mọi bảng mở rộng: các mảng màu trôi chậm bên trong, viền ánh sắc chạy quanh mép. Tắt để dùng nền đen đặc.</string>
     <string name="island_power_use">Tiêu thụ pin</string>
     <string name="island_ram_percent_short">%1$d%% RAM</string>
     <string name="island_ram_title">Bộ nhớ RAM: %1$d%%</string>

@@ -263,3 +263,4 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
   MODE_IN_COMMUNICATION (gọi qua app), hoặc khi có thông báo cuộc gọi. API 31+ dùng OnModeChangedListener, API 30 hỏi
   mỗi 2 giây khi màn hình sáng. Lưu ý: một số app có thể đặt MODE_IN_COMMUNICATION cả khi ghi âm tin nhắn thoại.
 - Không thử trên máy ảo (theo yêu cầu của người dùng). Chưa xác nhận trên thiết bị.
+- Gửi Telegram: H-Origin-v0.4.5-43.apk, kiểm chứng ALL PASS.

@@ -72,7 +72,7 @@
     <string name="about_limits_title">Giới hạn đã biết</string>
     <string name="about_limit_lock">• Đảo không hiển thị trên màn hình khóa (giới hạn của lớp phủ thông thường, vì ứng dụng không dùng Trợ năng).</string>
     <string name="about_limit_touch">• Đảo nằm dưới thanh trạng thái của hệ thống: trên một số máy, chạm vào đảo có thể kéo khay thông báo. Khi đó hãy bật “Hạ đảo xuống dưới thanh trạng thái”.</string>
-    <string name="about_limit_privacy">• Ứng dụng không có quyền Internet và không dùng Trợ năng. Nội dung thông báo không được lưu lại.</string>
+    <string name="about_limit_privacy">• Ứng dụng không dùng Trợ năng. Quyền Internet chỉ dùng để tải thời tiết từ Open-Meteo khi bạn bật “Thời tiết trên đảo”. Nội dung thông báo không được lưu lại hay gửi đi.</string>
     <string name="about_copy_log">Sao chép nhật ký gỡ lỗi</string>
     <string name="about_log_copied">Đã sao chép nhật ký (không chứa nội dung thông báo)</string>
 
@@ -184,7 +184,7 @@ Không áp dụng cho cuộc gọi, thông báo đang chạy và thông báo h�
     <string name="app_theme_dark">Tối</string>
     <string name="island_notif_open">Chạm lần nữa để mở ứng dụng</string>
     <string name="app_glass">Giao diện kính</string>
-    <string name="app_glass_desc">Kính lỏng trong suốt cho viên thuốc khi có thông báo và mọi bảng mở rộng: nhìn xuyên được nền phía sau, có viền sáng khúc xạ quanh mép bo cong. Tắt để dùng nền đen đặc.</string>
+    <string name="app_glass_desc">Kính mờ cho viên thuốc khi có thông báo và mọi bảng mở rộng: nền đục vừa đủ để chữ phía sau không lộ ra, có lớp sương nhẹ và viền sáng quanh mép bo cong. Tắt để dùng nền đen đặc.</string>
     <string name="island_power_use">Tiêu thụ pin</string>
     <string name="island_ram_percent_short">%1$d%% RAM</string>
     <string name="island_ram_title">Bộ nhớ RAM: %1$d%%</string>
@@ -196,4 +196,28 @@ Không áp dụng cho cuộc gọi, thông báo đang chạy và thông báo h�
     <string name="noise_normal">Bình thường</string>
     <string name="noise_loud">Hơi ồn</string>
     <string name="noise_very_loud">Rất ồn</string>
+    <string name="feat_weather">Thời tiết trên đảo</string>
+    <string name="feat_weather_desc">Nhiệt độ, trời mây/mưa và cảnh báo mưa sắp tới. Nguồn: Open-Meteo, mô hình dự báo ECMWF (châu Âu). Đây là tính năng duy nhất dùng Internet; chỉ gửi đi tọa độ địa điểm bạn chọn.</string>
+    <string name="feat_weather_place">Địa điểm: %1$s</string>
+    <string name="feat_weather_place_none">chưa chọn</string>
+    <string name="feat_weather_choose">Chọn địa điểm</string>
+    <string name="weather_search_hint">Tên thành phố, ví dụ Hà Tĩnh</string>
+    <string name="weather_search">Tìm</string>
+    <string name="weather_searching">Đang tìm…</string>
+    <string name="weather_no_result">Không tìm thấy, hoặc chưa có mạng.</string>
+    <string name="weather_short_rain">%1$d° Mưa %2$dh</string>
+    <string name="weather_feels">Cảm giác %1$d°C</string>
+    <string name="weather_rain_warning">Cảnh báo mưa sau ~%1$dh (%2$d%%)</string>
+    <string name="weather_humidity">Độ ẩm %1$d%%</string>
+    <string name="weather_gauge_label">MƯA</string>
+    <string name="weather_clear">Trời quang</string>
+    <string name="weather_mostly_clear">Ít mây</string>
+    <string name="weather_partly_cloudy">Mây rải rác</string>
+    <string name="weather_cloudy">Nhiều mây</string>
+    <string name="weather_fog">Sương mù</string>
+    <string name="weather_drizzle">Mưa phùn</string>
+    <string name="weather_rain">Mưa</string>
+    <string name="weather_snow">Tuyết</string>
+    <string name="weather_showers">Mưa rào</string>
+    <string name="weather_thunder">Dông</string>
 </resources>

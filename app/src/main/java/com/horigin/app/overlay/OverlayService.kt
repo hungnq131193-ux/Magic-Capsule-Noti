@@ -28,6 +28,7 @@ import com.horigin.app.core.IslandContent
 import com.horigin.app.sources.MediaSource
 import com.horigin.app.sources.NoiseSource
 import com.horigin.app.sources.RamSource
+import com.horigin.app.sources.WeatherSource
 import com.horigin.app.sources.NotifListener
 import com.horigin.app.tiles.MasterTile
 import com.horigin.app.ui.MainActivity
@@ -53,7 +54,15 @@ class OverlayService : Service() {
     private var notification: Notification? = null
     private var micRequested = false
 
-    private data class InfoInputs(val ram: Boolean, val db: Boolean, val active: Boolean, val mic: Boolean)
+    private data class InfoInputs(
+        val ram: Boolean,
+        val db: Boolean,
+        val active: Boolean,
+        val mic: Boolean,
+        val weather: Boolean,
+    )
+
+    private data class WeatherInputs(val on: Boolean, val place: String, val lat: String, val lon: String)
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -127,24 +136,47 @@ class OverlayService : Service() {
                 IslandManager.fullscreen,
                 micActive,
             ) { s, on, fs, mic ->
-                InfoInputs(s.ramEnabled, s.dbEnabled, on && !(fs && s.hideInFullscreen), mic)
+                InfoInputs(
+                    s.ramEnabled, s.dbEnabled, on && !(fs && s.hideInFullscreen), mic,
+                    s.weatherEnabled && s.weatherLat.isNotEmpty(),
+                )
             }.distinctUntilChanged().collectLatest { i ->
                 // Sampling runs only while the island is on screen; it stops with the screen off.
                 if (i.db && i.active && i.mic) NoiseSource.start(this@OverlayService) else NoiseSource.stop()
-                if (!i.ram && !i.db) {
+                if (!i.ram && !i.db && !i.weather) {
                     IslandManager.hide(IslandKind.INFO)
                     return@collectLatest
                 }
                 if (!i.active) return@collectLatest
                 while (true) {
                     val ram = if (i.ram) RamSource.read(this@OverlayService) else null
+                    val weather = if (i.weather) WeatherSource.current.value else null
+                    if (ram == null && !i.db && weather == null) {
+                        // Weather is on but nothing has been downloaded yet.
+                        IslandManager.hide(IslandKind.INFO)
+                        delay(1000)
+                        continue
+                    }
                     IslandManager.show(
                         IslandContent.Info(
                             ram?.first, ram?.second ?: 0L, i.db,
-                            NoiseSource.level.value, NoiseSource.average, NoiseSource.peak,
+                            NoiseSource.level.value, NoiseSource.average, NoiseSource.peak, weather,
                         ),
                     )
                     delay(1000)
+                }
+            }
+        }
+        // Weather: downloaded only while the switch is on and the screen is lit, at most every 30 min.
+        scope.launch {
+            combine(AppSettings.state, IslandManager.screenOn) { s, on ->
+                WeatherInputs(s.weatherEnabled && on, s.weatherPlace, s.weatherLat, s.weatherLon)
+            }.distinctUntilChanged().collectLatest { w ->
+                if (!AppSettings.state.value.weatherEnabled) WeatherSource.clear()
+                if (!w.on || w.lat.isEmpty() || w.lon.isEmpty()) return@collectLatest
+                while (true) {
+                    WeatherSource.refresh(w.place, w.lat, w.lon)
+                    delay(if (WeatherSource.current.value == null) 60_000L else WeatherSource.REFRESH_MS)
                 }
             }
         }

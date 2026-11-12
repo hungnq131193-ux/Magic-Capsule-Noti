@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.CompletableDeferred
@@ -68,6 +69,11 @@ data class SettingsData(
     val animSpeed: Int = 1,
     /** 0 follow system, 1 light, 2 dark. */
     val theme: Int = 0,
+    /** Weather island. Off by default; this is the only feature that uses the network. */
+    val weatherEnabled: Boolean = false,
+    val weatherPlace: String = "",
+    val weatherLat: String = "",
+    val weatherLon: String = "",
     /** Glass look for the notification pill and every opened panel. */
     val glass: Boolean = true,
 )
@@ -90,6 +96,10 @@ object AppSettings {
     private val kWidth = intPreferencesKey("width")
     private val kHeight = intPreferencesKey("height")
     private val kCorner = intPreferencesKey("corner")
+    private val kWeather = booleanPreferencesKey("weather")
+    private val kWeatherPlace = stringPreferencesKey("weather_place")
+    private val kWeatherLat = stringPreferencesKey("weather_lat")
+    private val kWeatherLon = stringPreferencesKey("weather_lon")
     private val kGlass = booleanPreferencesKey("glass_v3")
     private val kExtendPill = booleanPreferencesKey("extend_pill_v2")
     private val k2CallEnabled = booleanPreferencesKey("call")
@@ -168,6 +178,10 @@ object AppSettings {
             cornerDp = p[kCorner] ?: d.cornerDp,
             extendPill = p[kExtendPill] ?: d.extendPill,
             glass = p[kGlass] ?: d.glass,
+            weatherEnabled = p[kWeather] ?: d.weatherEnabled,
+            weatherPlace = p[kWeatherPlace] ?: d.weatherPlace,
+            weatherLat = p[kWeatherLat] ?: d.weatherLat,
+            weatherLon = p[kWeatherLon] ?: d.weatherLon,
             callEnabled = p[k2CallEnabled] ?: d.callEnabled,
             progressEnabled = p[k2ProgressEnabled] ?: d.progressEnabled,
             ramEnabled = p[k2RamEnabled] ?: d.ramEnabled,
@@ -211,6 +225,10 @@ object AppSettings {
         p[kCorner] = s.cornerDp
         p[kExtendPill] = s.extendPill
         p[kGlass] = s.glass
+        p[kWeather] = s.weatherEnabled
+        p[kWeatherPlace] = s.weatherPlace
+        p[kWeatherLat] = s.weatherLat
+        p[kWeatherLon] = s.weatherLon
         p[k2CallEnabled] = s.callEnabled
         p[k2ProgressEnabled] = s.progressEnabled
         p[k2RamEnabled] = s.ramEnabled

@@ -66,6 +66,7 @@ sealed class IslandContent {
         val db: Int?,
         val dbAverage: Int? = null,
         val dbPeak: Int? = null,
+        val weather: com.horigin.app.sources.WeatherSource.Weather? = null,
     ) : IslandContent() {
         override val kind get() = IslandKind.INFO
     }

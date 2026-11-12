@@ -93,6 +93,7 @@ import com.horigin.app.overlay.CENTRED_LIMIT_DP
 import com.horigin.app.overlay.Geometry
 import com.horigin.app.sources.BatterySource
 import com.horigin.app.sources.MediaSource
+import com.horigin.app.sources.WeatherSource
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 
@@ -126,7 +127,7 @@ fun islandStyle(s: SettingsData): IslandStyle {
         content = content,
         dim = content.copy(alpha = 0.62f),
         track = content.copy(alpha = 0.22f),
-        glassTint = base.copy(alpha = 0.30f),
+        glassTint = base.copy(alpha = 0.86f),
         stiffness = when (s.animSpeed) {
             0 -> 300f
             2 -> Spring.StiffnessMedium
@@ -321,8 +322,10 @@ private fun Modifier.islandSurface(style: IslandStyle, glass: Boolean, shape: Ro
         drawWithContent {
             val w = size.width
             val h = size.height
-            // Clear body: just enough tint for white text to stay readable.
+            // Frosted body: mostly opaque, so text and icons behind the island do not read through,
+            // with a milky veil on top for the matte-glass look.
             drawRect(style.glassTint)
+            drawRect(Color.White.copy(alpha = 0.07f))
             // Sheen on the upper part, a little depth at the bottom.
             drawRect(
                 Brush.verticalGradient(
@@ -472,26 +475,39 @@ private fun Compact(primary: IslandContent?, geo: Geometry, hasBubble: Boolean) 
         is IslandContent.Info -> {
             val used = primary.ramUsedBytes
             val ramPercent = percentOf(used ?: 0, primary.ramTotalBytes)
+            val weather = primary.weather
             SplitRow(
                 width = maxOf(w, gap + 148.dp),
                 height = h,
                 gap = gap,
                 left = {
-                    if (used != null) {
-                        MiniGauge(ramPercent / 100f, Purple, "$ramPercent", inner)
-                    } else {
-                        MiniGauge((primary.db ?: 0) / 100f, dbColor(primary.db, style), "${primary.db ?: "--"}", inner)
+                    when {
+                        used != null -> MiniGauge(ramPercent / 100f, Purple, "$ramPercent", inner)
+                        primary.showDb ->
+                            MiniGauge((primary.db ?: 0) / 100f, dbColor(primary.db, style), "${primary.db ?: "--"}", inner)
+                        weather != null -> MiniGauge(weather.rainProbability / 100f, Blue, "${weather.tempC}°", inner)
                     }
                 },
                 right = {
-                    if (primary.showDb) {
-                        PillValue(dbText(primary.db), style.content)
-                    } else {
-                        PillValue(stringResource(R.string.island_ram_percent_short, ramPercent), style.content)
+                    when {
+                        primary.showDb -> PillValue(dbText(primary.db), style.content)
+                        weather != null -> PillValue(weatherShort(weather), style.content)
+                        else -> PillValue(stringResource(R.string.island_ram_percent_short, ramPercent), style.content)
                     }
                 },
             )
         }
+    }
+}
+
+/** "18° Mưa 1h" when rain is expected soon, otherwise "18° Nhiều mây". */
+@Composable
+private fun weatherShort(weather: WeatherSource.Weather): String {
+    val rain = weather.rainInHours
+    return if (rain != null) {
+        stringResource(R.string.weather_short_rain, weather.tempC, maxOf(rain, 1))
+    } else {
+        "${weather.tempC}° " + stringResource(WeatherSource.label(weather.code))
     }
 }
 
@@ -931,6 +947,21 @@ private fun ProgressPanel(progress: IslandContent.Progress) {
 private fun InfoPanel(info: IslandContent.Info) {
     val style = LocalStyle.current
     val used = info.ramUsedBytes
+    val weather = info.weather
+    if (weather != null) {
+        val rain = weather.rainInHours
+        PanelRow(
+            title = listOf(weather.place, "${weather.tempC}°C", stringResource(WeatherSource.label(weather.code)))
+                .filter { it.isNotBlank() }.joinToString(" • "),
+            subtitle = stringResource(R.string.weather_feels, weather.feelsC) + " • " + if (rain != null) {
+                stringResource(R.string.weather_rain_warning, maxOf(rain, 1), weather.rainProbability)
+            } else {
+                stringResource(R.string.weather_humidity, weather.humidity)
+            },
+            subtitleLines = 2,
+        ) { Gauge(weather.rainProbability / 100f, Blue, "${weather.tempC}°", stringResource(R.string.weather_gauge_label)) }
+        if (used != null || info.showDb) Spacer(Modifier.height(14.dp))
+    }
     if (used != null) {
         val percent = percentOf(used, info.ramTotalBytes)
         PanelRow(

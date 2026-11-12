@@ -3,6 +3,9 @@ package com.horigin.app.ui.features
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import com.horigin.app.sources.WeatherSource
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -43,6 +46,7 @@ private const val DIALOG_NONE = 0
 private const val DIALOG_POPUP_WARNING = 1
 private const val DIALOG_POPUP_APPS = 2
 private const val DIALOG_BLOCKED_APPS = 3
+private const val DIALOG_WEATHER_PLACE = 4
 
 @Composable
 fun FeaturesScreen(settings: SettingsData, resumeTick: Int, openPermissions: () -> Unit) {
@@ -143,6 +147,23 @@ fun FeaturesScreen(settings: SettingsData, resumeTick: Int, openPermissions: () 
             ) { AppSettings.edit { copy(dbCalibration = it) } }
         }
         HorizontalDivider()
+        SettingSwitch(
+            stringResource(R.string.feat_weather),
+            stringResource(R.string.feat_weather_desc),
+            settings.weatherEnabled,
+        ) { on ->
+            AppSettings.edit { copy(weatherEnabled = on) }
+            if (on && settings.weatherLat.isEmpty()) dialog = DIALOG_WEATHER_PLACE
+        }
+        ChooseRow(
+            stringResource(
+                R.string.feat_weather_place,
+                settings.weatherPlace.ifEmpty { stringResource(R.string.feat_weather_place_none) },
+            ),
+            "",
+            R.string.feat_weather_choose,
+        ) { dialog = DIALOG_WEATHER_PLACE }
+        HorizontalDivider()
         SettingSwitch(stringResource(R.string.feat_dual), stringResource(R.string.feat_dual_desc), settings.dualIsland) {
             AppSettings.edit { copy(dualIsland = it) }
         }
@@ -236,6 +257,19 @@ fun FeaturesScreen(settings: SettingsData, resumeTick: Int, openPermissions: () 
             onChange = { AppSettings.edit { copy(popupApps = it) } },
             onClose = { dialog = DIALOG_NONE },
         )
+        DIALOG_WEATHER_PLACE -> PlacePickerDialog(
+            onPick = { place ->
+                AppSettings.edit {
+                    copy(
+                        weatherPlace = place.name,
+                        weatherLat = "%.4f".format(java.util.Locale.US, place.latitude),
+                        weatherLon = "%.4f".format(java.util.Locale.US, place.longitude),
+                    )
+                }
+                dialog = DIALOG_NONE
+            },
+            onClose = { dialog = DIALOG_NONE },
+        )
         DIALOG_BLOCKED_APPS -> AppPickerDialog(
             title = stringResource(R.string.feat_blocked_apps),
             selected = settings.notifBlockedApps,
@@ -246,7 +280,7 @@ fun FeaturesScreen(settings: SettingsData, resumeTick: Int, openPermissions: () 
 }
 
 @Composable
-private fun ChooseRow(title: String, description: String, onClick: () -> Unit) {
+private fun ChooseRow(title: String, description: String, button: Int = R.string.feat_choose, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyMedium)
@@ -258,7 +292,7 @@ private fun ChooseRow(title: String, description: String, onClick: () -> Unit) {
                 )
             }
         }
-        OutlinedButton(onClick = onClick) { Text(stringResource(R.string.feat_choose)) }
+        OutlinedButton(onClick = onClick) { Text(stringResource(button)) }
     }
 }
 
@@ -272,4 +306,59 @@ private fun LockRow(title: Int, checked: Boolean, onChange: (Boolean) -> Unit) {
         Text(stringResource(title), style = MaterialTheme.typography.bodyMedium)
         androidx.compose.material3.Switch(checked = checked, onCheckedChange = onChange)
     }
+}
+
+/** Searches a place by name (Open-Meteo geocoding) so no location permission is needed. */
+@Composable
+private fun PlacePickerDialog(onPick: (WeatherSource.Place) -> Unit, onClose: () -> Unit) {
+    var query by remember { androidx.compose.runtime.mutableStateOf("") }
+    var results by remember { androidx.compose.runtime.mutableStateOf<List<WeatherSource.Place>?>(null) }
+    var searching by remember { androidx.compose.runtime.mutableStateOf(false) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(stringResource(R.string.feat_weather_choose)) },
+        confirmButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.cancel)) } },
+        text = {
+            Column {
+                androidx.compose.material3.OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.weather_search_hint)) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                TextButton(
+                    enabled = query.isNotBlank() && !searching,
+                    onClick = {
+                        searching = true
+                        scope.launch {
+                            results = WeatherSource.search(query)
+                            searching = false
+                        }
+                    },
+                ) { Text(stringResource(if (searching) R.string.weather_searching else R.string.weather_search)) }
+                val list = results
+                if (list != null && list.isEmpty()) {
+                    Text(stringResource(R.string.weather_no_result), style = MaterialTheme.typography.bodySmall)
+                }
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    for (place in list.orEmpty()) {
+                        Column(
+                            Modifier.fillMaxWidth().clickable { onPick(place) }.padding(vertical = 8.dp),
+                        ) {
+                            Text(place.name, style = MaterialTheme.typography.bodyLarge)
+                            if (place.detail.isNotEmpty()) {
+                                Text(
+                                    place.detail,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+    )
 }

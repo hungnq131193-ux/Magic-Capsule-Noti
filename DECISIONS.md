@@ -176,3 +176,15 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
 - Bảng thông báo: lineHeight 21sp/17sp, biểu tượng 44dp, khoảng cách gọn hơn.
 - Theo yêu cầu người dùng: KHÔNG thử trên máy ảo. Chỉ có build + lint + unit test + kiểm chứng 10.3 (ALL PASS).
 - Gửi Telegram: H-Origin-v0.3.2-31.apk.
+
+## 2026-11-12 — v0.4.0 (yêu cầu người dùng: kính mờ + thời tiết)
+- **R3 được chủ dự án nới riêng cho thời tiết.** Người dùng yêu cầu đưa thời tiết lên đảo với nguồn quốc tế, sau khi đã
+  được báo rằng thời tiết cần Internet. App giờ khai báo quyền INTERNET. Giới hạn tự đặt để giữ tinh thần R3/R4:
+  mã mạng chỉ nằm trong `sources/WeatherSource.kt` (verify_apk.sh kiểm tra điều này thay cho "không có INTERNET");
+  chỉ gửi tọa độ địa điểm đã chọn (hoặc tên địa điểm lúc tìm); không gửi dữ liệu máy hay thông báo; tính năng mặc định tắt.
+- Nguồn: Open-Meteo (api.open-meteo.com, không cần khóa), mô hình `ecmwf_ifs025` (ECMWF IFS). Đã gọi thử từ VPS ngày
+  2026-11-12: trả đủ nhiệt độ, cảm giác như, mã thời tiết WMO, độ ẩm, xác suất mưa theo giờ.
+- Địa điểm chọn bằng tìm theo tên (geocoding của Open-Meteo) → không xin quyền vị trí.
+- Tải lại tối đa 30 phút/lần, chỉ khi công tắc bật và màn hình sáng. Thời tiết thuộc đảo "Thông tin" cùng RAM/dB.
+- Kính mờ: nền màu đảo alpha 0.86 + lớp sương trắng 7% để chữ phía sau không lộ; vẫn là kính vẽ (không blur nền thật).
+- Theo yêu cầu: không thử trên máy ảo; phần thời tiết chưa chạy trên thiết bị nào.

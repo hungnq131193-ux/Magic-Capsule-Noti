@@ -303,3 +303,9 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
 - Text colour over an app: the resumed activity's own theme, resolved with the current night mode (windowLightStatusBar, else opaque statusBarColor, else colorBackground/windowBackground); else system dark mode. Reading other apps' pixels would need screen capture (MediaProjection) — not used.
 - Transparent-capsule halo: opaque, blur 6 (outline-like).
 - Sent via Telegram, SHA-256 8261929a…978d; not tested on emulator (standing instruction).
+
+## 0.4.9 (build 51) — 2026-11-12
+- 0.4.8 log showed theme guesses wrong (Messenger/Telegram light=false). Added opt-in "Nhận diện màu nền chính xác": MediaProjection (whole display, consent per session), VirtualDisplay at 1/8 scale, median luminance of the status-bar band beside the island (island + bubble excluded), every 400 ms, hysteresis 0.42/0.62. Measured value overrides every guess. FGS type mediaProjection added only while active; consent lost on restart → notification to re-grant. Frames never stored or sent.
+- Call: shortcut to the dialer's call notification channel (remembered from the last call notification: package + channel id only) so the user can switch off the system pop-up / full-screen incoming call UI. An app cannot change it itself. Warned: with it off, a locked phone only rings.
+- FB/YouTube invisibility still undiagnosed: log shows island shown and light=true for Facebook. Asked the user to test with the solid black capsule (if hidden, the HONOR status bar is covering the overlay).
+- Sent via Telegram, SHA-256 3c9c7cff…0d16; not tested on emulator.

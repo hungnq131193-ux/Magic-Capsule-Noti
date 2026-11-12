@@ -281,3 +281,4 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
   (c) viên thuốc nghỉ màu đen nằm trên vùng đen của video nên trông như không có. Thêm chẩn đoán: bộ dò toàn màn hình luôn
   chạy để nhật ký ghi "Fullscreen: fullscreen=…" và "Island: shown/hidden …"; cửa sổ bị hệ thống gỡ thì tự gắn lại (kiểm 3 giây/lần).
 - Không thử trên máy ảo (theo yêu cầu của người dùng).
+- Gửi Telegram: H-Origin-v0.4.6-45.apk, kiểm chứng ALL PASS.

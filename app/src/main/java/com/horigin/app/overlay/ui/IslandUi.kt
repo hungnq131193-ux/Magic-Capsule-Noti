@@ -248,7 +248,11 @@ private fun MainPill(
     val style = LocalStyle.current
     val density = LocalDensity.current
     val restCorner = with(density) { geo.cornerPx.toDp() }
-    val targetCorner = if (ui.expanded) 28.dp else restCorner
+    val targetCorner = when {
+        ui.expanded -> 28.dp
+        ui.primary is IslandContent.Notif -> maxOf(minOf(restCorner, 24.dp), 18.dp)
+        else -> restCorner
+    }
     val animatedCorner by animateDpAsState(targetCorner, label = "corner")
     if (sizer) {
         // Measured only: final size, no animation, no drawing, no touch handling.
@@ -292,7 +296,9 @@ private fun Modifier.islandGestures(
             when {
                 // Blocked interaction: the pill keeps its shape and does nothing.
                 locked -> Unit
-                p is IslandContent.Notif -> actions.onNotifTap(p)
+                // Notification: first tap enlarges the card, the next tap opens the app.
+                p is IslandContent.Notif ->
+                    if (IslandManager.uiState.value.expanded) actions.onNotifTap(p) else IslandManager.setExpanded(true)
                 else -> IslandManager.toggleExpanded()
             }
         },
@@ -329,13 +335,7 @@ private fun Compact(primary: IslandContent?, geo: Geometry, hasBubble: Boolean) 
             left = { GlyphIcon(Glyph.BOLT, Modifier.size(inner * 0.8f), if (primary.charging) Green else style.dim) },
             right = { PillValue("${primary.percent}%", if (primary.charging) Green else style.content) },
         )
-        is IslandContent.Notif -> SplitRow(
-            width = wide,
-            height = h,
-            gap = gap,
-            left = { IconAndText(primary.icon, primary.title, inner) },
-            right = { PillText(primary.text, style.dim) },
-        )
+        is IslandContent.Notif -> NotifPeek(primary, geo, wide, h, gap)
         is IslandContent.Call -> SplitRow(
             width = wide,
             height = h,
@@ -390,6 +390,62 @@ private fun Compact(primary: IslandContent?, geo: Geometry, hasBubble: Boolean) 
             },
         )
     }
+}
+
+/**
+ * Notification card: the top strip stays around the camera, and the title and text grow downwards
+ * below the status bar, where the card can always be tapped.
+ */
+@Composable
+private fun NotifPeek(notif: IslandContent.Notif, geo: Geometry, width: Dp, pillHeight: Dp, gap: Dp) {
+    val style = LocalStyle.current
+    val strip = maxOf(pillHeight, with(LocalDensity.current) { maxOf(geo.statusBarPx - geo.yPx, 0).toDp() })
+    Column(Modifier.width(width)) {
+        SplitRow(
+            width = width,
+            height = strip,
+            gap = gap,
+            left = { AppIcon(notif.icon, pillHeight - 8.dp) },
+            right = { PillText(stringResource(R.string.island_notif_tap), style.dim) },
+        )
+        Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 2.dp, bottom = 12.dp)) {
+            Text(
+                notif.title,
+                color = style.content,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (notif.text.isNotEmpty()) {
+                Text(notif.text, color = style.dim, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+/** Enlarged notification: full text; tapping it again opens the app. */
+@Composable
+private fun NotifPanel(notif: IslandContent.Notif) {
+    val style = LocalStyle.current
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        AppIcon(notif.icon, 40.dp)
+        Spacer(Modifier.width(12.dp))
+        Text(
+            notif.title,
+            color = style.content,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+    if (notif.text.isNotEmpty()) {
+        Spacer(Modifier.height(8.dp))
+        Text(notif.text, color = style.content, fontSize = 14.sp, maxLines = 10, overflow = TextOverflow.Ellipsis)
+    }
+    Spacer(Modifier.height(10.dp))
+    Text(stringResource(R.string.island_notif_open), color = style.dim, fontSize = 12.sp)
 }
 
 @Composable
@@ -561,6 +617,7 @@ private fun Expanded(primary: IslandContent?, geo: Geometry, actions: IslandActi
             is IslandContent.Call -> CallPanel(primary, actions)
             is IslandContent.Progress -> ProgressPanel(primary)
             is IslandContent.Info -> InfoPanel(primary)
+            is IslandContent.Notif -> NotifPanel(primary)
             is IslandContent.Charge -> BatteryPanel(primary.percent, primary.charging, unplugged = !primary.charging)
             else -> {
                 val context = LocalContext.current

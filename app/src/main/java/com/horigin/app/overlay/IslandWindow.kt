@@ -175,6 +175,7 @@ class IslandWindow(private val windowContext: Context) : IslandActions {
     }
 
     override fun onNotifTap(notif: IslandContent.Notif) {
+        IslandManager.setExpanded(false)
         IslandManager.hide(IslandKind.NOTIF)
         send(notif.contentIntent)
     }

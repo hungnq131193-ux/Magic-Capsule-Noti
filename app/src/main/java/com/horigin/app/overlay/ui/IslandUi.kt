@@ -183,9 +183,11 @@ fun IslandRoot(geo: Geometry, actions: IslandActions) {
         val transparent = (settings.bgColor ushr 24) == 0
         // A soft halo in the opposite colour keeps transparent-capsule text readable even where the
         // guess about the background is wrong (e.g. a white app bar over a dark wallpaper).
-        val halo = if (lightBackground) Color.White.copy(alpha = 0.85f) else Color.Black.copy(alpha = 0.80f)
+        // A tight, fully opaque halo reads almost like an outline, so the text stays visible even on
+        // a background of its own colour.
+        val halo = if (lightBackground) Color.White else Color.Black
         val baseText = LocalTextStyle.current
-        val capsuleText = if (transparent) baseText.copy(shadow = Shadow(halo, Offset.Zero, 12f)) else baseText
+        val capsuleText = if (transparent) baseText.copy(shadow = Shadow(halo, Offset.Zero, 6f)) else baseText
         CompositionLocalProvider(
             LocalStyle provides islandStyle(settings, lightBackground),
             LocalTextStyle provides capsuleText,

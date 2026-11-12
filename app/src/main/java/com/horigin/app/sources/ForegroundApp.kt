@@ -3,44 +3,67 @@ package com.horigin.app.sources
 import android.app.AppOpsManager
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.graphics.Color
 import android.os.Process
+import android.util.TypedValue
+import com.horigin.app.core.DebugLog
 
 /**
- * Which app is in front, from the system's usage events. Needs the user to allow "Usage access"
- * for this app in Settings (optional). Only the package name of the front app is kept, in RAM;
- * nothing about what the user does in it is read or stored.
+ * Which app (and which screen of it) is in front, from the system's usage events. Needs the user to
+ * allow "Usage access" for this app in Settings (optional). Only the package and screen class names
+ * of the front app are kept, in RAM; nothing about what the user does in it is read or stored.
  */
 object ForegroundApp {
-    private const val WINDOW_MS = 30_000L
+    data class Front(val pkg: String, val cls: String?)
+
+    /** How far back to look the first time (the front app may have been opened long ago). */
+    private const val FIRST_LOOKBACK_MS = 6 * 60 * 60 * 1000L
 
     @Volatile
-    private var last: String? = null
+    private var last: Front? = null
+
+    @Volatile
+    private var queriedUntil = 0L
+
+    private val themeCache = HashMap<String, Boolean?>()
 
     fun hasAccess(context: Context): Boolean = try {
         val ops = context.getSystemService(AppOpsManager::class.java)
-        ops.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), context.packageName) ==
-            AppOpsManager.MODE_ALLOWED
+        when (ops.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), context.packageName)) {
+            AppOpsManager.MODE_ALLOWED -> true
+            // Some ROMs leave the op at "default", which then means: decided by the permission.
+            AppOpsManager.MODE_DEFAULT ->
+                context.checkSelfPermission(android.Manifest.permission.PACKAGE_USAGE_STATS) ==
+                    PackageManager.PERMISSION_GRANTED
+            else -> false
+        }
     } catch (e: RuntimeException) {
         false
     }
 
-    /** Package in front, or null when unknown (no access, or nothing seen yet). */
-    fun current(context: Context): String? {
+    /** App in front, or null when unknown (no access, or nothing seen yet). */
+    fun current(context: Context): Front? {
         if (!hasAccess(context)) {
-            last = null
+            clear()
             return null
         }
         try {
             val now = System.currentTimeMillis()
-            val events = context.getSystemService(UsageStatsManager::class.java).queryEvents(now - WINDOW_MS, now)
+            val from = if (queriedUntil == 0L) now - FIRST_LOOKBACK_MS else queriedUntil - 2_000L
+            val events = context.getSystemService(UsageStatsManager::class.java).queryEvents(from, now)
             val event = UsageEvents.Event()
             while (events != null && events.hasNextEvent()) {
                 events.getNextEvent(event)
-                if (event.eventType == UsageEvents.Event.ACTIVITY_RESUMED) last = event.packageName
+                if (event.eventType == UsageEvents.Event.ACTIVITY_RESUMED) {
+                    last = Front(event.packageName, event.className)
+                }
             }
+            queriedUntil = now
         } catch (e: RuntimeException) {
             // Keep the last known value.
         }
@@ -49,6 +72,7 @@ object ForegroundApp {
 
     fun clear() {
         last = null
+        queriedUntil = 0L
     }
 
     /** The launcher (home screen) package. */
@@ -59,5 +83,62 @@ object ForegroundApp {
         )?.activityInfo?.packageName
     } catch (e: RuntimeException) {
         null
+    }
+
+    fun clearThemeCache() {
+        synchronized(themeCache) { themeCache.clear() }
+    }
+
+    /**
+     * Whether the top of [front] is light, read from that screen's own theme as it resolves with
+     * the current light/dark mode: its "light status bar" flag, else its status bar colour, else its
+     * window background colour. Null when the theme says nothing usable.
+     */
+    fun lightTop(context: Context, front: Front): Boolean? {
+        val night = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+        val key = "${front.pkg}/${front.cls}/$night"
+        synchronized(themeCache) { if (themeCache.containsKey(key)) return themeCache[key] }
+        val result = try {
+            resolve(context, front)
+        } catch (e: Exception) {
+            DebugLog.log("Background", "theme of front app unreadable: ${e.javaClass.simpleName}")
+            null
+        }
+        synchronized(themeCache) { themeCache[key] = result }
+        return result
+    }
+
+    private fun resolve(context: Context, front: Front): Boolean? {
+        val pm = context.packageManager
+        val app = pm.getApplicationInfo(front.pkg, 0)
+        val activityTheme = front.cls?.let {
+            try {
+                pm.getActivityInfo(ComponentName(front.pkg, it), 0).themeResource
+            } catch (e: PackageManager.NameNotFoundException) {
+                0
+            }
+        } ?: 0
+        val theme = activityTheme.takeIf { it != 0 } ?: app.theme
+        if (theme == 0) return null
+        val ctx = context.createPackageContext(front.pkg, 0)
+        ctx.setTheme(theme)
+        val tv = TypedValue()
+        val t = ctx.theme
+        if (t.resolveAttribute(android.R.attr.windowLightStatusBar, tv, true) &&
+            tv.type == TypedValue.TYPE_INT_BOOLEAN
+        ) {
+            // The flag only matters when the bar is see-through or coloured; trust it either way.
+            return tv.data != 0
+        }
+        fun colourOf(attr: Int): Int? {
+            if (!t.resolveAttribute(attr, tv, true)) return null
+            return if (tv.type >= TypedValue.TYPE_FIRST_COLOR_INT && tv.type <= TypedValue.TYPE_LAST_COLOR_INT) tv.data else null
+        }
+        val bar = colourOf(android.R.attr.statusBarColor)
+        if (bar != null && Color.alpha(bar) > 200) return Color.luminance(bar) > 0.5f
+        val bg = colourOf(android.R.attr.colorBackground) ?: colourOf(android.R.attr.windowBackground)
+        if (bg != null && Color.alpha(bg) > 200) return Color.luminance(bg) > 0.5f
+        return null
     }
 }

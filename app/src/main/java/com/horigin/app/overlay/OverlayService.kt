@@ -60,7 +60,7 @@ class OverlayService : Service() {
     private var micRequested = false
     private var modeListener: Any? = null
     private var wallpaperLight = false
-    private var foreground: String? = null
+    private var foreground: ForegroundApp.Front? = null
     private var backgroundReason = ""
     private val homePackage: String? by lazy { ForegroundApp.homePackage(this) }
     private val wallpaperListener = WallpaperManager.OnColorsChangedListener { _, _ -> updateBackground() }
@@ -311,9 +311,15 @@ class OverlayService : Service() {
             Configuration.UI_MODE_NIGHT_YES
         val front = foreground
         val home = homePackage
+        val themed = if (front != null && front.pkg != home && !IslandManager.fullscreen.value) {
+            ForegroundApp.lightTop(this, front)
+        } else {
+            null
+        }
         val (light, why) = when {
             IslandManager.fullscreen.value -> false to "fullscreen"
-            front != null && front != home -> !dark to "app (dark mode=$dark)"
+            front != null && front.pkg != home && themed != null -> themed to "app theme of ${front.pkg}"
+            front != null && front.pkg != home -> !dark to "app ${front.pkg} (dark mode=$dark)"
             front != null -> wallpaperLight to "home screen wallpaper"
             else -> wallpaperLight to "wallpaper (front app unknown)"
         }
@@ -332,6 +338,7 @@ class OverlayService : Service() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         window?.onConfigurationChanged()
+        ForegroundApp.clearThemeCache()
         updateBackground()
     }
 

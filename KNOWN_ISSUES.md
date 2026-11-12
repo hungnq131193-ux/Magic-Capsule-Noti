@@ -31,3 +31,15 @@
 - Chặn popup cho một ứng dụng cụ thể "không thấy được": chưa rõ là không tìm thấy chỗ chọn ứng dụng hay đã chọn
   mà popup vẫn hiện. Bản 0.2.1 làm rõ nút "Chọn ứng dụng" và ghi nhật ký lý do (không chứa tên app/nội dung).
   Chờ nhật ký từ người dùng.
+
+## 0.2.2 (2026-11-12)
+- Người dùng không muốn vạch tay nắm. Thay bằng: viên thuốc bắt đầu trong vùng thanh trạng thái được kéo dài
+  tới 12dp dưới thanh trạng thái (bật mặc định, tắt ở Giao diện). Máy ảo AOSP 14: chạm phần trên (trong thanh
+  trạng thái) không tới app, chạm phần dưới mở rộng, chạm ngoài thu lại, giữ lâu mở app.
+- Nhật ký 0.2.1 từ HONOR BRT-AN00: nhiều lần chạm tới app và đảo có mở rồi thu lại do chạm ngoài, nhưng nhật ký
+  không phân biệt chạm vào viên thuốc hay vào vạch. Bản 0.2.2 ghi thêm số đo màn hình (dòng "Geo").
+- Lỗi đã sửa: dịch vụ khởi động lúc máy ở màn hình khóa (sau boot / sau cập nhật) đọc được statusBar=0, không có
+  cutout và trạng thái toàn màn hình bị kẹt → đảo ẩn hoặc sai vị trí. Giờ đo lại mỗi 3 giây khi màn hình bật và
+  khi mở khóa.
+- Chặn popup trên HONOR: nhật ký chỉ có "notification from an app that is not selected" → trong lúc thử chưa có
+  thông báo nào đến từ ứng dụng nằm trong danh sách đã chọn (hoặc danh sách trống). Chờ nhật ký 0.2.2 (có số app đã chọn).

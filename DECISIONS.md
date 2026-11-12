@@ -93,3 +93,8 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
 - Nhật ký gỡ lỗi ghi thêm: lần chạm vào đảo (loại đảo, có bị khóa không) và lý do một thông báo của app đã chọn
   không bị chặn popup. Không ghi tên ứng dụng hay nội dung thông báo.
 - Gửi Telegram: H-Origin-v0.2.1-14.apk, kiểm chứng 10.3 ALL PASS.
+
+## 2026-11-12 — v0.2.2
+- Bỏ tay nắm; thay bằng kéo dài viên thuốc xuống 12dp dưới thanh trạng thái (cài đặt `extendPill`, mặc định bật).
+- Đo lại hình học màn hình và insets mỗi 3 giây khi màn hình bật + khi ACTION_USER_PRESENT.
+- Gửi Telegram: H-Origin-v0.2.2-17.apk, kiểm chứng 10.3 ALL PASS.

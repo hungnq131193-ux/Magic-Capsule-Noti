@@ -202,3 +202,4 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
   nêu tên tính năng và hướng dẫn tìm trong Cài đặt, có ghi rõ là chưa xác minh. App không thể tự tắt công tắc hệ thống
   (không có quyền), chỉ mở trang cài đặt thông báo (dự phòng: Cài đặt).
 - Không thử trên máy ảo (theo yêu cầu trước đó của người dùng).
+- Gửi Telegram: H-Origin-v0.4.1-35.apk, kiểm chứng ALL PASS.

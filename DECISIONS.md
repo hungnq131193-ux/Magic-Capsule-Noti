@@ -119,3 +119,16 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
 - Thử trên máy ảo (bản debug cùng mã nguồn): viên thuốc thông báo 11→160px (thanh trạng thái 128px),
   chạm ở y=148 mở rộng, chạm lần nữa đóng.
 - Gửi Telegram: H-Origin-v0.2.5-23.apk, kiểm chứng 10.3 ALL PASS.
+
+## 2026-11-12 — v0.2.6 (4 phản hồi của người dùng)
+- Danh sách "ứng dụng không hiện trên đảo" áp dụng cho mọi nguồn: thông báo, cuộc gọi, tiến trình tải và phiên nhạc.
+  (Trước đó chỉ chặn đảo thông báo; nguyên nhân chính xác người dùng vẫn thấy app hiện chưa được xác nhận.)
+- Phần chạm thêm dưới thanh trạng thái là dải trong suốt bên dưới viên thuốc (cùng bề ngang), không tô màu.
+- Thông báo mở rộng: rộng = bề ngang màn hình − 16dp, cửa sổ căn giữa màn hình thay vì theo camera.
+- Giao diện kính (cài đặt `glass`, mặc định bật) cho viên thuốc thông báo và mọi bảng mở rộng: nền màu đảo alpha 0.74,
+  dải sáng dọc, điểm sáng góc, viền sáng 1dp. Không phải blur nền thật: cửa sổ overlay thường không blur được
+  phía sau theo hình bo tròn. Viên thuốc nghỉ và các đảo khác vẫn nền đặc.
+- Sửa lỗi cửa sổ WRAP_CONTENT bị hệ thống giới hạn 320dp (root layout báo MEASURED_STATE_TOO_SMALL).
+- Thử trên máy ảo (bản debug cùng mã nguồn), có ảnh chụp: viên thuốc kính 11→127px + dải chạm tới 160px;
+  bảng mở rộng 21→1059px.
+- Gửi Telegram: H-Origin-v0.2.6-25.apk, kiểm chứng 10.3 ALL PASS.

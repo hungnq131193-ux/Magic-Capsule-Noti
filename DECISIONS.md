@@ -297,3 +297,9 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
   nhật ký không ghi tên app. Viền mờ quanh chữ đậm hơn (85%/80%). (a) là bản chất của chế độ trong suốt, ghi rõ trong mô tả.
 - Không thử trên máy ảo (theo yêu cầu của người dùng).
 - Gửi Telegram: H-Origin-v0.4.7-47.apk, kiểm chứng ALL PASS.
+
+## 0.4.8 (build 49) — 2026-11-12
+- Front app: first query looks back 6 h, then incremental (the old 30 s window missed apps opened earlier, so text colour fell back to the wallpaper). Usage op MODE_DEFAULT falls back to the permission check.
+- Text colour over an app: the resumed activity's own theme, resolved with the current night mode (windowLightStatusBar, else opaque statusBarColor, else colorBackground/windowBackground); else system dark mode. Reading other apps' pixels would need screen capture (MediaProjection) — not used.
+- Transparent-capsule halo: opaque, blur 6 (outline-like).
+- Sent via Telegram, SHA-256 8261929a…978d; not tested on emulator (standing instruction).

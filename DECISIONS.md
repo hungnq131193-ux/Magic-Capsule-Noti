@@ -150,3 +150,21 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
 - Thử trên máy ảo (bản debug cùng mã nguồn, có ảnh chụp): viên thuốc RAM/sạc, bảng pin, bảng RAM, viên thuốc và bảng thông báo.
   Sửa sau khi chụp, chưa chụp lại: bề ngang viên thuốc thông báo khi có bong bóng đảo đôi.
 - Gửi Telegram: H-Origin-v0.3.0-27.apk, kiểm chứng 10.3 ALL PASS.
+
+## 2026-11-12 — v0.3.1 (3 phản hồi)
+- Toàn màn hình: nguyên nhân khả dĩ nhất là công tắc "Ẩn khi xoay ngang" (mặc định bật) vẫn ẩn đảo trong video/game
+  xoay ngang. Đổi mặc định thành tắt (khóa lưu mới `hide_landscape_v2`). Chưa xác nhận được trên máy người dùng;
+  nhật ký ghi "Island: hidden: <lý do>" / "shown (landscape=…, fullscreen=…)" để chẩn đoán.
+- Chuyển động: phát hiện qua quay màn hình máy ảo rằng `animateContentSize` đặt trước `clip(shape)` làm viên thuốc
+  được vẽ ở kích thước cuối rồi bị cắt chữ nhật theo kích thước đang chuyển động (từ đầu dự án đã vậy). Đổi thứ tự:
+  clip + nền bao ngoài hiệu ứng kích thước, căn TopCenter → chính hình bo tròn giãn ra từ tâm camera. Nội dung
+  blur+fade 300ms, trễ 90ms, áp dụng mỗi khi loại nội dung đổi. Viên thuốc (không mở rộng) dùng spring damping 0.82.
+- Cửa sổ luôn căn theo camera, không dịch ngang nữa: bong bóng đảo đôi có "bản sao" vô hình bên trái; bảng mở rộng
+  căn theo camera khi camera lệch tâm ≤ 24dp (hẹp bớt 2× độ lệch), lệch nhiều hơn mới căn giữa màn hình.
+- Kính lỏng (mặc định bật, khóa `glass_v3`): nền màu đảo alpha 0.56, 4 vũng màu radial trôi theo pha 9 giây, dải sáng
+  trên / tối dưới, viền gradient nhiều màu xoay + viền trắng mảnh. Chỉ chạy khi kính đang hiển thị.
+- Kiểm chứng trên máy ảo (bản debug): có khung hình quay cho thấy viên thuốc bo tròn giãn dần và bảng kính lỏng.
+  Thay đổi "cửa sổ luôn căn theo camera" chỉ kiểm bằng số đo cửa sổ (287..815, tâm 551), chưa có ảnh: máy ảo sập
+  (segfault của trình dựng hình phần mềm) trong hai lần chạy cuối, một ảnh chụp lúc đó hiển thị viên thuốc lệch trái
+  trong khi số đo cửa sổ vẫn đúng.
+- Gửi Telegram: H-Origin-v0.3.1-29.apk, kiểm chứng 10.3 ALL PASS.

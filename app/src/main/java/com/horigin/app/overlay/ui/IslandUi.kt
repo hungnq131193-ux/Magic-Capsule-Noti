@@ -250,7 +250,8 @@ private fun MainPill(
     val restCorner = with(density) { geo.cornerPx.toDp() }
     val targetCorner = when {
         ui.expanded -> 28.dp
-        ui.primary is IslandContent.Notif -> maxOf(minOf(restCorner, 24.dp), 18.dp)
+        // Fully rounded ends are kept when the active pill is taller than the idle one.
+        ui.primary != null && geo.cornerPx * 2 >= geo.hPx -> activeHeight(geo) / 2
         else -> restCorner
     }
     val animatedCorner by animateDpAsState(targetCorner, label = "corner")
@@ -279,6 +280,12 @@ private fun MainPill(
 @Composable
 private fun PillContent(ui: IslandUiState, geo: Geometry, actions: IslandActions) {
     if (ui.expanded) Expanded(ui.primary, geo, actions) else Compact(ui.primary, geo, ui.secondary != null)
+}
+
+/** Height of a non-idle pill: at least the pill itself, and at least 12dp below the status bar. */
+@Composable
+private fun activeHeight(geo: Geometry): Dp = with(LocalDensity.current) {
+    maxOf(geo.hPx.toDp(), maxOf(geo.statusBarPx - geo.yPx, 0).toDp() + 12.dp)
 }
 
 /** Tap: expand (or open the notification); long press: open the app. Honours "block interaction". */
@@ -316,6 +323,9 @@ private fun Compact(primary: IslandContent?, geo: Geometry, hasBubble: Boolean) 
     val gap = with(density) { geo.gapPx.toDp() }
     val screenW = with(density) { geo.screenWPx.toDp() }
     val inner = h - 8.dp
+    // An island that shows something is made just tall enough to reach below the status bar, so it
+    // can always be tapped; the idle pill keeps the exact camera shape.
+    val active = activeHeight(geo)
     // Leave room for the secondary bubble so pill + bubble never exceed the screen width.
     val bubble = if (hasBubble) h + BUBBLE_GAP_DP.dp else 0.dp
     val wide = minOf(screenW - 32.dp - bubble, 320.dp)
@@ -323,22 +333,28 @@ private fun Compact(primary: IslandContent?, geo: Geometry, hasBubble: Boolean) 
         null -> Spacer(Modifier.size(w, h))
         is IslandContent.Media -> SplitRow(
             width = maxOf(w, gap + 104.dp),
-            height = h,
+            height = active,
             gap = gap,
             left = { Art(primary, inner) },
             right = { Wave(primary.playing, Modifier.size(22.dp, inner * 0.7f)) },
         )
         is IslandContent.Charge -> SplitRow(
             width = maxOf(w, gap + 112.dp),
-            height = h,
+            height = active,
             gap = gap,
             left = { GlyphIcon(Glyph.BOLT, Modifier.size(inner * 0.8f), if (primary.charging) Green else style.dim) },
             right = { PillValue("${primary.percent}%", if (primary.charging) Green else style.content) },
         )
-        is IslandContent.Notif -> NotifPeek(primary, geo, wide, h, gap)
+        is IslandContent.Notif -> SplitRow(
+            width = wide,
+            height = active,
+            gap = gap,
+            left = { IconAndText(primary.icon, primary.title, inner) },
+            right = { PillText(primary.text, style.dim) },
+        )
         is IslandContent.Call -> SplitRow(
             width = wide,
-            height = h,
+            height = active,
             gap = gap,
             left = { IconAndText(primary.icon, primary.name, inner) },
             right = {
@@ -351,7 +367,7 @@ private fun Compact(primary: IslandContent?, geo: Geometry, hasBubble: Boolean) 
         )
         is IslandContent.Progress -> SplitRow(
             width = wide,
-            height = h,
+            height = active,
             gap = gap,
             left = { IconAndText(primary.icon, primary.title, inner) },
             right = {
@@ -368,7 +384,7 @@ private fun Compact(primary: IslandContent?, geo: Geometry, hasBubble: Boolean) 
         )
         is IslandContent.Info -> SplitRow(
             width = maxOf(w, gap + 150.dp),
-            height = h,
+            height = active,
             gap = gap,
             left = {
                 val used = primary.ramUsedBytes
@@ -389,38 +405,6 @@ private fun Compact(primary: IslandContent?, geo: Geometry, hasBubble: Boolean) 
                 }
             },
         )
-    }
-}
-
-/**
- * Notification card: the top strip stays around the camera, and the title and text grow downwards
- * below the status bar, where the card can always be tapped.
- */
-@Composable
-private fun NotifPeek(notif: IslandContent.Notif, geo: Geometry, width: Dp, pillHeight: Dp, gap: Dp) {
-    val style = LocalStyle.current
-    val strip = maxOf(pillHeight, with(LocalDensity.current) { maxOf(geo.statusBarPx - geo.yPx, 0).toDp() })
-    Column(Modifier.width(width)) {
-        SplitRow(
-            width = width,
-            height = strip,
-            gap = gap,
-            left = { AppIcon(notif.icon, pillHeight - 8.dp) },
-            right = { PillText(stringResource(R.string.island_notif_tap), style.dim) },
-        )
-        Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 2.dp, bottom = 12.dp)) {
-            Text(
-                notif.title,
-                color = style.content,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (notif.text.isNotEmpty()) {
-                Text(notif.text, color = style.dim, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
-        }
     }
 }
 

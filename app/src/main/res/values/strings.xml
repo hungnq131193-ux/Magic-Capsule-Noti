@@ -45,7 +45,7 @@
     <string name="feat_charge">Đảo sạc</string>
     <string name="feat_charge_desc">Hiện phần trăm pin 3 giây khi cắm hoặc rút sạc.</string>
     <string name="feat_notif">Đảo thông báo</string>
-    <string name="feat_notif_desc">Đảo bung xuống thành thẻ có tiêu đề và nội dung. Chạm để xem đầy đủ, chạm lần nữa để mở ứng dụng.</string>
+    <string name="feat_notif_desc">Hiện biểu tượng ứng dụng, tiêu đề và nội dung rút gọn trên viên thuốc. Chạm để mở rộng xem đầy đủ, chạm lần nữa để mở ứng dụng.</string>
     <string name="feat_notif_seconds">Thời gian hiện thông báo: %1$d giây</string>
     <string name="feat_dual">Đảo đôi</string>
     <string name="feat_dual_desc">Hiện thêm bong bóng nhỏ cho mục ưu tiên thứ hai.</string>
@@ -182,6 +182,5 @@ Không áp dụng cho cuộc gọi, thông báo đang chạy và thông báo h�
     <string name="app_theme_system">Theo hệ thống</string>
     <string name="app_theme_light">Sáng</string>
     <string name="app_theme_dark">Tối</string>
-    <string name="island_notif_tap">Chạm để xem</string>
     <string name="island_notif_open">Chạm lần nữa để mở ứng dụng</string>
 </resources>

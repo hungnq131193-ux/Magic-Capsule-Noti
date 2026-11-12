@@ -264,6 +264,6 @@ Không áp dụng cho cuộc gọi, thông báo đang chạy và thông báo h�
     <string name="capture_channel">Nhận diện màu nền</string>
     <string name="capture_stopped_title">Nhận diện màu nền đã dừng</string>
     <string name="capture_stopped_text">Chạm để cho phép lại, chữ trên đảo sẽ tự đổi đen/trắng theo màn hình.</string>
-    <string name="call_system_title">Tắt cửa sổ cuộc gọi của hệ thống</string>
-    <string name="call_system_desc">Mở cài đặt thông báo cuộc gọi của ứng dụng Điện thoại: tắt “Hiện trên màn hình / Thông báo nổi / Toàn màn hình” để cuộc gọi đến chỉ hiện ở đảo. Android không cho ứng dụng khác tự tắt việc này. Lưu ý: khi máy khóa hoặc tắt màn hình, cuộc gọi đến sẽ chỉ đổ chuông, không tự sáng màn hình. Nên có một cuộc gọi đến trước để H Origin nhớ đúng mục cài đặt.</string>
+    <string name="island_call_answer_wide">Trả lời</string>
+    <string name="island_call_hangup_wide">Kết thúc</string>
 </resources>

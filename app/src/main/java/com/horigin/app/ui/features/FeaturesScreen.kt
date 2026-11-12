@@ -31,7 +31,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.horigin.app.R
-import com.horigin.app.sources.CallChannel
 import com.horigin.app.core.AppSettings
 import com.horigin.app.core.PermissionChecker
 import com.horigin.app.core.SettingsData
@@ -83,12 +82,6 @@ fun FeaturesScreen(settings: SettingsData, resumeTick: Int, openPermissions: () 
         SettingSwitch(stringResource(R.string.feat_call), accessDesc(R.string.feat_call_desc), settings.callEnabled) {
             AppSettings.edit { copy(callEnabled = it) }
             needsAccess(it)
-        }
-        if (settings.callEnabled) {
-            ChooseRow(
-                stringResource(R.string.call_system_title),
-                stringResource(R.string.call_system_desc),
-            ) { CallChannel.openSettings(context) }
         }
         HorizontalDivider()
         SettingSwitch(

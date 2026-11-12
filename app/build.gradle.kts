@@ -18,7 +18,7 @@ android {
         minSdk = 30
         targetSdk = 37
         versionCode = gitCommitCount.coerceAtLeast(1)
-        versionName = "0.4.9"
+        versionName = "0.5.0"
     }
 
     signingConfigs {

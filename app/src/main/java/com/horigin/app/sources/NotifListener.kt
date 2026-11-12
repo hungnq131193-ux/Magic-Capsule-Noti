@@ -8,6 +8,7 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import androidx.core.graphics.drawable.toBitmap
 import androidx.core.os.BundleCompat
+import com.horigin.app.R
 import com.horigin.app.core.AppSettings
 import com.horigin.app.core.DebugLog
 import com.horigin.app.core.IslandContent
@@ -105,6 +106,12 @@ class NotifListener : NotificationListenerService() {
             return
         }
 
+        // Android 15+ replaces the content of notifications it considers sensitive (one-time codes
+        // and similar) with a placeholder before handing them to apps like this one. Showing that
+        // placeholder as if it were the message is misleading, so say what happened instead.
+        val hidden = isRedacted(title) || isRedacted(text)
+        if (hidden) DebugLog.log("Notif", "content hidden by the system (sensitive notification)")
+
         val block = shouldBlockPopup(s, sbn)
         if (watched && !block) {
             DebugLog.log("Popup", "skip: ack=${s.popupAck} clearable=${sbn.isClearable}")
@@ -115,8 +122,8 @@ class NotifListener : NotificationListenerService() {
         val content = IslandContent.Notif(
             key = sbn.key,
             icon = appIcon(sbn.packageName),
-            title = title.ifEmpty { text },
-            text = if (title.isEmpty()) "" else text,
+            title = if (hidden) getString(R.string.notif_hidden_title) else title.ifEmpty { text },
+            text = if (hidden) getString(R.string.notif_hidden_text) else if (title.isEmpty()) "" else text,
             contentIntent = n.contentIntent,
             app = appLabel(sbn.packageName),
         )
@@ -202,6 +209,23 @@ class NotifListener : NotificationListenerService() {
         )
     }
 
+    /** The placeholder text the system puts in place of sensitive notification content. */
+    private val redactedText: String? by lazy {
+        try {
+            val res = android.content.res.Resources.getSystem()
+            val id = res.getIdentifier("redacted_notification_message", "string", "android")
+            if (id != 0) res.getString(id) else null
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    private fun isRedacted(value: String): Boolean {
+        if (value.isEmpty()) return false
+        val system = redactedText
+        return (system != null && value == system) || REDACTED_FALLBACKS.any { value.equals(it, ignoreCase = true) }
+    }
+
     private fun appLabel(pkg: String): String = try {
         packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
     } catch (e: Exception) {
@@ -223,6 +247,13 @@ class NotifListener : NotificationListenerService() {
         private const val EXTRA_ANSWER_INTENT = "android.answerIntent"
         private const val EXTRA_DECLINE_INTENT = "android.declineIntent"
         private const val EXTRA_HANG_UP_INTENT = "android.hangUpIntent"
+
+        // Used when the system string cannot be read: the English and Vietnamese placeholders.
+        private val REDACTED_FALLBACKS = listOf(
+            "Sensitive notification content hidden",
+            "Đã ẩn nội dung thông báo nhạy cảm",
+            "Nội dung thông báo nhạy cảm đã bị ẩn",
+        )
 
         private val SYSTEM_PACKAGES = setOf("android", "com.android.systemui", "com.android.settings")
 

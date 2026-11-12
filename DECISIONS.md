@@ -233,3 +233,18 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
   dải "độ dày" trong mép, viền sáng đậm ở góc trên-trái và dưới-phải.
 - Không thử trên máy ảo (theo yêu cầu của người dùng). Chưa xác nhận trên thiết bị.
 - Gửi Telegram: H-Origin-v0.4.3-39.apk, kiểm chứng ALL PASS.
+
+## 2026-11-12 — v0.4.4 (4 phản hồi)
+- Viên nang trong suốt: chữ đen khi máy ở giao diện sáng, trắng khi giao diện tối (theo `isSystemInDarkTheme`).
+  Biểu tượng mây/gió cũng đổi theo. Bảng kính mờ luôn chữ trắng.
+- Thông báo mới và mọi bảng mở rộng: rộng = màn hình − 6dp, cửa sổ căn giữa màn hình; logo/tên app trên hàng viên nang
+  vẫn nằm hai bên camera. Không hiện bong bóng đảo đôi cạnh thông báo.
+- Bỏ hẳn blur thật của hệ thống (FLAG_BLUR_BEHIND) thêm ở 0.4.2: khi bật, lớp phủ chỉ còn 44% và người dùng báo bảng
+  vẫn trong suốt (khả năng cao máy báo hỗ trợ blur nhưng không làm nhòe cửa sổ overlay). Kính mờ giờ luôn là kính vẽ, đục 90%.
+- Thông báo "dữ liệu nhạy cảm": từ Android 15, hệ thống thay nội dung thông báo nhạy cảm (mã OTP…) bằng một câu giữ chỗ
+  trước khi đưa cho app nghe thông báo không được tin cậy; app thường không xin được quyền xem nội dung thật.
+  Giờ nhận ra câu giữ chỗ (đọc chuỗi `redacted_notification_message` của hệ thống + 3 câu dự phòng) và hiện
+  "Thông báo mới — Android ẩn nội dung… Chạm để mở ứng dụng xem". Chưa xác nhận câu giữ chỗ trên MagicOS khớp.
+- Thời tiết: bỏ vòng tròn nhiệt độ; thay bằng biểu tượng vẽ theo thời tiết hiện tại (nắng, trăng, nắng/trăng có mây,
+  mây, mưa, dông, tuyết, sương mù, gió ≥ 30 km/h). API lấy thêm `is_day`, `wind_speed_10m` (đã gọi thử từ VPS).
+- Không thử trên máy ảo (theo yêu cầu của người dùng); các biểu tượng chưa được xem trên màn hình nào.

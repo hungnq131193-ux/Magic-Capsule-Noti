@@ -23,9 +23,6 @@ object IslandManager {
     val screenOn = MutableStateFlow(true)
     val fullscreen = MutableStateFlow(false)
 
-    /** True while the system is really blurring what is behind the opened panel. */
-    val realBlur = MutableStateFlow(false)
-
     /** Last notifications removed by popup blocking, newest first. RAM only, at most [MAX_RECENT]. */
     val recent = MutableStateFlow<List<IslandContent.Notif>>(emptyList())
     private const val MAX_RECENT = 20

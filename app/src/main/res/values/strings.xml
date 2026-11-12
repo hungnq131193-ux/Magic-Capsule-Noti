@@ -183,7 +183,7 @@ Không áp dụng cho cuộc gọi, thông báo đang chạy và thông báo h�
     <string name="app_theme_light">Sáng</string>
     <string name="app_theme_dark">Tối</string>
     <string name="island_notif_open">Chạm lần nữa để mở ứng dụng</string>
-    <string name="app_glass_desc">Áp dụng cho viên nang (đảo thu gọn): nền đen đặc hoặc không có nền. Khi có thông báo và khi mở đảo ra, bảng luôn là kính mờ để nội dung không lẫn với màn hình phía sau.</string>
+    <string name="app_glass_desc">Áp dụng cho viên nang (đảo thu gọn): nền đen đặc hoặc không có nền. Ở chế độ trong suốt, chữ màu đen khi máy ở giao diện sáng và màu trắng khi ở giao diện tối. Khi có thông báo và khi mở đảo ra, bảng luôn full ngang và là kính mờ.</string>
     <string name="island_power_use">Tiêu thụ pin</string>
     <string name="island_ram_percent_short">%1$d%% RAM</string>
     <string name="island_ram_title">Bộ nhớ RAM: %1$d%%</string>
@@ -196,7 +196,7 @@ Không áp dụng cho cuộc gọi, thông báo đang chạy và thông báo h�
     <string name="noise_loud">Hơi ồn</string>
     <string name="noise_very_loud">Rất ồn</string>
     <string name="feat_weather">Thời tiết trên đảo</string>
-    <string name="feat_weather_desc">Nhiệt độ, trời mây/mưa và cảnh báo mưa sắp tới. Nguồn: Open-Meteo, mô hình dự báo ECMWF (châu Âu). Đây là tính năng duy nhất dùng Internet; chỉ gửi đi tọa độ địa điểm bạn chọn.</string>
+    <string name="feat_weather_desc">Biểu tượng theo thời tiết hiện tại (nắng, đêm, mây, mưa, dông, tuyết, sương mù, gió), nhiệt độ và cảnh báo mưa sắp tới. Nguồn: Open-Meteo, mô hình dự báo ECMWF (châu Âu). Đây là tính năng duy nhất dùng Internet; chỉ gửi đi tọa độ địa điểm bạn chọn.</string>
     <string name="feat_weather_place">Địa điểm: %1$s</string>
     <string name="feat_weather_place_none">chưa chọn</string>
     <string name="feat_weather_choose">Chọn địa điểm</string>
@@ -208,7 +208,6 @@ Không áp dụng cho cuộc gọi, thông báo đang chạy và thông báo h�
     <string name="weather_feels">Cảm giác %1$d°C</string>
     <string name="weather_rain_warning">Cảnh báo mưa sau ~%1$dh (%2$d%%)</string>
     <string name="weather_humidity">Độ ẩm %1$d%%</string>
-    <string name="weather_gauge_label">MƯA</string>
     <string name="weather_clear">Trời quang</string>
     <string name="weather_mostly_clear">Ít mây</string>
     <string name="weather_partly_cloudy">Mây rải rác</string>
@@ -244,4 +243,6 @@ Không áp dụng cho cuộc gọi, thông báo đang chạy và thông báo h�
     <string name="native_transsion">Dynamic Bar / Dynamic Port</string>
     <string name="native_transsion_steps">Mở Cài đặt, tìm “Dynamic Bar” hoặc “Dynamic Port” (thường nằm trong Tính năng đặc biệt) rồi tắt.</string>
     <string name="island_notif_expand">Chạm để xem đầy đủ</string>
+    <string name="notif_hidden_title">Thông báo mới</string>
+    <string name="notif_hidden_text">Android ẩn nội dung thông báo nhạy cảm (mã OTP…) với ứng dụng bên ngoài. Chạm để mở ứng dụng xem.</string>
 </resources>

@@ -11,6 +11,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.runtime.MutableFloatState
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
@@ -118,8 +119,10 @@ data class IslandStyle(
     val glassTint: Color,
 )
 
-fun islandStyle(s: SettingsData): IslandStyle {
-    val content = Color.White
+fun islandStyle(s: SettingsData, darkMode: Boolean = true): IslandStyle {
+    // On a transparent capsule the text sits directly on the screen: black in light mode, white in
+    // dark mode. On black, and on the frosted panels, it is always white.
+    val content = if ((s.bgColor ushr 24) == 0 && !darkMode) Color.Black else Color.White
     // The island itself is solid black or has no background at all (alpha 0 = transparent).
     val transparent = (s.bgColor ushr 24) == 0
     return IslandStyle(
@@ -128,7 +131,7 @@ fun islandStyle(s: SettingsData): IslandStyle {
         content = content,
         dim = content.copy(alpha = 0.62f),
         track = content.copy(alpha = 0.22f),
-        glassTint = Color(0xFF14161B).copy(alpha = 0.84f),
+        glassTint = Color(0xFF14161B).copy(alpha = 0.90f),
         stiffness = when (s.animSpeed) {
             0 -> 300f
             2 -> Spring.StiffnessMedium
@@ -169,18 +172,19 @@ fun IslandRoot(geo: Geometry, actions: IslandActions) {
     // Nothing is composed (so no animation runs) while the screen is off.
     if (!screenOn || geo.hPx <= 0) return
     MaterialTheme(colorScheme = darkColorScheme()) {
-        CompositionLocalProvider(LocalStyle provides islandStyle(settings)) {
+        CompositionLocalProvider(LocalStyle provides islandStyle(settings, isSystemInDarkTheme())) {
             Row(verticalAlignment = Alignment.Top) {
                 val primaryState = rememberUpdatedState(ui.primary)
                 val settingsState = rememberUpdatedState(settings)
                 val secondary = ui.secondary
-                val bubbleShown = secondary != null && !ui.expanded
+                // No bubble next to a notification: it uses the full screen width.
+                val bubbleShown = secondary != null && !ui.expanded && ui.primary !is IslandContent.Notif
                 // Invisible twin of the bubble on the left keeps the pill centred on the camera.
                 if (bubbleShown) {
                     Spacer(Modifier.width(BUBBLE_GAP_DP.dp + with(LocalDensity.current) { geo.hPx.toDp() }))
                 }
                 PillHost(ui, geo, primaryState, settingsState, actions)
-                if (secondary != null && !ui.expanded) {
+                if (secondary != null && bubbleShown) {
                     Spacer(Modifier.width(BUBBLE_GAP_DP.dp))
                     Bubble(secondary, geo)
                 }
@@ -266,10 +270,21 @@ private fun MainPill(
     sizer: Boolean,
     onSettled: () -> Unit,
 ) {
-    val style = LocalStyle.current
     val density = LocalDensity.current
     val restCorner = with(density) { geo.cornerPx.toDp() }
     val notifCapsule = !ui.expanded && ui.primary is IslandContent.Notif
+    // Frosted surfaces (anything opened, and a notification) are dark glass with white text; the
+    // plain capsule keeps the colours chosen for black / transparent.
+    val capsuleStyle = LocalStyle.current
+    val style = if (ui.expanded || notifCapsule) {
+        capsuleStyle.copy(
+            content = Color.White,
+            dim = Color.White.copy(alpha = 0.62f),
+            track = Color.White.copy(alpha = 0.22f),
+        )
+    } else {
+        capsuleStyle
+    }
     val animatedCorner by animateDpAsState(
         when {
             ui.expanded -> 38.dp
@@ -288,7 +303,9 @@ private fun MainPill(
     }
     if (sizer) {
         // Measured only: final size, no animation, no drawing, no touch handling.
-        Box(Modifier.padding(bottom = touchPad)) { PillContent(ui, geo, actions) }
+        CompositionLocalProvider(LocalStyle provides style) {
+            Box(Modifier.padding(bottom = touchPad)) { PillContent(ui, geo, actions) }
+        }
         return
     }
     val shape = RoundedCornerShape(animatedCorner)
@@ -297,7 +314,6 @@ private fun MainPill(
     // mixes with the screen behind. The capsule itself follows the black / transparent setting.
     val glass = ui.expanded || notifCapsule
     val swipe = remember { mutableFloatStateOf(0f) }
-    val realBlur by IslandManager.realBlur.collectAsState()
     // Opening and closing settle without overshoot; the pill stretching out of the island for a new
     // notification (or any other content) gets a little spring.
     val damping = if (ui.expanded) Spring.DampingRatioNoBouncy else 0.82f
@@ -315,14 +331,14 @@ private fun MainPill(
                 // Order matters: the rounded surface wraps the size animation, so it is the pill
                 // shape itself that grows and shrinks (not a full-size pill behind a moving crop).
                 .clip(shape)
-                .islandSurface(style, glass, shape, realBlur && ui.expanded)
+                .islandSurface(style, glass, shape)
                 .animateContentSize(
                     animationSpec = spring(dampingRatio = damping, stiffness = style.stiffness),
                     alignment = Alignment.TopCenter,
                     finishedListener = { _, _ -> onSettled() },
                 ),
         ) {
-            PillContent(ui, geo, actions)
+            CompositionLocalProvider(LocalStyle provides style) { PillContent(ui, geo, actions) }
         }
     }
 }
@@ -333,12 +349,7 @@ private fun MainPill(
  * top-left and bottom-right, like light caught by a curved glass edge). No colour pools and no
  * animation. (Overlay windows cannot blur what is behind a rounded shape, so this is drawn glass.)
  */
-private fun Modifier.islandSurface(
-    style: IslandStyle,
-    glass: Boolean,
-    shape: RoundedCornerShape,
-    blurred: Boolean,
-): Modifier =
+private fun Modifier.islandSurface(style: IslandStyle, glass: Boolean, shape: RoundedCornerShape): Modifier =
     if (!glass) {
         background(style.background)
             .then(if (style.border != null) Modifier.border(1.5.dp, style.border, shape) else Modifier)
@@ -346,9 +357,8 @@ private fun Modifier.islandSurface(
         drawWithContent {
             val w = size.width
             val h = size.height
-            // Frosted body. When the system is blurring what is behind the panel, a lighter tint lets
-            // that blur show; otherwise the tint is nearly opaque so nothing behind reads through.
-            drawRect(if (blurred) style.glassTint.copy(alpha = 0.44f) else style.glassTint)
+            // Frosted body: nearly opaque, so nothing behind the island reads through it.
+            drawRect(style.glassTint)
             // Milky veil: brighter at the top, fading out, with a little depth along the bottom.
             drawRect(
                 Brush.verticalGradient(
@@ -505,7 +515,7 @@ private fun Compact(primary: IslandContent?, geo: Geometry, hasBubble: Boolean) 
             left = { MiniGauge(primary.percent / 100f, if (primary.charging) Green else Blue, "${primary.percent}", inner) },
             right = { PillValue("${primary.percent}%", if (primary.charging) Green else style.content) },
         )
-        is IslandContent.Notif -> NotifCapsule(primary, geo, minOf(wide, 250.dp + gap), h, gap)
+        is IslandContent.Notif -> NotifCapsule(primary, geo, screenW - 6.dp, h, gap)
         is IslandContent.Call -> SplitRow(
             minWidth = w,
             maxWidth = wide,
@@ -552,7 +562,8 @@ private fun Compact(primary: IslandContent?, geo: Geometry, hasBubble: Boolean) 
                         used != null -> MiniGauge(ramPercent / 100f, Purple, "$ramPercent", inner)
                         primary.showDb ->
                             MiniGauge((primary.db ?: 0) / 100f, dbColor(primary.db, style), "${primary.db ?: "--"}", inner)
-                        weather != null -> MiniGauge(weather.rainProbability / 100f, Blue, "${weather.tempC}°", inner)
+                        // Weather: an icon for the current conditions (the temperature is on the right).
+                        weather != null -> WeatherIcon(weatherKind(weather), style.content, Modifier.size(inner))
                     }
                 },
                 right = {
@@ -589,6 +600,7 @@ private fun SplitRow(
     maxWidth: Dp,
     height: Dp,
     gap: Dp,
+    centreOffsetPx: Int = 0,
     left: @Composable () -> Unit,
     right: @Composable () -> Unit,
 ) {
@@ -603,7 +615,7 @@ private fun SplitRow(
         // Free space kept in the middle: the camera, or a small gap when the pill is not over it.
         val middle = (if (gap > 0.dp) gap else 10.dp).roundToPx()
         val most = maxWidth.roundToPx().coerceAtMost(constraints.maxWidth)
-        val perSide = ((most - middle) / 2 - pad).coerceAtLeast(0)
+        val perSide = ((most - middle) / 2 - pad - kotlin.math.abs(centreOffsetPx)).coerceAtLeast(0)
         val side = androidx.compose.ui.unit.Constraints(maxWidth = perSide, maxHeight = constraints.maxHeight)
         val l = measurables[0].measure(side)
         val r = measurables[1].measure(side)
@@ -611,8 +623,9 @@ private fun SplitRow(
         val w = (middle + 2 * (widest + pad)).coerceIn(minOf(minWidth.roundToPx(), most), most)
         val h = constraints.maxHeight
         layout(w, h) {
-            l.place(w / 2 - middle / 2 - l.width, (h - l.height) / 2)
-            r.place(w / 2 + middle / 2, (h - r.height) / 2)
+            val centre = w / 2 + centreOffsetPx
+            l.place(centre - middle / 2 - l.width, (h - l.height) / 2)
+            r.place(centre + middle / 2, (h - r.height) / 2)
         }
     }
 }
@@ -737,7 +750,9 @@ private fun Bubble(content: IslandContent, geo: Geometry) {
             is IslandContent.Call -> GlyphIcon(Glyph.PHONE, Modifier.size(inner * 0.8f), Green)
             is IslandContent.Progress ->
                 if (content.done) AppIcon(content.icon, inner) else Ring(content.percent / 100f, Modifier.size(inner * 0.8f))
-            is IslandContent.Info -> Text(
+            is IslandContent.Info -> if (content.weather != null && content.ramUsedBytes == null && !content.showDb) {
+                WeatherIcon(weatherKind(content.weather), style.content, Modifier.size(inner))
+            } else Text(
                 if (content.showDb) dbText(content.db).substringBefore(' ')
                 else percentOf(content.ramUsedBytes ?: 0, content.ramTotalBytes).toString(),
                 color = if (content.showDb) dbColor(content.db, style) else style.content,
@@ -963,6 +978,8 @@ private fun NotifCapsule(notif: IslandContent.Notif, geo: Geometry, width: Dp, p
             maxWidth = width,
             height = strip,
             gap = gap,
+            // The card is centred on the screen; the logo and name still sit around the camera.
+            centreOffsetPx = geo.xPx,
             left = { AppIcon(notif.icon, pillHeight - 8.dp) },
             right = {
                 Text(
@@ -1101,7 +1118,7 @@ private fun InfoPanel(info: IslandContent.Info) {
                 stringResource(R.string.weather_humidity, weather.humidity)
             },
             subtitleLines = 2,
-        ) { Gauge(weather.rainProbability / 100f, Blue, "${weather.tempC}°", stringResource(R.string.weather_gauge_label)) }
+        ) { WeatherIcon(weatherKind(weather), style.content, Modifier.size(54.dp)) }
         if (used != null || info.showDb) Spacer(Modifier.height(14.dp))
     }
     if (used != null) {

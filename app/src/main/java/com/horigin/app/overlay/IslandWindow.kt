@@ -44,7 +44,6 @@ class IslandWindow(private val windowContext: Context) : IslandActions {
     private var last: Inputs? = null
     private var loggedGeometry = ""
     private var loggedHidden = ""
-    private var blurJob: kotlinx.coroutines.Job? = null
 
     private data class Inputs(val s: SettingsData, val ui: IslandUiState, val fullscreen: Boolean, val screenOn: Boolean)
 
@@ -111,60 +110,6 @@ class IslandWindow(private val windowContext: Context) : IslandActions {
         }
     }
 
-    /**
-     * Real frosted glass: asks the system to blur what is behind the window. The blur covers the
-     * whole window rectangle, so it is only used for the opened panel, once it has finished
-     * growing and the window is exactly the size of the panel. Devices that do not offer
-     * cross-window blur keep the painted glass.
-     */
-    private fun updateBlur(view: View, wanted: Boolean) {
-        if (Build.VERSION.SDK_INT < 31) return
-        val on = params.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND != 0
-        if (!wanted) {
-            blurJob?.cancel()
-            blurJob = null
-            if (on) setBlur(view, false)
-            return
-        }
-        if (on || blurJob != null) return
-        if (!wm.isCrossWindowBlurEnabled) {
-            if (loggedBlur != "unsupported") {
-                loggedBlur = "unsupported"
-                DebugLog.log("Glass", "system blur not available, using painted glass")
-            }
-            return
-        }
-        blurJob = scope.launch {
-            delay(BLUR_AFTER_MS)
-            blurJob = null
-            if (root === view && IslandManager.uiState.value.expanded) setBlur(view, true)
-        }
-    }
-
-    private var loggedBlur = ""
-
-    private fun setBlur(view: View, enable: Boolean) {
-        if (Build.VERSION.SDK_INT < 31) return
-        if (enable) {
-            params.flags = params.flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
-            params.blurBehindRadius = (BLUR_RADIUS_DP * density()).roundToInt()
-        } else {
-            params.flags = params.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND.inv()
-            params.blurBehindRadius = 0
-        }
-        try {
-            wm.updateViewLayout(view, params)
-            IslandManager.realBlur.value = enable
-            if (loggedBlur != "on=$enable") {
-                loggedBlur = "on=$enable"
-                DebugLog.log("Glass", "system blur $enable")
-            }
-        } catch (e: RuntimeException) {
-            IslandManager.realBlur.value = false
-            DebugLog.log("Glass", "blur change failed: ${e.javaClass.simpleName}")
-        }
-    }
-
     /** Re-measures the display (status bar, cutout); cheap, and a no-op when nothing changed. */
     fun refreshGeometry() {
         last?.let { update(it) }
@@ -172,7 +117,6 @@ class IslandWindow(private val windowContext: Context) : IslandActions {
 
     fun detach() {
         scope.cancel()
-        IslandManager.realBlur.value = false
         val view = root ?: return
         root = null
         try {
@@ -215,8 +159,7 @@ class IslandWindow(private val windowContext: Context) : IslandActions {
         // The capsule is centred on the camera (the layout inside is symmetric, so it never has to
         // move sideways while it changes size). An opened panel spans the whole screen width, so it
         // is centred on the screen instead.
-        val x = if (input.ui.expanded) 0 else geo.xPx
-        updateBlur(view, wanted = input.ui.expanded && !hidden)
+        val x = if (input.ui.expanded || input.ui.primary is IslandContent.Notif) 0 else geo.xPx
         if (params.x != x || params.y != geo.yPx) {
             params.x = x
             params.y = geo.yPx
@@ -286,9 +229,6 @@ class IslandWindow(private val windowContext: Context) : IslandActions {
         send(MediaSource.sessionActivity)
     }
 }
-
-private const val BLUR_AFTER_MS = 420L
-private const val BLUR_RADIUS_DP = 22
 
 /** Collapses the island when the user touches anywhere outside the window. */
 @SuppressLint("ViewConstructor")

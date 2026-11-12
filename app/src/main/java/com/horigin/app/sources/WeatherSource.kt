@@ -29,6 +29,8 @@ object WeatherSource {
         val rainInHours: Int?,
         /** Highest rain probability over the next hours, percent. */
         val rainProbability: Int,
+        val isDay: Boolean = true,
+        val windKmh: Int = 0,
     )
 
     data class Place(val name: String, val detail: String, val latitude: Double, val longitude: Double)
@@ -37,6 +39,9 @@ object WeatherSource {
     private const val GEOCODING = "https://geocoding-api.open-meteo.com/v1/search"
     private const val MODEL = "ecmwf_ifs025"
     private const val RAIN_LIKELY = 50
+
+    /** From this wind speed the island shows the wind icon (when it is not raining or snowing). */
+    const val WINDY_KMH = 30
     const val REFRESH_MS = 30 * 60 * 1000L
 
     private val _current = MutableStateFlow<Weather?>(null)
@@ -60,7 +65,7 @@ object WeatherSource {
         val now = System.currentTimeMillis()
         if (key == fetchedFor && _current.value != null && now - fetchedAt < REFRESH_MS) return
         val url = "$FORECAST?latitude=$latitude&longitude=$longitude" +
-            "&current=temperature_2m,apparent_temperature,weather_code,relative_humidity_2m" +
+            "&current=temperature_2m,apparent_temperature,weather_code,relative_humidity_2m,is_day,wind_speed_10m" +
             "&hourly=precipitation_probability&forecast_hours=6&timezone=auto&models=$MODEL"
         val json = get(url) ?: return
         try {
@@ -83,6 +88,8 @@ object WeatherSource {
                 humidity = cur.getDouble("relative_humidity_2m").roundToInt(),
                 rainInHours = rainIn,
                 rainProbability = maxProb,
+                isDay = cur.optInt("is_day", 1) == 1,
+                windKmh = cur.optDouble("wind_speed_10m", 0.0).let { if (it.isNaN()) 0 else it.roundToInt() },
             )
             fetchedAt = now
             fetchedFor = key

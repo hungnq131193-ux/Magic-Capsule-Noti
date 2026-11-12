@@ -103,3 +103,10 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
 - `extendPill` mặc định tắt theo yêu cầu người dùng; hình học viên thuốc như bản 0.2.0.
 - Chuyển động kích thước: spring không nảy; độ cứng chậm/vừa/nhanh = 300 / 750 / 1500.
 - Gửi Telegram: H-Origin-v0.2.3-19.apk, kiểm chứng 10.3 ALL PASS.
+
+## 2026-11-12 — v0.2.4 (yêu cầu người dùng)
+- Đảo thông báo đổi từ viên thuốc dài ngang sang thẻ bung xuống dưới: dải trên ôm camera (biểu tượng app),
+  bên dưới thanh trạng thái là tiêu đề + tối đa 2 dòng nội dung. Chạm lần 1: mở rộng (tối đa 10 dòng);
+  chạm lần 2: mở contentIntent; chạm ngoài: thu lại. Chỉ áp dụng cho thông báo; cuộc gọi/tải/nhạc giữ nguyên.
+- Thử trên máy ảo (bản debug cùng mã nguồn), viên thuốc quanh camera: thẻ 11→291px, chạm ở y=200 mở rộng tới 475px.
+- Gửi Telegram: H-Origin-v0.2.4-21.apk, kiểm chứng 10.3 ALL PASS.

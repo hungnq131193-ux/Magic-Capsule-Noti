@@ -232,3 +232,4 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
 - Kính mờ vẽ lại: nền xám xanh đậm 84% (44% khi hệ thống blur thật), lớp sương sáng dần từ trên, vệt sáng chéo,
   dải "độ dày" trong mép, viền sáng đậm ở góc trên-trái và dưới-phải.
 - Không thử trên máy ảo (theo yêu cầu của người dùng). Chưa xác nhận trên thiết bị.
+- Gửi Telegram: H-Origin-v0.4.3-39.apk, kiểm chứng ALL PASS.

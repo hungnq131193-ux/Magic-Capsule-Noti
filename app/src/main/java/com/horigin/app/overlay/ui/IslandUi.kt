@@ -7,7 +7,6 @@ import androidx.compose.runtime.key
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.graphicsLayer
 import com.horigin.app.sources.DeviceInfo
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.animation.animateContentSize

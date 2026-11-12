@@ -168,3 +168,11 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
   (segfault của trình dựng hình phần mềm) trong hai lần chạy cuối, một ảnh chụp lúc đó hiển thị viên thuốc lệch trái
   trong khi số đo cửa sổ vẫn đúng.
 - Gửi Telegram: H-Origin-v0.3.1-29.apk, kiểm chứng 10.3 ALL PASS.
+
+## 2026-11-12 — v0.3.2 (phản hồi: kính lòe loẹt, không trong; thông báo cách xa nhau)
+- Kính: bỏ các vũng màu và chuyển động; nền = màu đảo alpha 0.30, dải sáng dọc nhẹ, dải "độ dày" trắng 7% trong mép,
+  viền khúc xạ trắng (đậm ở góc trên-trái và dưới-phải). Vẫn là kính vẽ, không blur nền.
+- Viên thuốc thông báo: rộng tối đa 264dp + khoảng camera; nội dung bên phải căn sát camera thay vì căn mép phải.
+- Bảng thông báo: lineHeight 21sp/17sp, biểu tượng 44dp, khoảng cách gọn hơn.
+- Theo yêu cầu người dùng: KHÔNG thử trên máy ảo. Chỉ có build + lint + unit test + kiểm chứng 10.3 (ALL PASS).
+- Gửi Telegram: H-Origin-v0.3.2-31.apk.

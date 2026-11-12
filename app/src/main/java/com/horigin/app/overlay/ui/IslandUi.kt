@@ -2,6 +2,11 @@ package com.horigin.app.overlay.ui
 
 import android.app.PendingIntent
 import android.os.SystemClock
+import androidx.compose.animation.core.Animatable
+import androidx.compose.runtime.key
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.graphics.graphicsLayer
+import com.horigin.app.sources.DeviceInfo
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
@@ -132,6 +137,8 @@ private val LocalStyle = staticCompositionLocalOf { islandStyle(SettingsData()) 
 /** True inside the invisible measuring copy of the pill, where nothing needs to animate. */
 private val LocalSizer = staticCompositionLocalOf { false }
 private val Green = Color(0xFF34C759)
+private val Blue = Color(0xFF2D9CFF)
+private val Purple = Color(0xFF7B5CFF)
 private val Yellow = Color(0xFFFFCC00)
 private val Red = Color(0xFFFF3B30)
 
@@ -228,8 +235,8 @@ private fun PillHost(
         settled
         val target = measurables[0].measure(constraints)
         val pill = measurables[1].measure(constraints)
-        held[0] = maxOf(held[0], pill.width)
-        held[1] = maxOf(held[1], pill.height)
+        held[0] = minOf(maxOf(held[0], pill.width), constraints.maxWidth)
+        held[1] = minOf(maxOf(held[1], pill.height), constraints.maxHeight)
         val w = maxOf(target.width, held[0])
         val h = maxOf(target.height, held[1])
         layout(w, h) {
@@ -252,7 +259,7 @@ private fun MainPill(
     val style = LocalStyle.current
     val density = LocalDensity.current
     val restCorner = with(density) { geo.cornerPx.toDp() }
-    val animatedCorner by animateDpAsState(if (ui.expanded) 28.dp else restCorner, label = "corner")
+    val animatedCorner by animateDpAsState(if (ui.expanded) 46.dp else restCorner, label = "corner")
     // A pill that shows something gets an invisible touch strip underneath, reaching 12dp below the
     // status bar, so it can be tapped even where the system keeps touches inside the status bar.
     val touchPad = if (!ui.expanded && ui.primary != null) {
@@ -326,7 +333,22 @@ private fun Modifier.islandSurface(style: IslandStyle, glass: Boolean, shape: Ro
 
 @Composable
 private fun PillContent(ui: IslandUiState, geo: Geometry, actions: IslandActions) {
-    if (ui.expanded) Expanded(ui.primary, geo, actions) else Compact(ui.primary, geo, ui.secondary != null)
+    if (LocalSizer.current) {
+        if (ui.expanded) Expanded(ui.primary, geo, actions) else Compact(ui.primary, geo, ui.secondary != null)
+        return
+    }
+    // Content dissolves in (blur + fade) whenever the pill opens or closes.
+    key(ui.expanded) {
+        val progress = remember { Animatable(0f) }
+        LaunchedEffect(Unit) { progress.animateTo(1f, tween(260)) }
+        Box(
+            Modifier
+                .graphicsLayer { alpha = progress.value }
+                .blur(((1f - progress.value) * 10f).dp),
+        ) {
+            if (ui.expanded) Expanded(ui.primary, geo, actions) else Compact(ui.primary, geo, ui.secondary != null)
+        }
+    }
 }
 
 /** Tap: expand (or open the notification); long press: open the app. Honours "block interaction". */
@@ -366,21 +388,23 @@ private fun Compact(primary: IslandContent?, geo: Geometry, hasBubble: Boolean) 
     val inner = h - 8.dp
     // Leave room for the secondary bubble so pill + bubble never exceed the screen width.
     val bubble = if (hasBubble) h + BUBBLE_GAP_DP.dp else 0.dp
-    val wide = minOf(screenW - 32.dp - bubble, 320.dp)
+    // The window is centred on the camera and shifted by half the bubble, so both count twice.
+    val offCentre = with(density) { kotlin.math.abs(geo.xPx).toDp() }
+    val wide = minOf(screenW - 24.dp - bubble * 2 - offCentre * 2, 320.dp)
     when (primary) {
         null -> Spacer(Modifier.size(w, h))
         is IslandContent.Media -> SplitRow(
-            width = maxOf(w, gap + 104.dp),
+            width = maxOf(w, gap + 104.dp, 150.dp),
             height = h,
             gap = gap,
             left = { Art(primary, inner) },
             right = { Wave(primary.playing, Modifier.size(22.dp, inner * 0.7f)) },
         )
         is IslandContent.Charge -> SplitRow(
-            width = maxOf(w, gap + 112.dp),
+            width = maxOf(w, gap + 148.dp),
             height = h,
             gap = gap,
-            left = { GlyphIcon(Glyph.BOLT, Modifier.size(inner * 0.8f), if (primary.charging) Green else style.dim) },
+            left = { MiniGauge(primary.percent / 100f, if (primary.charging) Green else Blue, "${primary.percent}", inner) },
             right = { PillValue("${primary.percent}%", if (primary.charging) Green else style.content) },
         )
         is IslandContent.Notif -> SplitRow(
@@ -420,54 +444,30 @@ private fun Compact(primary: IslandContent?, geo: Geometry, hasBubble: Boolean) 
                 }
             },
         )
-        is IslandContent.Info -> SplitRow(
-            width = maxOf(w, gap + 150.dp),
-            height = h,
-            gap = gap,
-            left = {
-                val used = primary.ramUsedBytes
-                if (used != null) {
-                    PillValue(
-                        stringResource(R.string.island_ram_percent, percentOf(used, primary.ramTotalBytes)),
-                        style.content,
-                    )
-                } else {
-                    PillText(stringResource(R.string.island_noise), style.dim)
-                }
-            },
-            right = {
-                val used = primary.ramUsedBytes
-                when {
-                    primary.showDb -> PillValue(dbText(primary.db), dbColor(primary.db, style))
-                    used != null -> PillText(gigabytes(used), style.dim)
-                }
-            },
-        )
+        is IslandContent.Info -> {
+            val used = primary.ramUsedBytes
+            val ramPercent = percentOf(used ?: 0, primary.ramTotalBytes)
+            SplitRow(
+                width = maxOf(w, gap + 148.dp),
+                height = h,
+                gap = gap,
+                left = {
+                    if (used != null) {
+                        MiniGauge(ramPercent / 100f, Purple, "$ramPercent", inner)
+                    } else {
+                        MiniGauge((primary.db ?: 0) / 100f, dbColor(primary.db, style), "${primary.db ?: "--"}", inner)
+                    }
+                },
+                right = {
+                    if (primary.showDb) {
+                        PillValue(dbText(primary.db), style.content)
+                    } else {
+                        PillValue(stringResource(R.string.island_ram_percent_short, ramPercent), style.content)
+                    }
+                },
+            )
+        }
     }
-}
-
-/** Enlarged notification: full text; tapping it again opens the app. */
-@Composable
-private fun NotifPanel(notif: IslandContent.Notif) {
-    val style = LocalStyle.current
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        AppIcon(notif.icon, 40.dp)
-        Spacer(Modifier.width(12.dp))
-        Text(
-            notif.title,
-            color = style.content,
-            fontSize = 16.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-    if (notif.text.isNotEmpty()) {
-        Spacer(Modifier.height(8.dp))
-        Text(notif.text, color = style.content, fontSize = 14.sp, maxLines = 10, overflow = TextOverflow.Ellipsis)
-    }
-    Spacer(Modifier.height(10.dp))
-    Text(stringResource(R.string.island_notif_open), color = style.dim, fontSize = 12.sp)
 }
 
 @Composable
@@ -621,18 +621,19 @@ private fun Bubble(content: IslandContent, geo: Geometry) {
     }
 }
 
-// ---------- Expanded (panel) ----------
+// ---------- Opened island (panel) ----------
 
 @Composable
 private fun Expanded(primary: IslandContent?, geo: Geometry, actions: IslandActions) {
     val density = LocalDensity.current
     val screenW = with(density) { geo.screenWPx.toDp() }
-    // Controls start below the status bar, where touches are not taken by the system.
-    val top = with(density) { maxOf(geo.statusBarPx - geo.yPx, 0).toDp() } + 12.dp
+    // Content starts below the status bar: the system draws its icons over the top of the island
+    // there and keeps the touches.
+    val top = with(density) { maxOf(geo.statusBarPx - geo.yPx, 0).toDp() } + 10.dp
     Column(
         Modifier
-            .width(if (primary is IslandContent.Notif) screenW - 16.dp else minOf(screenW - 24.dp, 360.dp))
-            .padding(start = 16.dp, end = 16.dp, top = top, bottom = 14.dp),
+            .width(screenW - 16.dp)
+            .padding(start = 18.dp, end = 18.dp, top = top, bottom = 16.dp),
     ) {
         when (primary) {
             is IslandContent.Media -> MediaPanel(primary)
@@ -640,45 +641,130 @@ private fun Expanded(primary: IslandContent?, geo: Geometry, actions: IslandActi
             is IslandContent.Progress -> ProgressPanel(primary)
             is IslandContent.Info -> InfoPanel(primary)
             is IslandContent.Notif -> NotifPanel(primary)
-            is IslandContent.Charge -> BatteryPanel(primary.percent, primary.charging, unplugged = !primary.charging)
-            else -> {
-                val context = LocalContext.current
-                val battery = remember { BatterySource.read(context) }
-                BatteryPanel(battery.first, battery.second, unplugged = false)
+            is IslandContent.Charge, null -> {
+                BatteryPanel()
                 RecentList(actions)
             }
         }
     }
 }
 
+/** One island row: gauge or icon, bold title with a grey line under it, optional trailing element. */
 @Composable
-private fun BatteryPanel(percent: Int, charging: Boolean, unplugged: Boolean) {
+private fun PanelRow(
+    title: String,
+    subtitle: String,
+    titleLines: Int = 1,
+    subtitleLines: Int = 1,
+    subtitleColor: Color? = null,
+    trailing: (@Composable () -> Unit)? = null,
+    leading: @Composable () -> Unit,
+) {
     val style = LocalStyle.current
     Row(verticalAlignment = Alignment.CenterVertically) {
-        GlyphIcon(Glyph.BOLT, Modifier.size(28.dp), if (charging) Green else style.dim)
-        Spacer(Modifier.width(12.dp))
-        Column {
+        leading()
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
             Text(
-                stringResource(R.string.island_battery, percent),
+                title,
                 color = style.content,
-                fontSize = 18.sp,
+                fontSize = 17.sp,
                 fontWeight = FontWeight.SemiBold,
+                maxLines = titleLines,
+                overflow = TextOverflow.Ellipsis,
             )
-            Text(
-                stringResource(
-                    when {
-                        charging -> R.string.island_charging
-                        unplugged -> R.string.island_unplugged
-                        else -> R.string.island_on_battery
-                    },
-                ),
-                color = style.dim,
-                fontSize = 13.sp,
-            )
+            if (subtitle.isNotEmpty()) {
+                Text(
+                    subtitle,
+                    color = subtitleColor ?: style.dim,
+                    fontSize = 13.sp,
+                    maxLines = subtitleLines,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (trailing != null) {
+            Spacer(Modifier.width(12.dp))
+            trailing()
         }
     }
-    Spacer(Modifier.height(8.dp))
-    Text(stringResource(R.string.island_idle_hint), color = style.dim, fontSize = 12.sp)
+}
+
+/** Circular gauge: coloured arc on a faint ring with a value (and a tiny label) in the middle. */
+@Composable
+private fun Gauge(fraction: Float, color: Color, value: String, label: String, size: Dp = 54.dp) {
+    val style = LocalStyle.current
+    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.size(size)) {
+            val stroke = this.size.minDimension * 0.085f
+            val inset = stroke / 2
+            val arc = Size(this.size.width - stroke, this.size.height - stroke)
+            drawArc(style.track, 0f, 360f, false, Offset(inset, inset), arc, style = Stroke(stroke))
+            drawArc(
+                color, -90f, 360f * fraction.coerceIn(0f, 1f), false, Offset(inset, inset), arc,
+                style = Stroke(stroke, cap = StrokeCap.Round),
+            )
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                value,
+                color = style.content,
+                fontSize = if (value.length > 4) 11.sp else 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+            )
+            if (label.isNotEmpty()) {
+                Text(label, color = color, fontSize = 8.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+            }
+        }
+    }
+}
+
+/** Small gauge for the left side of the pill. */
+@Composable
+private fun MiniGauge(fraction: Float, color: Color, value: String, size: Dp) {
+    val style = LocalStyle.current
+    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.size(size)) {
+            val stroke = this.size.minDimension * 0.11f
+            val inset = stroke / 2
+            val arc = Size(this.size.width - stroke, this.size.height - stroke)
+            drawArc(style.track, 0f, 360f, false, Offset(inset, inset), arc, style = Stroke(stroke))
+            drawArc(
+                color, -90f, 360f * fraction.coerceIn(0f, 1f), false, Offset(inset, inset), arc,
+                style = Stroke(stroke, cap = StrokeCap.Round),
+            )
+        }
+        Text(value, color = style.content, fontSize = 8.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+    }
+}
+
+/** Battery power, temperature and level; refreshed every 2 s while the island is open. */
+@Composable
+private fun BatteryPanel() {
+    val context = LocalContext.current
+    var battery by remember { mutableStateOf(DeviceInfo.battery(context)) }
+    if (!LocalSizer.current) {
+        LaunchedEffect(Unit) {
+            while (isActive) {
+                delay(2000)
+                battery = DeviceInfo.battery(context)
+            }
+        }
+    }
+    val accent = if (battery.charging) Green else Blue
+    val power = battery.powerW?.let { (if (battery.charging) "+" else "-") + "%.1fW".format(it) }
+    val temp = battery.temperatureC?.let { "%.1f°C".format(it) }
+    val state = stringResource(if (battery.charging) R.string.island_charging else R.string.island_power_use)
+    PanelRow(
+        title = listOfNotNull(power ?: stringResource(R.string.island_battery, battery.percent), temp)
+            .joinToString(" • "),
+        subtitle = listOfNotNull(state, stringResource(R.string.island_battery, battery.percent), temp)
+            .joinToString(" • "),
+        trailing = { Gauge(battery.percent / 100f, Color.White, "${battery.percent}%", "", 52.dp) },
+    ) {
+        Gauge(battery.percent / 100f, accent, power ?: "${battery.percent}%", if (power != null) "${battery.percent}%" else "")
+    }
 }
 
 /** Notifications removed by popup blocking, so the user can still read and open them. */
@@ -687,7 +773,7 @@ private fun RecentList(actions: IslandActions) {
     val style = LocalStyle.current
     val recent by IslandManager.recent.collectAsState()
     if (recent.isEmpty()) return
-    Spacer(Modifier.height(10.dp))
+    Spacer(Modifier.height(12.dp))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(stringResource(R.string.island_recent, recent.size), color = style.dim, fontSize = 12.sp)
         Text(
@@ -731,81 +817,83 @@ private fun RecentList(actions: IslandActions) {
     }
 }
 
+/** Opened notification: full text; tapping it again opens the app. */
+@Composable
+private fun NotifPanel(notif: IslandContent.Notif) {
+    val style = LocalStyle.current
+    PanelRow(
+        title = notif.title,
+        subtitle = notif.text,
+        titleLines = 2,
+        subtitleLines = 10,
+        subtitleColor = style.content.copy(alpha = 0.86f),
+    ) { AppIcon(notif.icon, 52.dp) }
+    Spacer(Modifier.height(8.dp))
+    Text(stringResource(R.string.island_notif_open), color = style.dim, fontSize = 12.sp)
+}
+
 @Composable
 private fun CallPanel(call: IslandContent.Call, actions: IslandActions) {
     val style = LocalStyle.current
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        AppIcon(call.icon, 44.dp)
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                call.name,
-                color = style.content,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                if (call.sinceMs != null) callTimer(call.sinceMs) else call.subtitle,
-                color = if (call.sinceMs != null) Green else style.dim,
-                fontSize = 13.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+    fun act(intent: PendingIntent?) {
+        IslandManager.setExpanded(false)
+        actions.send(intent)
     }
-    Spacer(Modifier.height(12.dp))
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-        fun act(intent: PendingIntent?) {
-            IslandManager.setExpanded(false)
-            actions.send(intent)
+    val timer = call.sinceMs?.let { callTimer(it) }
+    PanelRow(
+        title = call.name,
+        subtitle = timer ?: call.subtitle,
+        subtitleColor = if (timer != null) Green else null,
+        trailing = {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (call.decline != null) RoundCallButton(Red) { act(call.decline) }
+                if (call.hangUp != null) RoundCallButton(Red) { act(call.hangUp) }
+                if (call.answer != null) RoundCallButton(Green) { act(call.answer) }
+            }
+        },
+    ) { AppIcon(call.icon, 52.dp) }
+    if (call.otherActions.isNotEmpty()) {
+        Spacer(Modifier.height(12.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            for (other in call.otherActions) {
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(style.track)
+                        .clickable { act(other.intent) }
+                        .padding(horizontal = 16.dp, vertical = 9.dp),
+                ) {
+                    Text(other.label, color = style.content, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                }
+            }
         }
-        if (call.decline != null) CallButton(stringResource(R.string.island_call_decline), Red) { act(call.decline) }
-        if (call.hangUp != null) CallButton(stringResource(R.string.island_call_hang_up), Red) { act(call.hangUp) }
-        if (call.answer != null) CallButton(stringResource(R.string.island_call_answer), Green) { act(call.answer) }
-        for (other in call.otherActions) CallButton(other.label, style.track) { act(other.intent) }
     }
 }
 
 @Composable
-private fun CallButton(label: String, color: Color, onClick: () -> Unit) {
+private fun RoundCallButton(color: Color, onClick: () -> Unit) {
     Box(
-        Modifier
-            .clip(RoundedCornerShape(22.dp))
-            .background(color)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 10.dp),
+        Modifier.size(46.dp).clip(CircleShape).background(color).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        GlyphIcon(Glyph.PHONE, Modifier.size(24.dp), Color.White)
     }
 }
 
 @Composable
 private fun ProgressPanel(progress: IslandContent.Progress) {
-    val style = LocalStyle.current
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        AppIcon(progress.icon, 36.dp)
-        Spacer(Modifier.width(12.dp))
-        Text(
-            progress.title,
-            color = style.content,
-            fontSize = 14.sp,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        Spacer(Modifier.width(8.dp))
-        Text(
-            if (progress.done) stringResource(R.string.island_done) else "${progress.percent}%",
-            color = if (progress.done) Green else style.content,
-            fontSize = 18.sp,
-            fontWeight = FontWeight.SemiBold,
-        )
+    PanelRow(
+        title = progress.title,
+        subtitle = if (progress.done) {
+            stringResource(R.string.island_done)
+        } else {
+            stringResource(R.string.island_progress_sub, progress.percent)
+        },
+        subtitleColor = if (progress.done) Green else null,
+        trailing = { AppIcon(progress.icon, 40.dp) },
+    ) {
+        Gauge(progress.percent / 100f, Green, "${progress.percent}%", "")
     }
-    Spacer(Modifier.height(10.dp))
-    Bar(progress.percent / 100f, Green)
 }
 
 @Composable
@@ -814,59 +902,53 @@ private fun InfoPanel(info: IslandContent.Info) {
     val used = info.ramUsedBytes
     if (used != null) {
         val percent = percentOf(used, info.ramTotalBytes)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(stringResource(R.string.island_ram), color = style.content, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-            Text("${gigabytes(used)} / ${gigabytes(info.ramTotalBytes)} · $percent%", color = style.dim, fontSize = 13.sp)
-        }
-        Spacer(Modifier.height(6.dp))
-        Bar(percent / 100f, if (percent < 70) Green else if (percent < 88) Yellow else Red)
+        PanelRow(
+            title = stringResource(R.string.island_ram_title, percent),
+            subtitle = stringResource(
+                R.string.island_ram_sub,
+                gigabytesPlain(used),
+                gigabytesPlain(info.ramTotalBytes),
+                gigabytesPlain(info.ramTotalBytes - used),
+            ),
+        ) { Gauge(percent / 100f, Purple, "$percent%", "RAM") }
     }
     if (info.showDb) {
-        if (used != null) Spacer(Modifier.height(12.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(stringResource(R.string.island_noise), color = style.content, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-            Text(dbText(info.db), color = dbColor(info.db, style), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-        }
-        Spacer(Modifier.height(6.dp))
-        Bar((info.db ?: 0) / 100f, dbColor(info.db, style))
-        Spacer(Modifier.height(6.dp))
-        Text(
-            stringResource(if (info.db == null) R.string.island_noise_waiting else R.string.island_noise_note),
-            color = style.dim,
-            fontSize = 11.sp,
-        )
+        if (used != null) Spacer(Modifier.height(14.dp))
+        val db = info.db
+        val color = dbColor(db, style)
+        PanelRow(
+            title = if (db == null) {
+                stringResource(R.string.island_noise)
+            } else {
+                stringResource(R.string.island_noise_title, db, stringResource(noiseLabel(db)))
+            },
+            subtitle = when {
+                db == null -> stringResource(R.string.island_noise_waiting)
+                info.dbAverage != null && info.dbPeak != null ->
+                    stringResource(R.string.island_noise_sub, info.dbAverage, info.dbPeak)
+                else -> stringResource(R.string.island_noise_note)
+            },
+            subtitleLines = 2,
+        ) { Gauge((db ?: 0) / 100f, color, db?.toString() ?: "--", "dB") }
     }
 }
 
 @Composable
 private fun MediaPanel(media: IslandContent.Media) {
-    val style = LocalStyle.current
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Art(media, 52.dp)
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                media.title,
-                color = style.content,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(media.artist, color = style.dim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        Wave(media.playing, Modifier.size(22.dp, 20.dp))
-    }
+    PanelRow(
+        title = media.title,
+        subtitle = media.artist,
+        trailing = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ControlButton(Glyph.PREVIOUS) { MediaSource.previous() }
+                ControlButton(if (media.playing) Glyph.PAUSE else Glyph.PLAY) { MediaSource.playPause() }
+                ControlButton(Glyph.NEXT) { MediaSource.next() }
+            }
+        },
+    ) { Art(media, 54.dp) }
     if (media.durationMs > 0) {
         Spacer(Modifier.height(6.dp))
         SeekBar(media)
-    } else {
-        Spacer(Modifier.height(12.dp))
-    }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-        ControlButton(Glyph.PREVIOUS) { MediaSource.previous() }
-        ControlButton(if (media.playing) Glyph.PAUSE else Glyph.PLAY) { MediaSource.playPause() }
-        ControlButton(Glyph.NEXT) { MediaSource.next() }
     }
 }
 
@@ -917,10 +999,10 @@ private fun SeekBar(media: IslandContent.Media) {
 @Composable
 private fun ControlButton(glyph: Glyph, onClick: () -> Unit) {
     Box(
-        Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onClick),
+        Modifier.size(42.dp).clip(CircleShape).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        GlyphIcon(glyph, Modifier.size(22.dp), LocalStyle.current.content)
+        GlyphIcon(glyph, Modifier.size(20.dp), LocalStyle.current.content)
     }
 }
 
@@ -951,6 +1033,15 @@ private fun dbColor(db: Int?, style: IslandStyle): Color = when {
 private fun percentOf(used: Long, total: Long): Int = if (total > 0) (used * 100 / total).toInt() else 0
 
 private fun gigabytes(bytes: Long): String = "%.1f GB".format(bytes / 1_073_741_824.0)
+
+private fun gigabytesPlain(bytes: Long): String = "%.1f".format(bytes / 1_073_741_824.0)
+
+private fun noiseLabel(db: Int): Int = when {
+    db < 40 -> R.string.noise_quiet
+    db < 60 -> R.string.noise_normal
+    db < 80 -> R.string.noise_loud
+    else -> R.string.noise_very_loud
+}
 
 private fun formatTime(ms: Long): String {
     val total = ms / 1000

@@ -18,6 +18,8 @@ object DeviceInfo {
         val temperatureC: Float?,
         val voltageV: Float?,
         val health: Int,
+        /** Absolute battery power in watts, when the device reports the current; else null. */
+        val powerW: Float?,
     )
 
     val model: String get() = "${Build.MANUFACTURER} ${Build.MODEL}"
@@ -71,7 +73,24 @@ object DeviceInfo {
             voltageV = if (volt > 0) volt / 1000f else null,
             health = i?.getIntExtra(BatteryManager.EXTRA_HEALTH, BatteryManager.BATTERY_HEALTH_UNKNOWN)
                 ?: BatteryManager.BATTERY_HEALTH_UNKNOWN,
+            powerW = powerWatts(context, volt),
         )
+    }
+
+    /** |current| x voltage. Vendors report the current in uA (standard) or mA; the sign is not reliable. */
+    private fun powerWatts(context: Context, milliVolts: Int): Float? {
+        if (milliVolts <= 0) return null
+        val raw = try {
+            context.getSystemService(BatteryManager::class.java)
+                .getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
+        } catch (e: RuntimeException) {
+            return null
+        }
+        if (raw == 0 || raw == Int.MIN_VALUE) return null
+        val magnitude = kotlin.math.abs(raw.toLong())
+        val microAmps = if (magnitude < 20_000) magnitude * 1000 else magnitude
+        val watts = microAmps / 1_000_000f * (milliVolts / 1000f)
+        return watts.takeIf { it in 0.01f..200f }
     }
 
     @SuppressLint("PrivateApi") // Best effort only; any failure falls back to Build.DISPLAY.

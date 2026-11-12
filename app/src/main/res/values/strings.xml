@@ -185,4 +185,15 @@ Không áp dụng cho cuộc gọi, thông báo đang chạy và thông báo h�
     <string name="island_notif_open">Chạm lần nữa để mở ứng dụng</string>
     <string name="app_glass">Giao diện kính</string>
     <string name="app_glass_desc">Viên thuốc khi có thông báo và mọi bảng mở rộng dùng nền kính trong mờ có viền sáng. Tắt để dùng nền đặc.</string>
+    <string name="island_power_use">Tiêu thụ pin</string>
+    <string name="island_ram_percent_short">%1$d%% RAM</string>
+    <string name="island_ram_title">Bộ nhớ RAM: %1$d%%</string>
+    <string name="island_ram_sub">Đang dùng %1$s / %2$s GB (Trống %3$s GB)</string>
+    <string name="island_noise_title">Độ ồn: %1$d dB • %2$s</string>
+    <string name="island_noise_sub">Trung bình: %1$d dB • Đỉnh: %2$d dB</string>
+    <string name="island_progress_sub">Đang tải • %1$d%%</string>
+    <string name="noise_quiet">Yên tĩnh</string>
+    <string name="noise_normal">Bình thường</string>
+    <string name="noise_loud">Hơi ồn</string>
+    <string name="noise_very_loud">Rất ồn</string>
 </resources>

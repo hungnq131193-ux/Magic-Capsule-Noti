@@ -139,7 +139,10 @@ class OverlayService : Service() {
                 while (true) {
                     val ram = if (i.ram) RamSource.read(this@OverlayService) else null
                     IslandManager.show(
-                        IslandContent.Info(ram?.first, ram?.second ?: 0L, i.db, NoiseSource.level.value),
+                        IslandContent.Info(
+                            ram?.first, ram?.second ?: 0L, i.db,
+                            NoiseSource.level.value, NoiseSource.average, NoiseSource.peak,
+                        ),
                     )
                     delay(1000)
                 }

@@ -69,7 +69,7 @@ data class SettingsData(
     /** 0 follow system, 1 light, 2 dark. */
     val theme: Int = 0,
     /** Glass look for the notification pill and every opened panel. */
-    val glass: Boolean = true,
+    val glass: Boolean = false,
 )
 
 private val Context.settingsStore: DataStore<Preferences> by preferencesDataStore("settings")
@@ -90,7 +90,7 @@ object AppSettings {
     private val kWidth = intPreferencesKey("width")
     private val kHeight = intPreferencesKey("height")
     private val kCorner = intPreferencesKey("corner")
-    private val kGlass = booleanPreferencesKey("glass")
+    private val kGlass = booleanPreferencesKey("glass_v2")
     private val kExtendPill = booleanPreferencesKey("extend_pill_v2")
     private val k2CallEnabled = booleanPreferencesKey("call")
     private val k2ProgressEnabled = booleanPreferencesKey("progress")

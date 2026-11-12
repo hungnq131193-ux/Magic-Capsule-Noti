@@ -151,9 +151,9 @@ class IslandWindow(private val windowContext: Context) : IslandActions {
         } else {
             0
         }
-        // The enlarged notification spans the whole screen width, so it is centred on the screen
+        // Every opened panel spans the whole screen width, so it is centred on the screen
         // rather than on the camera.
-        val fullWidth = input.ui.expanded && input.ui.primary is IslandContent.Notif
+        val fullWidth = input.ui.expanded
         val x = if (fullWidth) 0 else geo.xPx + bubbleShift
         if (params.x != x || params.y != geo.yPx) {
             params.x = x
@@ -219,6 +219,15 @@ private class OutsideTouchLayout(context: Context, private val onOutside: () -> 
             }
         } else {
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        }
+        // Safety net: the island never needs most of the screen. If a measure pass ever comes back
+        // that large (seen once, before the content was composed), claim no space at all instead
+        // of covering the screen with an invisible window that would swallow touches.
+        val screenHeight = resources.displayMetrics.heightPixels
+        if (measuredHeight > screenHeight * 7 / 10) {
+            DebugLog.log("Island", "oversized measure ${measuredWidth}x$measuredHeight ignored")
+            setMeasuredDimension(0, 0)
+            post { requestLayout() }
         }
     }
 

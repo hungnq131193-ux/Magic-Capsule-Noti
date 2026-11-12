@@ -64,6 +64,8 @@ sealed class IslandContent {
         val showDb: Boolean,
         /** null while the microphone is not delivering data yet. */
         val db: Int?,
+        val dbAverage: Int? = null,
+        val dbPeak: Int? = null,
     ) : IslandContent() {
         override val kind get() = IslandKind.INFO
     }

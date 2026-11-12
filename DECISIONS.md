@@ -188,3 +188,4 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
 - Tải lại tối đa 30 phút/lần, chỉ khi công tắc bật và màn hình sáng. Thời tiết thuộc đảo "Thông tin" cùng RAM/dB.
 - Kính mờ: nền màu đảo alpha 0.86 + lớp sương trắng 7% để chữ phía sau không lộ; vẫn là kính vẽ (không blur nền thật).
 - Theo yêu cầu: không thử trên máy ảo; phần thời tiết chưa chạy trên thiết bị nào.
+- Gửi Telegram: H-Origin-v0.4.0-33.apk, kiểm chứng ALL PASS (R1 giữ nguyên; R3 theo kiểm tra mới).

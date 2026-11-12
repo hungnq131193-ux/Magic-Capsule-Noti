@@ -296,3 +296,4 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
   theo hình nền. Chỉ hỏi sự kiện mỗi 1,5 giây khi màn hình sáng và đang dùng nền trong suốt; chỉ giữ tên gói trong RAM,
   nhật ký không ghi tên app. Viền mờ quanh chữ đậm hơn (85%/80%). (a) là bản chất của chế độ trong suốt, ghi rõ trong mô tả.
 - Không thử trên máy ảo (theo yêu cầu của người dùng).
+- Gửi Telegram: H-Origin-v0.4.7-47.apk, kiểm chứng ALL PASS.

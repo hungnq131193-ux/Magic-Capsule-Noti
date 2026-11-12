@@ -215,3 +215,4 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
 - Thông báo mới: hàng viên nang chỉ có logo app (trái) + tên app (phải); tiêu đề + 1 dòng nội dung + gợi ý "Chạm để
   xem đầy đủ" nằm ở các hàng bên dưới (dưới thanh trạng thái). Chạm → mở rộng; chạm lần nữa → mở app.
 - Không thử trên máy ảo (theo yêu cầu của người dùng).
+- Gửi Telegram: H-Origin-v0.4.2-37.apk, kiểm chứng ALL PASS.

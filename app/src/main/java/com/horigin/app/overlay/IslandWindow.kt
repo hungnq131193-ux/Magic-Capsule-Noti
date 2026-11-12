@@ -44,6 +44,7 @@ class IslandWindow(private val windowContext: Context) : IslandActions {
     private var last: Inputs? = null
     private var loggedGeometry = ""
     private var loggedHidden = ""
+    private var blurJob: kotlinx.coroutines.Job? = null
 
     private data class Inputs(val s: SettingsData, val ui: IslandUiState, val fullscreen: Boolean, val screenOn: Boolean)
 
@@ -110,6 +111,60 @@ class IslandWindow(private val windowContext: Context) : IslandActions {
         }
     }
 
+    /**
+     * Real frosted glass: asks the system to blur what is behind the window. The blur covers the
+     * whole window rectangle, so it is only used for the opened panel, once it has finished
+     * growing and the window is exactly the size of the panel. Devices that do not offer
+     * cross-window blur keep the painted glass.
+     */
+    private fun updateBlur(view: View, wanted: Boolean) {
+        if (Build.VERSION.SDK_INT < 31) return
+        val on = params.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND != 0
+        if (!wanted) {
+            blurJob?.cancel()
+            blurJob = null
+            if (on) setBlur(view, false)
+            return
+        }
+        if (on || blurJob != null) return
+        if (!wm.isCrossWindowBlurEnabled) {
+            if (loggedBlur != "unsupported") {
+                loggedBlur = "unsupported"
+                DebugLog.log("Glass", "system blur not available, using painted glass")
+            }
+            return
+        }
+        blurJob = scope.launch {
+            delay(BLUR_AFTER_MS)
+            blurJob = null
+            if (root === view && IslandManager.uiState.value.expanded) setBlur(view, true)
+        }
+    }
+
+    private var loggedBlur = ""
+
+    private fun setBlur(view: View, enable: Boolean) {
+        if (Build.VERSION.SDK_INT < 31) return
+        if (enable) {
+            params.flags = params.flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
+            params.blurBehindRadius = (BLUR_RADIUS_DP * density()).roundToInt()
+        } else {
+            params.flags = params.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND.inv()
+            params.blurBehindRadius = 0
+        }
+        try {
+            wm.updateViewLayout(view, params)
+            IslandManager.realBlur.value = enable
+            if (loggedBlur != "on=$enable") {
+                loggedBlur = "on=$enable"
+                DebugLog.log("Glass", "system blur $enable")
+            }
+        } catch (e: RuntimeException) {
+            IslandManager.realBlur.value = false
+            DebugLog.log("Glass", "blur change failed: ${e.javaClass.simpleName}")
+        }
+    }
+
     /** Re-measures the display (status bar, cutout); cheap, and a no-op when nothing changed. */
     fun refreshGeometry() {
         last?.let { update(it) }
@@ -117,6 +172,7 @@ class IslandWindow(private val windowContext: Context) : IslandActions {
 
     fun detach() {
         scope.cancel()
+        IslandManager.realBlur.value = false
         val view = root ?: return
         root = null
         try {
@@ -162,6 +218,7 @@ class IslandWindow(private val windowContext: Context) : IslandActions {
         // panel to be re-centred on the screen.
         val farOffCentre = kotlin.math.abs(geo.xPx) > (CENTRED_LIMIT_DP * density()).roundToInt()
         val x = if (input.ui.expanded && farOffCentre) 0 else geo.xPx
+        updateBlur(view, wanted = input.s.glass && input.ui.expanded && !hidden)
         if (params.x != x || params.y != geo.yPx) {
             params.x = x
             params.y = geo.yPx
@@ -231,6 +288,9 @@ class IslandWindow(private val windowContext: Context) : IslandActions {
         send(MediaSource.sessionActivity)
     }
 }
+
+private const val BLUR_AFTER_MS = 420L
+private const val BLUR_RADIUS_DP = 22
 
 /** Up to this horizontal camera offset the opened panel stays centred on the camera. */
 const val CENTRED_LIMIT_DP = 24

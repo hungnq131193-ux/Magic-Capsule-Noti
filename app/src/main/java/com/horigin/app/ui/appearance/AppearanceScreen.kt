@@ -81,21 +81,21 @@ fun AppearanceScreen(settings: SettingsData) {
         Text(stringResource(R.string.app_section_style), style = MaterialTheme.typography.labelLarge)
         Spacer(Modifier.height(6.dp))
         Text(stringResource(R.string.app_bg_color), style = MaterialTheme.typography.bodyMedium)
-        // Two choices only: black, or transparent (stored as alpha 0).
+        // One choice for the island's look: solid black, or frosted glass.
         Chips(
-            listOf(R.string.app_bg_black, R.string.app_bg_transparent),
-            if ((settings.bgColor ushr 24) == 0) 1 else 0,
-        ) { AppSettings.edit { copy(bgColor = if (it == 1) 0 else 0xFF000000.toInt()) } }
+            listOf(R.string.app_bg_black, R.string.app_bg_glass),
+            if (settings.glass) 1 else 0,
+        ) { AppSettings.edit { copy(glass = it == 1, bgColor = 0xFF000000.toInt()) } }
+        Text(
+            stringResource(R.string.app_glass_desc),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         Text(stringResource(R.string.app_border_color), style = MaterialTheme.typography.bodyMedium)
         Swatches(borders, settings.borderColor) { AppSettings.edit { copy(borderColor = it) } }
         SettingSlider(stringResource(R.string.app_opacity, settings.opacity), settings.opacity, 30..100) {
             AppSettings.edit { copy(opacity = it) }
         }
-        SettingSwitch(
-            stringResource(R.string.app_glass),
-            stringResource(R.string.app_glass_desc),
-            settings.glass,
-        ) { AppSettings.edit { copy(glass = it) } }
         Text(stringResource(R.string.app_anim), style = MaterialTheme.typography.bodyMedium)
         Chips(
             listOf(R.string.app_anim_slow, R.string.app_anim_medium, R.string.app_anim_fast),

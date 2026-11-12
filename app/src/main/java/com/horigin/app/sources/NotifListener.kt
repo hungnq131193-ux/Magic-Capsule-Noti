@@ -118,6 +118,7 @@ class NotifListener : NotificationListenerService() {
             title = title.ifEmpty { text },
             text = if (title.isEmpty()) "" else text,
             contentIntent = n.contentIntent,
+            app = appLabel(sbn.packageName),
         )
         IslandManager.show(content, s.notifSeconds.coerceIn(1, 30) * 1000L)
 
@@ -199,6 +200,12 @@ class NotifListener : NotificationListenerService() {
             hangUp = hangUp,
             otherActions = others,
         )
+    }
+
+    private fun appLabel(pkg: String): String = try {
+        packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
+    } catch (e: Exception) {
+        ""
     }
 
     private fun appIcon(pkg: String): Bitmap? = try {

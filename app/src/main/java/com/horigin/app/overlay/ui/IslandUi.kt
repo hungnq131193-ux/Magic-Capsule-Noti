@@ -118,11 +118,10 @@ data class IslandStyle(
 )
 
 fun islandStyle(s: SettingsData): IslandStyle {
-    // Only two backgrounds exist: black, or none at all (alpha 0 = transparent, no colour).
-    val transparent = (s.bgColor ushr 24) == 0
     val content = Color.White
     return IslandStyle(
-        background = if (transparent) Color.Transparent else Color.Black.copy(alpha = s.opacity.coerceIn(30, 100) / 100f),
+        // The solid island is always black; "frosted glass" is the only other look.
+        background = Color.Black.copy(alpha = s.opacity.coerceIn(30, 100) / 100f),
         border = if (s.borderColor == 0) null else Color(s.borderColor),
         content = content,
         dim = content.copy(alpha = 0.62f),
@@ -268,10 +267,18 @@ private fun MainPill(
     val style = LocalStyle.current
     val density = LocalDensity.current
     val restCorner = with(density) { geo.cornerPx.toDp() }
-    val animatedCorner by animateDpAsState(if (ui.expanded) 46.dp else restCorner, label = "corner")
+    val notifCapsule = !ui.expanded && ui.primary is IslandContent.Notif
+    val animatedCorner by animateDpAsState(
+        when {
+            ui.expanded -> 46.dp
+            notifCapsule -> 22.dp
+            else -> restCorner
+        },
+        label = "corner",
+    )
     // A pill that shows something gets an invisible touch strip underneath, reaching 12dp below the
     // status bar, so it can be tapped even where the system keeps touches inside the status bar.
-    val touchPad = if (!ui.expanded && ui.primary != null) {
+    val touchPad = if (!ui.expanded && ui.primary != null && !notifCapsule) {
         with(density) { maxOf(geo.statusBarPx - (geo.yPx + geo.hPx), 0).toDp() + 12.dp }
             .takeIf { geo.yPx + geo.hPx < geo.statusBarPx + with(density) { 12.dp.roundToPx() } } ?: 0.dp
     } else {
@@ -283,7 +290,9 @@ private fun MainPill(
         return
     }
     val shape = RoundedCornerShape(animatedCorner)
-    val glass = settings.value.glass && (ui.expanded || ui.primary is IslandContent.Notif)
+    // "Frosted glass" covers everything the island shows; the idle pill around the camera stays black.
+    val glass = settings.value.glass && (ui.expanded || ui.primary != null)
+    val realBlur by IslandManager.realBlur.collectAsState()
     // Opening and closing settle without overshoot; the pill stretching out of the island for a new
     // notification (or any other content) gets a little spring.
     val damping = if (ui.expanded) Spring.DampingRatioNoBouncy else 0.82f
@@ -296,7 +305,7 @@ private fun MainPill(
                 // Order matters: the rounded surface wraps the size animation, so it is the pill
                 // shape itself that grows and shrinks (not a full-size pill behind a moving crop).
                 .clip(shape)
-                .islandSurface(style, glass, shape)
+                .islandSurface(style, glass, shape, realBlur && ui.expanded)
                 .animateContentSize(
                     animationSpec = spring(dampingRatio = damping, stiffness = style.stiffness),
                     alignment = Alignment.TopCenter,
@@ -314,7 +323,12 @@ private fun MainPill(
  * top-left and bottom-right, like light caught by a curved glass edge). No colour pools and no
  * animation. (Overlay windows cannot blur what is behind a rounded shape, so this is drawn glass.)
  */
-private fun Modifier.islandSurface(style: IslandStyle, glass: Boolean, shape: RoundedCornerShape): Modifier =
+private fun Modifier.islandSurface(
+    style: IslandStyle,
+    glass: Boolean,
+    shape: RoundedCornerShape,
+    blurred: Boolean,
+): Modifier =
     if (!glass) {
         background(style.background)
             .then(if (style.border != null) Modifier.border(1.5.dp, style.border, shape) else Modifier)
@@ -322,9 +336,9 @@ private fun Modifier.islandSurface(style: IslandStyle, glass: Boolean, shape: Ro
         drawWithContent {
             val w = size.width
             val h = size.height
-            // Frosted body: mostly opaque, so text and icons behind the island do not read through,
-            // with a milky veil on top for the matte-glass look.
-            drawRect(style.glassTint)
+            // Frosted body. When the system is blurring what is behind the panel, a lighter tint lets
+            // that blur show; otherwise the tint is nearly opaque so nothing behind reads through.
+            drawRect(if (blurred) style.glassTint.copy(alpha = 0.46f) else style.glassTint)
             drawRect(Color.White.copy(alpha = 0.07f))
             // Sheen on the upper part, a little depth at the bottom.
             drawRect(
@@ -436,14 +450,7 @@ private fun Compact(primary: IslandContent?, geo: Geometry, hasBubble: Boolean) 
             left = { MiniGauge(primary.percent / 100f, if (primary.charging) Green else Blue, "${primary.percent}", inner) },
             right = { PillValue("${primary.percent}%", if (primary.charging) Green else style.content) },
         )
-        is IslandContent.Notif -> SplitRow(
-            width = minOf(wide, 264.dp + gap),
-            height = h,
-            gap = gap,
-            rightAlignment = Alignment.CenterStart,
-            left = { IconAndText(primary.icon, primary.title, inner) },
-            right = { PillText(primary.text, style.dim) },
-        )
+        is IslandContent.Notif -> NotifCapsule(primary, geo, minOf(wide, 250.dp + gap), h, gap)
         is IslandContent.Call -> SplitRow(
             width = wide,
             height = h,
@@ -862,6 +869,63 @@ private fun RecentList(actions: IslandActions) {
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * New notification: the capsule row shows only the app (logo left, name right, camera in between);
+ * the message sits on its own rows underneath, below the status bar, where it is easy to tap.
+ */
+@Composable
+private fun NotifCapsule(notif: IslandContent.Notif, geo: Geometry, width: Dp, pillHeight: Dp, gap: Dp) {
+    val style = LocalStyle.current
+    // The message rows must start below the status bar to be touchable.
+    val strip = maxOf(pillHeight, with(LocalDensity.current) { maxOf(geo.statusBarPx - geo.yPx, 0).toDp() })
+    Column(Modifier.width(width)) {
+        SplitRow(
+            width = width,
+            height = strip,
+            gap = gap,
+            left = { AppIcon(notif.icon, pillHeight - 8.dp) },
+            right = {
+                Text(
+                    notif.app.ifEmpty { notif.title },
+                    color = style.content,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+        )
+        Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 10.dp)) {
+            Text(
+                notif.title,
+                color = style.content,
+                fontSize = 13.sp,
+                lineHeight = 17.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (notif.text.isNotEmpty()) {
+                Text(
+                    notif.text,
+                    color = style.dim,
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Text(
+                stringResource(R.string.island_notif_expand),
+                color = style.dim.copy(alpha = 0.45f),
+                fontSize = 10.sp,
+                lineHeight = 14.sp,
+                maxLines = 1,
+            )
         }
     }
 }

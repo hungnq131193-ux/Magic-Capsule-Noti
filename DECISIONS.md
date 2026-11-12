@@ -203,3 +203,15 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
   (không có quyền), chỉ mở trang cài đặt thông báo (dự phòng: Cài đặt).
 - Không thử trên máy ảo (theo yêu cầu trước đó của người dùng).
 - Gửi Telegram: H-Origin-v0.4.1-35.apk, kiểm chứng ALL PASS.
+
+## 2026-11-12 — v0.4.2 (2 phản hồi)
+- Nền đảo gộp thành một lựa chọn: "Đen đặc" hoặc "Kính mờ" (cài đặt `glass`). Bỏ lựa chọn "Trong suốt" và công tắc kính
+  riêng — hai chỗ chỉnh chồng nhau khiến tắt kính lại ra nền trong suốt. Nền đặc luôn là đen (bỏ qua bgColor đã lưu).
+  Kính mờ áp dụng cho mọi đảo đang hiện nội dung và bảng mở rộng; viên thuốc nghỉ luôn đen.
+- Kính mờ thật: khi máy báo `isCrossWindowBlurEnabled`, bảng mở rộng bật FLAG_BLUR_BEHIND (bán kính 22dp) sau khi mở
+  xong 420ms, tắt ngay khi thu lại; lúc đó lớp phủ giảm còn 46%. Blur phủ cả hình chữ nhật cửa sổ nên chỉ dùng cho
+  bảng mở rộng (cửa sổ = đúng bảng). Máy không hỗ trợ → giữ kính vẽ đục 86%. CHƯA THỬ trên thiết bị/máy ảo nào;
+  nhật ký ghi "Glass: system blur true/false" hoặc "system blur not available".
+- Thông báo mới: hàng viên nang chỉ có logo app (trái) + tên app (phải); tiêu đề + 1 dòng nội dung + gợi ý "Chạm để
+  xem đầy đủ" nằm ở các hàng bên dưới (dưới thanh trạng thái). Chạm → mở rộng; chạm lần nữa → mở app.
+- Không thử trên máy ảo (theo yêu cầu của người dùng).

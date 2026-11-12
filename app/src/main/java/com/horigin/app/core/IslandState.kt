@@ -78,6 +78,8 @@ sealed class IslandContent {
         val title: String,
         val text: String,
         val contentIntent: PendingIntent?,
+        /** Display name of the app that posted it. */
+        val app: String = "",
     ) : IslandContent() {
         override val kind get() = IslandKind.NOTIF
     }

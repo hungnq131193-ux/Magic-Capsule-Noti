@@ -45,7 +45,7 @@
     <string name="feat_charge">Đảo sạc</string>
     <string name="feat_charge_desc">Hiện phần trăm pin 3 giây khi cắm hoặc rút sạc.</string>
     <string name="feat_notif">Đảo thông báo</string>
-    <string name="feat_notif_desc">Hiện biểu tượng ứng dụng, tiêu đề và nội dung rút gọn trên viên thuốc. Chạm để mở rộng xem đầy đủ, chạm lần nữa để mở ứng dụng.</string>
+    <string name="feat_notif_desc">Viên nang hiện logo và tên ứng dụng; nội dung thông báo nằm ở hàng bên dưới. Chạm để xem đầy đủ, chạm lần nữa để mở ứng dụng.</string>
     <string name="feat_notif_seconds">Thời gian hiện thông báo: %1$d giây</string>
     <string name="feat_dual">Đảo đôi</string>
     <string name="feat_dual_desc">Hiện thêm bong bóng nhỏ cho mục ưu tiên thứ hai.</string>
@@ -171,9 +171,9 @@ Không áp dụng cho cuộc gọi, thông báo đang chạy và thông báo h�
     <string name="app_section_position">Vị trí và kích thước</string>
     <string name="app_section_style">Màu sắc và chuyển động</string>
     <string name="app_preview">Xem trước</string>
-    <string name="app_bg_color">Màu nền</string>
+    <string name="app_bg_color">Nền đảo</string>
     <string name="app_border_color">Màu viền</string>
-    <string name="app_opacity">Độ đậm nền: %1$d%%</string>
+    <string name="app_opacity">Độ đậm nền đen: %1$d%%</string>
     <string name="app_anim">Tốc độ chuyển động</string>
     <string name="app_anim_slow">Chậm</string>
     <string name="app_anim_medium">Vừa</string>
@@ -183,8 +183,7 @@ Không áp dụng cho cuộc gọi, thông báo đang chạy và thông báo h�
     <string name="app_theme_light">Sáng</string>
     <string name="app_theme_dark">Tối</string>
     <string name="island_notif_open">Chạm lần nữa để mở ứng dụng</string>
-    <string name="app_glass">Giao diện kính</string>
-    <string name="app_glass_desc">Kính mờ cho viên thuốc khi có thông báo và mọi bảng mở rộng: nền đục vừa đủ để chữ phía sau không lộ ra, có lớp sương nhẹ và viền sáng quanh mép bo cong. Tắt để dùng nền đen đặc.</string>
+    <string name="app_glass_desc">Đen đặc: mọi đảo nền đen. Kính mờ: đảo đang hiện nội dung và bảng mở rộng dùng nền kính mờ có viền sáng; nếu máy hỗ trợ, bảng mở rộng làm nhòe thật phần màn hình phía sau. Viên thuốc nghỉ quanh camera luôn màu đen.</string>
     <string name="island_power_use">Tiêu thụ pin</string>
     <string name="island_ram_percent_short">%1$d%% RAM</string>
     <string name="island_ram_title">Bộ nhớ RAM: %1$d%%</string>
@@ -220,8 +219,8 @@ Không áp dụng cho cuộc gọi, thông báo đang chạy và thông báo h�
     <string name="weather_snow">Tuyết</string>
     <string name="weather_showers">Mưa rào</string>
     <string name="weather_thunder">Dông</string>
-    <string name="app_bg_black">Đen</string>
-    <string name="app_bg_transparent">Trong suốt</string>
+    <string name="app_bg_black">Đen đặc</string>
+    <string name="app_bg_glass">Kính mờ</string>
 
     <string name="native_title">Tắt đảo có sẵn của máy</string>
     <string name="native_device">Máy của bạn: %1$s</string>
@@ -244,4 +243,5 @@ Không áp dụng cho cuộc gọi, thông báo đang chạy và thông báo h�
     <string name="native_huawei_steps">Mở Cài đặt, tìm “Live View” hoặc “实况窗” (thường nằm trong Thông báo &amp; thanh trạng thái) rồi tắt.</string>
     <string name="native_transsion">Dynamic Bar / Dynamic Port</string>
     <string name="native_transsion_steps">Mở Cài đặt, tìm “Dynamic Bar” hoặc “Dynamic Port” (thường nằm trong Tính năng đặc biệt) rồi tắt.</string>
+    <string name="island_notif_expand">Chạm để xem đầy đủ</string>
 </resources>

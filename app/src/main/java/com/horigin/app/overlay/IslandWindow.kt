@@ -119,6 +119,16 @@ class IslandWindow(private val windowContext: Context) : IslandActions {
 
     /** Re-measures the display (status bar, cutout); cheap, and a no-op when nothing changed. */
     fun refreshGeometry() {
+        // Some ROMs drop overlay windows (e.g. when a game mode starts); put it back if that happened.
+        val view = root
+        if (view != null && !view.isAttachedToWindow && view.parent == null) {
+            DebugLog.log("Island", "window was removed by the system, adding it again")
+            try {
+                wm.addView(view, params)
+            } catch (e: RuntimeException) {
+                DebugLog.log("Island", "re-adding failed: ${e.javaClass.simpleName}")
+            }
+        }
         last?.let { update(it) }
     }
 
@@ -146,10 +156,12 @@ class IslandWindow(private val windowContext: Context) : IslandActions {
             DebugLog.log("Geo", geo.debug)
         }
 
+        val ringing = (IslandManager.current(IslandKind.CALL) as? IslandContent.Call)?.incoming == true
         val reason = when {
             !input.screenOn -> "screen off"
             // The phone's own call screen takes over; the island steps aside until the call ends.
-            input.s.hideInCall && (input.inCall || IslandManager.current(IslandKind.CALL) != null) ->
+            // A ringing call is shown (with Answer / Decline); the island hides once it is answered.
+            input.s.hideInCall && !ringing && (input.inCall || IslandManager.current(IslandKind.CALL) != null) ->
                 "in call (setting on)"
             geo.landscape && input.s.hideInLandscape -> "landscape (setting on)"
             input.fullscreen && input.s.hideInFullscreen && input.ui.primary?.kind != IslandKind.CALL ->

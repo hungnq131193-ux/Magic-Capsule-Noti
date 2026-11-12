@@ -13,6 +13,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.runtime.MutableFloatState
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.draw.rotate
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
@@ -149,6 +150,7 @@ private val LocalSizer = staticCompositionLocalOf { false }
 private val Green = Color(0xFF34C759)
 private val Blue = Color(0xFF2D9CFF)
 private val Purple = Color(0xFF7B5CFF)
+private val Amber = Color(0xFFFFB65E)
 private val Yellow = Color(0xFFFFCC00)
 private val Red = Color(0xFFFF3B30)
 
@@ -456,6 +458,11 @@ private fun Modifier.islandGestures(
                 locked -> Unit
                 // Notification: the phone's own banner shows the message; the capsule opens the app.
                 p is IslandContent.Notif -> actions.onNotifTap(p)
+                // Opened call card: a tap outside its buttons goes to the call app.
+                p is IslandContent.Call && IslandManager.uiState.value.expanded -> {
+                    IslandManager.setExpanded(false)
+                    actions.send(p.contentIntent)
+                }
                 // Opened music panel: a tap outside its buttons goes to the app that is playing.
                 p is IslandContent.Media && IslandManager.uiState.value.expanded -> actions.openMediaApp()
                 else -> IslandManager.toggleExpanded()
@@ -553,7 +560,7 @@ private fun Compact(primary: IslandContent?, geo: Geometry, hasBubble: Boolean) 
             maxWidth = wide,
             height = h,
             gap = gap,
-            left = { IconAndText(primary.icon, primary.name, inner) },
+            left = { IconAndText(primary.avatar ?: primary.icon, primary.name, inner) },
             right = {
                 if (primary.sinceMs != null) {
                     PillValue(callTimer(primary.sinceMs), Green)
@@ -1018,18 +1025,36 @@ private fun CallPanel(call: IslandContent.Call, actions: IslandActions) {
         actions.send(intent)
     }
     val timer = call.sinceMs?.let { callTimer(it) }
+    val status = when {
+        call.incoming && call.app.isNotEmpty() -> stringResource(R.string.island_call_incoming_app, call.app)
+        call.incoming -> stringResource(R.string.island_call_incoming)
+        timer != null -> timer
+        else -> call.subtitle.ifEmpty { call.app }
+    }
     PanelRow(
-        title = call.name,
-        subtitle = timer ?: call.subtitle,
-        subtitleColor = if (timer != null) Green else null,
+        title = call.name.ifEmpty { call.app },
+        subtitle = status,
+        subtitleColor = if (call.incoming) Amber else if (timer != null) Green else null,
         trailing = {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (call.decline != null) RoundCallButton(Red) { act(call.decline) }
-                if (call.hangUp != null) RoundCallButton(Red) { act(call.hangUp) }
-                if (call.answer != null) RoundCallButton(Green) { act(call.answer) }
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                if (call.decline != null) RoundCallButton(Red, 135f) { act(call.decline) }
+                if (call.hangUp != null && !call.incoming) RoundCallButton(Red, 135f) { act(call.hangUp) }
+                if (call.answer != null && call.incoming) RoundCallButton(Green, 0f) { act(call.answer) }
             }
         },
-    ) { AppIcon(call.icon, 52.dp) }
+    ) {
+        val avatar = call.avatar
+        if (avatar != null) {
+            Image(
+                bitmap = avatar.asImageBitmap(),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)),
+            )
+        } else {
+            AppIcon(call.icon, 52.dp)
+        }
+    }
     if (call.otherActions.isNotEmpty()) {
         Spacer(Modifier.height(12.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
@@ -1048,13 +1073,14 @@ private fun CallPanel(call: IslandContent.Call, actions: IslandActions) {
     }
 }
 
+/** Round call button; the handset is turned 135 degrees for Decline / Hang up. */
 @Composable
-private fun RoundCallButton(color: Color, onClick: () -> Unit) {
+private fun RoundCallButton(color: Color, rotation: Float, onClick: () -> Unit) {
     Box(
-        Modifier.size(46.dp).clip(CircleShape).background(color).clickable(onClick = onClick),
+        Modifier.size(50.dp).clip(CircleShape).background(color).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        GlyphIcon(Glyph.PHONE, Modifier.size(24.dp), Color.White)
+        GlyphIcon(Glyph.PHONE, Modifier.size(24.dp).rotate(rotation), Color.White)
     }
 }
 

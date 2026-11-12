@@ -264,3 +264,20 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
   mỗi 2 giây khi màn hình sáng. Lưu ý: một số app có thể đặt MODE_IN_COMMUNICATION cả khi ghi âm tin nhắn thoại.
 - Không thử trên máy ảo (theo yêu cầu của người dùng). Chưa xác nhận trên thiết bị.
 - Gửi Telegram: H-Origin-v0.4.5-43.apk, kiểm chứng ALL PASS.
+
+## 2026-11-12 — v0.4.6 (đọc mã Call Island người dùng gửi + lỗi toàn màn hình)
+- Call Island (zip người dùng gửi, chỉ đọc, không chạy) có hai chế độ: TYPE_ACCESSIBILITY_OVERLAY (Trợ năng) và
+  TYPE_APPLICATION_OVERLAY + NotificationListener (không cần Trợ năng). Ở chế độ không Trợ năng, cuộc gọi đến tự bung thẻ
+  dưới thanh trạng thái với ảnh, tên, nút Từ chối/Nghe, lấy từ thông báo cuộc gọi (CallStyle intents, `android.callType`,
+  `android.callPerson`, dự phòng theo nhãn nút). Việc ẩn khi đang ở màn hình gọi của Messenger/Zalo dùng quyền
+  Truy cập dữ liệu sử dụng (PACKAGE_USAGE_STATS) — H Origin không làm phần này (đã có "Ẩn khi đang gọi" theo chế độ âm thanh).
+- Áp dụng cho H Origin (không Trợ năng, R1 giữ nguyên): nhận `android.callType` (1 đổ chuông, 2 đang gọi, 3 sàng lọc),
+  ảnh người gọi từ `android.callPerson` / largeIcon, nhận nút theo nhãn tiếng Việt/Anh khi app không dùng CallStyle.
+  Cuộc gọi đến mới → tự mở thẻ full ngang (ảnh, tên, "Cuộc gọi đến • app", nút đỏ Từ chối, nút xanh Nghe); bấm Nghe/Từ chối
+  gửi PendingIntent của app gọi rồi thu thẻ; chạm tên/ảnh mở app gọi. "Ẩn khi đang gọi" không ẩn lúc đang đổ chuông.
+- Toàn màn hình: không tìm thấy lỗi trong logic (khi tắt "Ẩn khi toàn màn hình" đảo không bị app ẩn). Nguyên nhân khả dĩ:
+  (a) từ Android 12, app có thể dùng quyền HIDE_OVERLAY_WINDOWS để hệ thống giấu mọi lớp phủ của app khác khi app đó
+  đang mở (trình phát video, game, ngân hàng) — chỉ lớp phủ Trợ năng tránh được; (b) chế độ game của ROM chặn cửa sổ nổi;
+  (c) viên thuốc nghỉ màu đen nằm trên vùng đen của video nên trông như không có. Thêm chẩn đoán: bộ dò toàn màn hình luôn
+  chạy để nhật ký ghi "Fullscreen: fullscreen=…" và "Island: shown/hidden …"; cửa sổ bị hệ thống gỡ thì tự gắn lại (kiểm 3 giây/lần).
+- Không thử trên máy ảo (theo yêu cầu của người dùng).

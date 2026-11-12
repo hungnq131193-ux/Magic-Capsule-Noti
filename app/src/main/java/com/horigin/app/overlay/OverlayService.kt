@@ -55,7 +55,6 @@ class OverlayService : Service() {
     private var window: IslandWindow? = null
     private var detector: FullscreenDetector? = null
     private var battery: BatterySource? = null
-    private var detectorOn = false
     private var notification: Notification? = null
     private var micRequested = false
     private var modeListener: Any? = null
@@ -106,7 +105,8 @@ class OverlayService : Service() {
             return
         }
         window = island
-        detector = FullscreenDetector(windowContext)
+        // Always on, so the log shows the fullscreen state; the setting only decides about hiding.
+        detector = FullscreenDetector(windowContext).also { it.attach() }
         battery = BatterySource(this).also { it.start() }
         ContextCompat.registerReceiver(
             this,
@@ -123,10 +123,6 @@ class OverlayService : Service() {
         scope.launch {
             AppSettings.state.collect { s ->
                 IslandManager.dualEnabled.value = s.dualIsland
-                if (s.hideInFullscreen != detectorOn) {
-                    detectorOn = s.hideInFullscreen
-                    if (detectorOn) detector?.attach() else detector?.detach()
-                }
                 if (!s.musicEnabled) IslandManager.hide(IslandKind.MEDIA) else MediaSource.refresh()
                 if (!s.chargeEnabled) IslandManager.hide(IslandKind.CHARGE)
                 if (!s.notifEnabled) IslandManager.hide(IslandKind.NOTIF)

@@ -123,7 +123,7 @@
     <string name="feat_section_islands">Các loại đảo</string>
     <string name="feat_section_behavior">Hành vi</string>
     <string name="feat_call">Đảo cuộc gọi</string>
-    <string name="feat_call_desc">Cuộc gọi thường và cuộc gọi Zalo, Messenger… (ứng dụng dùng chuẩn thông báo cuộc gọi). Có nút Nghe/Từ chối/Kết thúc.</string>
+    <string name="feat_call_desc">Cuộc gọi đến (điện thoại, Zalo, Messenger… nếu ứng dụng dùng thông báo cuộc gọi chuẩn): đảo tự bung thẻ full ngang có ảnh, tên người gọi và nút Từ chối / Nghe. Chạm vào tên để mở ứng dụng gọi.</string>
     <string name="feat_progress">Đảo tải lên/tải xuống</string>
     <string name="feat_progress_desc">Hiện phần trăm của thông báo có thanh tiến trình; xong thì báo “Hoàn tất”.</string>
     <string name="feat_ram">RAM trên đảo</string>
@@ -245,5 +245,7 @@ Không áp dụng cho cuộc gọi, thông báo đang chạy và thông báo h�
     <string name="notif_hidden_title">Thông báo mới</string>
     <string name="notif_hidden_text">Android ẩn nội dung thông báo nhạy cảm (mã OTP…) với ứng dụng bên ngoài. Chạm để mở ứng dụng xem.</string>
     <string name="feat_in_call">Ẩn khi đang gọi</string>
-    <string name="feat_in_call_desc">Tự ẩn đảo trong cuộc gọi điện thoại và cuộc gọi qua ứng dụng (Zalo, Messenger, WhatsApp…), hiện lại khi cuộc gọi kết thúc.</string>
+    <string name="feat_in_call_desc">Sau khi nghe máy, đảo tự ẩn trong suốt cuộc gọi (điện thoại và Zalo, Messenger, WhatsApp…), hiện lại khi cuộc gọi kết thúc. Lúc đang đổ chuông, thẻ cuộc gọi đến vẫn hiện.</string>
+    <string name="island_call_incoming">Cuộc gọi đến</string>
+    <string name="island_call_incoming_app">Cuộc gọi đến • %1$s</string>
 </resources>

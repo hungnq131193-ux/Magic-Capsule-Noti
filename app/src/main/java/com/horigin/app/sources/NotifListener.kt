@@ -57,7 +57,20 @@ class NotifListener : NotificationListenerService() {
         }
 
         if (isCall(n)) {
-            if (s.callEnabled) IslandManager.show(callContent(sbn, n))
+            if (s.callEnabled) {
+                val call = callContent(sbn, n)
+                val before = IslandManager.current(IslandKind.CALL) as? IslandContent.Call
+                IslandManager.show(call)
+                // A new incoming call opens its card straight away (caller, Decline, Answer); once it
+                // is answered the card closes (and the island steps aside if "hide in calls" is on).
+                if (call.incoming && (before == null || before.key != call.key || !before.incoming)) {
+                    IslandManager.setExpanded(true)
+                } else if (!call.incoming && before?.incoming == true) {
+                    IslandManager.setExpanded(false)
+                }
+                DebugLog.log("Call", "notification incoming=${call.incoming} answer=${call.answer != null} " +
+                    "decline=${call.decline != null} hangUp=${call.hangUp != null}")
+            }
             return
         }
         if (extras.containsKey(Notification.EXTRA_MEDIA_SESSION)) return
@@ -177,7 +190,8 @@ class NotifListener : NotificationListenerService() {
 
     private fun isCall(n: Notification): Boolean =
         n.category == Notification.CATEGORY_CALL ||
-            n.extras.getString(Notification.EXTRA_TEMPLATE) == CALL_STYLE_TEMPLATE
+            n.extras.getString(Notification.EXTRA_TEMPLATE) == CALL_STYLE_TEMPLATE ||
+            n.extras.getInt(EXTRA_CALL_TYPE, 0) in 1..3
 
     private fun callContent(sbn: StatusBarNotification, n: Notification): IslandContent.Call {
         val extras = n.extras
@@ -186,27 +200,69 @@ class NotifListener : NotificationListenerService() {
         } catch (e: RuntimeException) {
             null
         }
-        val answer = intent(EXTRA_ANSWER_INTENT)
-        val decline = intent(EXTRA_DECLINE_INTENT)
-        val hangUp = intent(EXTRA_HANG_UP_INTENT)
-        val others = if (answer == null && decline == null && hangUp == null) {
-            n.actions.orEmpty().filter { it.actionIntent != null && !it.title.isNullOrBlank() }.take(3)
-                .map { IslandContent.CallAction(it.title.toString(), it.actionIntent) }
-        } else {
-            emptyList()
+        // CallStyle intents first: they work whatever language the buttons are labelled in.
+        var answer = intent(EXTRA_ANSWER_INTENT)
+        var decline = intent(EXTRA_DECLINE_INTENT)
+        var hangUp = intent(EXTRA_HANG_UP_INTENT)
+        // Apps that do not use CallStyle: recognise their call buttons by label (buttons only,
+        // never the message text). Reply-style buttons with text input are skipped.
+        val unknown = ArrayList<IslandContent.CallAction>()
+        for (a in n.actions.orEmpty()) {
+            val pi = a.actionIntent ?: continue
+            if (a.remoteInputs != null) continue
+            val label = a.title?.toString().orEmpty()
+            when (callActionKind(label)) {
+                ACTION_ANSWER -> if (answer == null) answer = pi
+                ACTION_DECLINE -> if (decline == null) decline = pi
+                ACTION_END -> if (hangUp == null) hangUp = pi
+                else -> if (label.isNotBlank()) unknown.add(IslandContent.CallAction(label, pi))
+            }
         }
-        val chronometer = extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER, false)
+        val chronometer = extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER, false) &&
+            !extras.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN, false)
+        // android.callType: 1 incoming, 2 ongoing, 3 screening. Without it: an Answer button and no
+        // Hang-up button means it is still ringing.
+        val callType = extras.getInt(EXTRA_CALL_TYPE, 0)
+        val incoming = callType == 1 || (callType == 0 && answer != null && hangUp == null && !chronometer)
+        val person = try {
+            BundleCompat.getParcelable(extras, EXTRA_CALL_PERSON, android.app.Person::class.java)
+        } catch (e: RuntimeException) {
+            null
+        }
+        val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty().trim()
+        val name = person?.name?.toString()?.trim()?.takeIf { it.isNotEmpty() } ?: title
+        val avatar = (person?.icon ?: n.getLargeIcon())?.let { iconBitmap(it) }
         return IslandContent.Call(
             key = sbn.key,
             icon = appIcon(sbn.packageName),
-            name = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty().trim(),
+            name = name.take(120),
             subtitle = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty().trim(),
-            sinceMs = if (chronometer && n.`when` > 0) n.`when` else null,
+            sinceMs = if (chronometer && n.`when` > 0 && !incoming) n.`when` else null,
             answer = answer,
             decline = decline,
             hangUp = hangUp,
-            otherActions = others,
+            otherActions = if (answer == null && decline == null && hangUp == null) unknown.take(3) else emptyList(),
+            incoming = incoming,
+            avatar = avatar,
+            app = appLabel(sbn.packageName),
+            contentIntent = n.contentIntent,
         )
+    }
+
+    private fun callActionKind(label: String): Int {
+        val t = label.trim().lowercase()
+        return when {
+            listOf("decline", "reject", "từ chối").any { t.contains(it) } -> ACTION_DECLINE
+            listOf("hang up", "end call", "kết thúc", "cúp máy", "ngắt").any { t.contains(it) } -> ACTION_END
+            listOf("answer", "accept", "trả lời", "chấp nhận", "nghe", "nhận").any { t.contains(it) } -> ACTION_ANSWER
+            else -> 0
+        }
+    }
+
+    private fun iconBitmap(icon: android.graphics.drawable.Icon): Bitmap? = try {
+        icon.loadDrawable(this)?.toBitmap(ICON_PX, ICON_PX)
+    } catch (e: Exception) {
+        null
     }
 
     /** The placeholder text the system puts in place of sensitive notification content. */
@@ -247,6 +303,11 @@ class NotifListener : NotificationListenerService() {
         private const val EXTRA_ANSWER_INTENT = "android.answerIntent"
         private const val EXTRA_DECLINE_INTENT = "android.declineIntent"
         private const val EXTRA_HANG_UP_INTENT = "android.hangUpIntent"
+        private const val EXTRA_CALL_TYPE = "android.callType"
+        private const val EXTRA_CALL_PERSON = "android.callPerson"
+        private const val ACTION_ANSWER = 1
+        private const val ACTION_DECLINE = 2
+        private const val ACTION_END = 3
 
         // Used when the system string cannot be read: the English and Vietnamese placeholders.
         private val REDACTED_FALLBACKS = listOf(

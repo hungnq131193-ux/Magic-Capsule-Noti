@@ -43,6 +43,12 @@ sealed class IslandContent {
         val hangUp: PendingIntent?,
         /** Used when the notification does not expose CallStyle intents. */
         val otherActions: List<CallAction>,
+        /** Ringing, not answered yet. */
+        val incoming: Boolean = false,
+        /** Caller's picture when the app provides one. */
+        val avatar: Bitmap? = null,
+        val app: String = "",
+        val contentIntent: PendingIntent? = null,
     ) : IslandContent() {
         override val kind get() = IslandKind.CALL
     }

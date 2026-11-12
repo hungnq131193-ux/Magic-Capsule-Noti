@@ -282,3 +282,17 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
   chạy để nhật ký ghi "Fullscreen: fullscreen=…" và "Island: shown/hidden …"; cửa sổ bị hệ thống gỡ thì tự gắn lại (kiểm 3 giây/lần).
 - Không thử trên máy ảo (theo yêu cầu của người dùng).
 - Gửi Telegram: H-Origin-v0.4.6-45.apk, kiểm chứng ALL PASS.
+
+## 2026-11-12 — v0.4.7 (3 phản hồi)
+- Cuộc gọi tách đảo và thẻ: khi mở (cuộc gọi đến tự mở), đảo giữ nguyên kích thước/vị trí quanh camera, thẻ cuộc gọi
+  là khối riêng ngay dưới thanh trạng thái (+8dp), full ngang, nền đặc #0F1013, không viền, không lớp sương; trượt xuống
+  + hiện dần (spring). Chạm đảo → thu thẻ; chạm thân thẻ → mở app gọi; nút Nghe/Từ chối như trước.
+- Icon cuộc gọi: dùng đường vẽ Material Icons (Apache 2.0) — "call" (ống nghe dựng, nút xanh) để nghe và "call_end"
+  (ống nghe úp nằm ngang, nút đỏ) để từ chối/dập máy. Viên nang cuộc gọi và bong bóng dùng icon nghe màu xanh.
+- Facebook "bấm được mà không thấy": cửa sổ có mặt (nhận chạm) nhưng nội dung không thấy. Nguyên nhân khả dĩ: (a) chế độ
+  trong suốt + viên nang nghỉ = không vẽ gì; (b) có nội dung nhưng chữ trắng (theo hình nền tối) trên thanh trên màu trắng
+  của Facebook. Sửa (b): thêm quyền tùy chọn Truy cập dữ liệu sử dụng (PACKAGE_USAGE_STATS, người dùng tự cấp) để biết app
+  đang mở: toàn màn hình → chữ trắng; app khác màn hình chính → theo chế độ sáng/tối hệ thống; màn hình chính/không rõ →
+  theo hình nền. Chỉ hỏi sự kiện mỗi 1,5 giây khi màn hình sáng và đang dùng nền trong suốt; chỉ giữ tên gói trong RAM,
+  nhật ký không ghi tên app. Viền mờ quanh chữ đậm hơn (85%/80%). (a) là bản chất của chế độ trong suốt, ghi rõ trong mô tả.
+- Không thử trên máy ảo (theo yêu cầu của người dùng).

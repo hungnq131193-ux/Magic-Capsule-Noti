@@ -29,6 +29,7 @@ import com.horigin.app.core.IslandKind
 import com.horigin.app.core.IslandManager
 import com.horigin.app.core.PermissionChecker
 import com.horigin.app.sources.BatterySource
+import com.horigin.app.sources.ForegroundApp
 import com.horigin.app.core.IslandContent
 import com.horigin.app.sources.MediaSource
 import com.horigin.app.sources.NoiseSource
@@ -58,6 +59,10 @@ class OverlayService : Service() {
     private var notification: Notification? = null
     private var micRequested = false
     private var modeListener: Any? = null
+    private var wallpaperLight = false
+    private var foreground: String? = null
+    private var backgroundReason = ""
+    private val homePackage: String? by lazy { ForegroundApp.homePackage(this) }
     private val wallpaperListener = WallpaperManager.OnColorsChangedListener { _, _ -> updateBackground() }
 
     private data class InfoInputs(
@@ -204,6 +209,28 @@ class OverlayService : Service() {
         } catch (e: RuntimeException) {
             DebugLog.log("Background", "wallpaper listener failed: ${e.javaClass.simpleName}")
         }
+        // The text colour of a transparent capsule also depends on the front app and on fullscreen.
+        scope.launch { IslandManager.fullscreen.collect { recomputeBackground() } }
+        scope.launch {
+            combine(AppSettings.state, IslandManager.screenOn) { st, on -> on && (st.bgColor ushr 24) == 0 }
+                .distinctUntilChanged()
+                .collectLatest { watch ->
+                    if (!watch) {
+                        foreground = null
+                        ForegroundApp.clear()
+                        recomputeBackground()
+                        return@collectLatest
+                    }
+                    while (true) {
+                        val front = ForegroundApp.current(this@OverlayService)
+                        if (front != foreground) {
+                            foreground = front
+                            recomputeBackground()
+                        }
+                        delay(FOREGROUND_POLL_MS)
+                    }
+                }
+        }
         // Calls: the audio mode is IN_CALL for phone calls and IN_COMMUNICATION for app calls
         // (Zalo, Messenger, WhatsApp...). No permission is needed to read it.
         if (Build.VERSION.SDK_INT >= 31) {
@@ -268,9 +295,32 @@ class OverlayService : Service() {
                     colors.primaryColor.luminance() > 0.6f
             else -> colors.primaryColor.luminance() > 0.5f
         }
-        if (IslandManager.lightBackground.value != light) {
+        wallpaperLight = light
+        recomputeBackground()
+    }
+
+    /**
+     * What is behind the island:
+     * - fullscreen (videos, games): treated as dark;
+     * - another app in front (known only with Usage access): light unless the phone is in dark mode,
+     *   since app top bars follow the system theme;
+     * - home screen, or front app unknown: the wallpaper's brightness.
+     */
+    private fun recomputeBackground() {
+        val dark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+        val front = foreground
+        val home = homePackage
+        val (light, why) = when {
+            IslandManager.fullscreen.value -> false to "fullscreen"
+            front != null && front != home -> !dark to "app (dark mode=$dark)"
+            front != null -> wallpaperLight to "home screen wallpaper"
+            else -> wallpaperLight to "wallpaper (front app unknown)"
+        }
+        if (IslandManager.lightBackground.value != light || why != backgroundReason) {
             IslandManager.lightBackground.value = light
-            DebugLog.log("Background", "light=$light (wallpaper colours ${if (colors == null) "unavailable" else "read"})")
+            backgroundReason = why
+            DebugLog.log("Background", "light=$light from $why")
         }
     }
 
@@ -371,6 +421,7 @@ class OverlayService : Service() {
         private const val NOTIFICATION_ID = 1
         private const val REMEASURE_MS = 3000L
         private const val CALL_POLL_MS = 2000L
+        private const val FOREGROUND_POLL_MS = 1500L
 
         private val _running = MutableStateFlow(false)
         val running: StateFlow<Boolean> = _running

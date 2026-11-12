@@ -39,6 +39,7 @@ import com.horigin.app.R
 import com.horigin.app.core.PermissionChecker
 import com.horigin.app.oem.NativeIsland
 import com.horigin.app.oem.OemIntents
+import com.horigin.app.sources.ForegroundApp
 import com.horigin.app.sources.NoiseSource
 import com.horigin.app.overlay.ui.Glyph
 import com.horigin.app.overlay.ui.GlyphIcon
@@ -94,6 +95,11 @@ fun PermissionWizard(resumeTick: Int) {
 
     Step(R.string.perm_autostart, R.string.perm_autostart_desc, granted = null) {
         OemIntents.openAutoStart(context)
+    }
+
+    val usage = remember(key) { ForegroundApp.hasAccess(context) }
+    Step(R.string.perm_usage, R.string.perm_usage_desc, usage) {
+        OemIntents.startOrDetails(context, Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
     }
 
     Step(R.string.perm_post, R.string.perm_post_desc, post) {

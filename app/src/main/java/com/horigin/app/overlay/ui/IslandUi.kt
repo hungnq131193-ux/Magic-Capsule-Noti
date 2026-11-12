@@ -14,6 +14,9 @@ import androidx.compose.runtime.MutableFloatState
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.foundation.layout.offset
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
@@ -180,13 +183,20 @@ fun IslandRoot(geo: Geometry, actions: IslandActions) {
         val transparent = (settings.bgColor ushr 24) == 0
         // A soft halo in the opposite colour keeps transparent-capsule text readable even where the
         // guess about the background is wrong (e.g. a white app bar over a dark wallpaper).
-        val halo = if (lightBackground) Color.White.copy(alpha = 0.75f) else Color.Black.copy(alpha = 0.65f)
+        val halo = if (lightBackground) Color.White.copy(alpha = 0.85f) else Color.Black.copy(alpha = 0.80f)
         val baseText = LocalTextStyle.current
-        val capsuleText = if (transparent) baseText.copy(shadow = Shadow(halo, Offset.Zero, 10f)) else baseText
+        val capsuleText = if (transparent) baseText.copy(shadow = Shadow(halo, Offset.Zero, 12f)) else baseText
         CompositionLocalProvider(
             LocalStyle provides islandStyle(settings, lightBackground),
             LocalTextStyle provides capsuleText,
         ) {
+            val call = ui.primary as? IslandContent.Call
+            // An opened call is not a bigger island: the island stays as it is around the camera and
+            // the call card appears on its own just below it.
+            if (ui.expanded && call != null) {
+                CallSplit(call, geo, actions)
+                return@CompositionLocalProvider
+            }
             Row(verticalAlignment = Alignment.Top) {
                 val primaryState = rememberUpdatedState(ui.primary)
                 val settingsState = rememberUpdatedState(settings)
@@ -565,7 +575,7 @@ private fun Compact(primary: IslandContent?, geo: Geometry, hasBubble: Boolean) 
                 if (primary.sinceMs != null) {
                     PillValue(callTimer(primary.sinceMs), Green)
                 } else {
-                    GlyphIcon(Glyph.PHONE, Modifier.size(inner * 0.8f), Green)
+                    CallIcon(R.drawable.ic_call_answer, Green, inner * 0.72f)
                 }
             },
         )
@@ -786,7 +796,7 @@ private fun Bubble(content: IslandContent, geo: Geometry) {
             is IslandContent.Charge ->
                 GlyphIcon(Glyph.BOLT, Modifier.size(inner * 0.8f), if (content.charging) Green else style.dim)
             is IslandContent.Notif -> AppIcon(content.icon, inner)
-            is IslandContent.Call -> GlyphIcon(Glyph.PHONE, Modifier.size(inner * 0.8f), Green)
+            is IslandContent.Call -> CallIcon(R.drawable.ic_call_answer, Green, inner * 0.72f)
             is IslandContent.Progress ->
                 if (content.done) AppIcon(content.icon, inner) else Ring(content.percent / 100f, Modifier.size(inner * 0.8f))
             is IslandContent.Info -> if (content.weather != null && content.ramUsedBytes == null && !content.showDb) {
@@ -1037,9 +1047,9 @@ private fun CallPanel(call: IslandContent.Call, actions: IslandActions) {
         subtitleColor = if (call.incoming) Amber else if (timer != null) Green else null,
         trailing = {
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                if (call.decline != null) RoundCallButton(Red, 135f) { act(call.decline) }
-                if (call.hangUp != null && !call.incoming) RoundCallButton(Red, 135f) { act(call.hangUp) }
-                if (call.answer != null && call.incoming) RoundCallButton(Green, 0f) { act(call.answer) }
+                if (call.decline != null) RoundCallButton(Red, R.drawable.ic_call_end) { act(call.decline) }
+                if (call.hangUp != null && !call.incoming) RoundCallButton(Red, R.drawable.ic_call_end) { act(call.hangUp) }
+                if (call.answer != null && call.incoming) RoundCallButton(Green, R.drawable.ic_call_answer) { act(call.answer) }
             }
         },
     ) {
@@ -1073,16 +1083,88 @@ private fun CallPanel(call: IslandContent.Call, actions: IslandActions) {
     }
 }
 
-/** Round call button; the handset is turned 135 degrees for Decline / Hang up. */
+/** Round call button: red with the face-down handset to hang up, green with the upright one to answer. */
 @Composable
-private fun RoundCallButton(color: Color, rotation: Float, onClick: () -> Unit) {
+private fun RoundCallButton(color: Color, icon: Int, onClick: () -> Unit) {
     Box(
-        Modifier.size(50.dp).clip(CircleShape).background(color).clickable(onClick = onClick),
+        Modifier.size(52.dp).clip(CircleShape).background(color).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        GlyphIcon(Glyph.PHONE, Modifier.size(24.dp).rotate(rotation), Color.White)
+        CallIcon(icon, Color.White, 28.dp)
     }
 }
+
+@Composable
+private fun CallIcon(icon: Int, tint: Color, size: Dp) {
+    Image(
+        painter = painterResource(icon),
+        contentDescription = null,
+        colorFilter = ColorFilter.tint(tint),
+        modifier = Modifier.size(size),
+    )
+}
+
+/**
+ * Opened call: the island keeps its place and size around the camera, and a separate call card
+ * (solid, crisp, no rim) slides down just below the status bar.
+ */
+@Composable
+private fun CallSplit(call: IslandContent.Call, geo: Geometry, actions: IslandActions) {
+    val density = LocalDensity.current
+    val screenW = with(density) { geo.screenWPx.toDp() }
+    // The window is centred on the screen while open; this puts the island back on the camera.
+    val shift = with(density) { geo.xPx.toDp() }
+    val belowBar = with(density) { maxOf(geo.statusBarPx - geo.yPx - geo.hPx, 0).toDp() } + 8.dp
+    val capsuleStyle = LocalStyle.current
+    val appear = remember(call.key) { Animatable(0f) }
+    LaunchedEffect(call.key) { appear.animateTo(1f, spring(dampingRatio = 0.82f, stiffness = 520f)) }
+    Column(Modifier.width(screenW - 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            Modifier
+                .offset(x = shift)
+                .clip(RoundedCornerShape(with(density) { geo.cornerPx.toDp() }))
+                .background(capsuleStyle.background)
+                .pointerInput(Unit) { detectTapGestures { IslandManager.setExpanded(false) } },
+        ) {
+            Compact(call, geo, hasBubble = false)
+        }
+        Spacer(Modifier.height(belowBar))
+        val cardStyle = capsuleStyle.copy(
+            content = Color.White,
+            dim = Color.White.copy(alpha = 0.66f),
+            track = Color.White.copy(alpha = 0.18f),
+        )
+        CompositionLocalProvider(
+            LocalStyle provides cardStyle,
+            LocalTextStyle provides LocalTextStyle.current.copy(shadow = null),
+        ) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .graphicsLayer {
+                        val t = appear.value
+                        alpha = t.coerceIn(0f, 1f)
+                        translationY = (1f - t) * -28.dp.toPx()
+                        scaleX = 0.94f + 0.06f * t
+                        scaleY = 0.94f + 0.06f * t
+                    }
+                    .clip(RoundedCornerShape(30.dp))
+                    .background(CallCardColor)
+                    .pointerInput(call.key) {
+                        detectTapGestures {
+                            IslandManager.setExpanded(false)
+                            actions.send(call.contentIntent)
+                        }
+                    }
+                    .padding(horizontal = 18.dp, vertical = 16.dp),
+            ) {
+                Column { CallPanel(call, actions) }
+            }
+        }
+    }
+}
+
+private val CallCardColor = Color(0xFF0F1013)
 
 @Composable
 private fun ProgressPanel(progress: IslandContent.Progress) {

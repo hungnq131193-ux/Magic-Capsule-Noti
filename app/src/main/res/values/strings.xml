@@ -183,7 +183,7 @@ Không áp dụng cho cuộc gọi, thông báo đang chạy và thông báo h�
     <string name="app_theme_light">Sáng</string>
     <string name="app_theme_dark">Tối</string>
     <string name="island_notif_open">Chạm lần nữa để mở ứng dụng</string>
-    <string name="app_glass_desc">Áp dụng cho viên nang: nền đen đặc hoặc không có nền. Ở chế độ trong suốt, màu chữ tự đổi ngược với nền phía sau (theo độ sáng của hình nền), kèm viền mờ để luôn đọc được. Khi mở đảo ra, bảng luôn full ngang và là kính mờ.</string>
+    <string name="app_glass_desc">Áp dụng cho viên nang: nền đen đặc hoặc không có nền. Ở chế độ trong suốt, viên nang lúc nghỉ không có gì để hiện nên sẽ vô hình; màu chữ tự đổi theo nền (hình nền ở màn hình chính; ứng dụng đang mở nếu cấp quyền Truy cập dữ liệu sử dụng; luôn chữ trắng khi toàn màn hình). Khi mở đảo ra, bảng luôn full ngang và là kính mờ.</string>
     <string name="island_power_use">Tiêu thụ pin</string>
     <string name="island_ram_percent_short">%1$d%% RAM</string>
     <string name="island_ram_title">Bộ nhớ RAM: %1$d%%</string>
@@ -248,4 +248,6 @@ Không áp dụng cho cuộc gọi, thông báo đang chạy và thông báo h�
     <string name="feat_in_call_desc">Sau khi nghe máy, đảo tự ẩn trong suốt cuộc gọi (điện thoại và Zalo, Messenger, WhatsApp…), hiện lại khi cuộc gọi kết thúc. Lúc đang đổ chuông, thẻ cuộc gọi đến vẫn hiện.</string>
     <string name="island_call_incoming">Cuộc gọi đến</string>
     <string name="island_call_incoming_app">Cuộc gọi đến • %1$s</string>
+    <string name="perm_usage">Truy cập dữ liệu sử dụng (tùy chọn)</string>
+    <string name="perm_usage_desc">Cho viên nang trong suốt biết đang ở màn hình chính hay trong ứng dụng (như Facebook) để chọn màu chữ đen/trắng cho đúng. Chỉ đọc tên ứng dụng đang mở, không đọc nội dung, không lưu. Không cấp thì màu chữ theo hình nền.</string>
 </resources>

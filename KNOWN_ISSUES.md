@@ -43,3 +43,11 @@
   khi mở khóa.
 - Chặn popup trên HONOR: nhật ký chỉ có "notification from an app that is not selected" → trong lúc thử chưa có
   thông báo nào đến từ ứng dụng nằm trong danh sách đã chọn (hoặc danh sách trống). Chờ nhật ký 0.2.2 (có số app đã chọn).
+
+## 0.2.3 (2026-11-12) — phản hồi HONOR BRT-AN00 với 0.2.2
+- "Mở rộng giật lag": cửa sổ WRAP_CONTENT bị đổi kích thước ở mỗi khung hình của animateContentSize. Sửa bằng
+  `PillHost`: bản sao vô hình của viên thuốc được đo ở kích thước cuối ngay lập tức, cửa sổ chỉ đổi kích thước một
+  lần mỗi chuyển động (lớn lên ngay khi mở; thu lại sau khi chuyển động thu xong). Spring không nảy để viên thuốc
+  không vượt kích thước cửa sổ. Chờ người dùng xác nhận độ mượt trên máy thật (máy ảo không đánh giá được).
+- Người dùng khẳng định trên máy họ chạm vào viên thuốc quanh camera vẫn ăn → trả hình học mặc định về như 0.2.0
+  (`extendPill` mặc định tắt, khóa lưu mới `extend_pill_v2`). Trên máy ảo AOSP thì vùng thanh trạng thái vẫn nuốt chạm.

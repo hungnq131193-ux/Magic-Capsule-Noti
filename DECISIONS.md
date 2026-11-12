@@ -98,3 +98,8 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
 - Bỏ tay nắm; thay bằng kéo dài viên thuốc xuống 12dp dưới thanh trạng thái (cài đặt `extendPill`, mặc định bật).
 - Đo lại hình học màn hình và insets mỗi 3 giây khi màn hình bật + khi ACTION_USER_PRESENT.
 - Gửi Telegram: H-Origin-v0.2.2-17.apk, kiểm chứng 10.3 ALL PASS.
+
+## 2026-11-12 — v0.2.3
+- `extendPill` mặc định tắt theo yêu cầu người dùng; hình học viên thuốc như bản 0.2.0.
+- Chuyển động kích thước: spring không nảy; độ cứng chậm/vừa/nhanh = 300 / 750 / 1500.
+- Gửi Telegram: H-Origin-v0.2.3-19.apk, kiểm chứng 10.3 ALL PASS.

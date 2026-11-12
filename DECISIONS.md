@@ -314,3 +314,7 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
 - Removed the "switch off system call window" shortcut (CallChannel) at the user's request.
 - Call card: frosted grey glass (#34363D @0.93, milky top, thin soft rim) laid out like the system heads-up the user sent: app + state line, avatar with app badge, name/subtitle, two wide glass buttons (Từ chối red / Trả lời green; ongoing: Kết thúc).
 - Sent via Telegram, SHA-256 25a8829c…dd46; not tested on emulator.
+
+## 0.5.1 (build 55) — 2026-11-12
+- User confirmed 0.5.0 is good; removed the exact background colour option (ScreenSampler, CaptureActivity, mediaProjection FGS type and permission, settings key, UI, strings). Text colour is back to wallpaper + front-app theme guessing.
+- Sent via Telegram, SHA-256 ff172eaf…0be6; not tested on emulator.

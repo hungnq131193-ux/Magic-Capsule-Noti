@@ -109,6 +109,11 @@ class IslandWindow(private val windowContext: Context) : IslandActions {
         }
     }
 
+    /** Re-measures the display (status bar, cutout); cheap, and a no-op when nothing changed. */
+    fun refreshGeometry() {
+        last?.let { update(it) }
+    }
+
     fun detach() {
         scope.cancel()
         val view = root ?: return

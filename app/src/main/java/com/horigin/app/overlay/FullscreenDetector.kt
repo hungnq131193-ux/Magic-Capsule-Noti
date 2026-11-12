@@ -33,11 +33,7 @@ class FullscreenDetector(windowContext: Context) {
             title = "HOriginInsets"
         }
         view.setOnApplyWindowInsetsListener { _, insets ->
-            val fullscreen = !insets.isVisible(WindowInsets.Type.statusBars())
-            if (IslandManager.fullscreen.value != fullscreen) {
-                IslandManager.fullscreen.value = fullscreen
-                DebugLog.log("Fullscreen", "fullscreen=$fullscreen")
-            }
+            apply(insets)
             insets
         }
         try {
@@ -45,6 +41,24 @@ class FullscreenDetector(windowContext: Context) {
             attached = true
         } catch (e: RuntimeException) {
             DebugLog.log("Fullscreen", "attach failed: ${e.javaClass.simpleName}")
+        }
+    }
+
+    /**
+     * Re-reads the current insets. Insets callbacks can be missed (e.g. when the service starts on
+     * the lock screen right after boot), so the service also calls this on unlock and periodically.
+     */
+    fun recheck() {
+        if (!attached) return
+        view.rootWindowInsets?.let { apply(it) }
+        view.requestApplyInsets()
+    }
+
+    private fun apply(insets: WindowInsets) {
+        val fullscreen = !insets.isVisible(WindowInsets.Type.statusBars())
+        if (IslandManager.fullscreen.value != fullscreen) {
+            IslandManager.fullscreen.value = fullscreen
+            DebugLog.log("Fullscreen", "fullscreen=$fullscreen")
         }
     }
 

@@ -60,6 +60,7 @@ class OverlayService : Service() {
             when (intent.action) {
                 Intent.ACTION_SCREEN_OFF -> IslandManager.screenOn.value = false
                 Intent.ACTION_SCREEN_ON -> IslandManager.screenOn.value = true
+                Intent.ACTION_USER_PRESENT -> remeasure()
             }
         }
     }
@@ -93,6 +94,7 @@ class OverlayService : Service() {
             IntentFilter().apply {
                 addAction(Intent.ACTION_SCREEN_OFF)
                 addAction(Intent.ACTION_SCREEN_ON)
+                addAction(Intent.ACTION_USER_PRESENT)
             },
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
@@ -143,6 +145,16 @@ class OverlayService : Service() {
                 }
             }
         }
+        // Display metrics and insets read on the lock screen (service started at boot) can be empty
+        // or stale and no callback is guaranteed afterwards, so re-measure while the screen is on.
+        scope.launch {
+            IslandManager.screenOn.collectLatest { on ->
+                while (on) {
+                    delay(REMEASURE_MS)
+                    remeasure()
+                }
+            }
+        }
         _running.value = true
         MasterTile.requestUpdate(this)
         DebugLog.log("Service", "started, sdk=${Build.VERSION.SDK_INT}")
@@ -158,6 +170,11 @@ class OverlayService : Service() {
             applyForeground(mic = true)
         }
         return START_STICKY
+    }
+
+    private fun remeasure() {
+        detector?.recheck()
+        window?.refreshGeometry()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -237,6 +254,7 @@ class OverlayService : Service() {
         const val ACTION_REFRESH = "com.horigin.app.action.REFRESH"
         private const val CHANNEL_ID = "island_service"
         private const val NOTIFICATION_ID = 1
+        private const val REMEASURE_MS = 3000L
 
         private val _running = MutableStateFlow(false)
         val running: StateFlow<Boolean> = _running

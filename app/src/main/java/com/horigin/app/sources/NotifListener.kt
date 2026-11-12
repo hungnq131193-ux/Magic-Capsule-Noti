@@ -57,6 +57,7 @@ class NotifListener : NotificationListenerService() {
         }
 
         if (isCall(n)) {
+            CallChannel.remember(applicationContext, sbn.packageName, n.channelId)
             if (s.callEnabled) {
                 val call = callContent(sbn, n)
                 val before = IslandManager.current(IslandKind.CALL) as? IslandContent.Call

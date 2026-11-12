@@ -144,6 +144,8 @@ class IslandWindow(private val windowContext: Context) : IslandActions {
         owner.destroy()
     }
 
+    fun currentGeometry(): Geometry = geometry.value
+
     private fun density() = windowContext.resources.displayMetrics.density
 
     private fun update(input: Inputs) {

@@ -597,6 +597,17 @@ private fun rightExtent(geo: Geometry, primary: IslandContent?): Dp {
 
 @Composable
 private fun Compact(primary: IslandContent?, geo: Geometry, hasBubble: Boolean) {
+    // Text size picked by the user (Appearance), applied only to the closed capsule.
+    val settings by AppSettings.state.collectAsState()
+    val textScale = settings.textScale
+    val density = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(density.density, textScale / 100f)) {
+        CompactContent(primary, geo, hasBubble)
+    }
+}
+
+@Composable
+private fun CompactContent(primary: IslandContent?, geo: Geometry, hasBubble: Boolean) {
     val style = LocalStyle.current
     val density = LocalDensity.current
     val w = with(density) { geo.wPx.toDp() }

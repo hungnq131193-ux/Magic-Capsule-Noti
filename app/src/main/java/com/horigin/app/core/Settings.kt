@@ -42,6 +42,8 @@ data class SettingsData(
     val widthDp: Int = 0,
     val heightDp: Int = 0,
     val cornerDp: Int = -1,
+    /** Text size in the closed capsule, percent. */
+    val textScale: Int = 100,
     // M2 features
     val callEnabled: Boolean = true,
     val progressEnabled: Boolean = true,
@@ -104,6 +106,7 @@ object AppSettings {
     private val kWidth = intPreferencesKey("width")
     private val kHeight = intPreferencesKey("height")
     private val kCorner = intPreferencesKey("corner")
+    private val kTextScale = intPreferencesKey("text_scale")
     private val kWeather = booleanPreferencesKey("weather")
     private val kWeatherPlace = stringPreferencesKey("weather_place")
     private val kWeatherLat = stringPreferencesKey("weather_lat")
@@ -186,6 +189,7 @@ object AppSettings {
             widthDp = p[kWidth] ?: d.widthDp,
             heightDp = p[kHeight] ?: d.heightDp,
             cornerDp = p[kCorner] ?: d.cornerDp,
+            textScale = (p[kTextScale] ?: d.textScale).coerceIn(70, 130),
             extendPill = p[kExtendPill] ?: d.extendPill,
             glass = p[kGlass] ?: d.glass,
             weatherEnabled = p[kWeather] ?: d.weatherEnabled,
@@ -235,6 +239,7 @@ object AppSettings {
         p[kWidth] = s.widthDp
         p[kHeight] = s.heightDp
         p[kCorner] = s.cornerDp
+        p[kTextScale] = s.textScale
         p[kExtendPill] = s.extendPill
         p[kGlass] = s.glass
         p[kWeather] = s.weatherEnabled

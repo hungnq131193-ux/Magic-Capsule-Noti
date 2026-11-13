@@ -65,6 +65,7 @@
     <string name="app_width">Chiều rộng</string>
     <string name="app_height">Chiều cao</string>
     <string name="app_corner">Bo góc</string>
+    <string name="app_text_scale">Cỡ chữ trong viên nang: %1$d%%</string>
     <string name="app_value_dp">%1$d dp</string>
     <string name="app_recenter">Căn lại theo camera</string>
 

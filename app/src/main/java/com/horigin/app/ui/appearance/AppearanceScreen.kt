@@ -96,6 +96,9 @@ fun AppearanceScreen(settings: SettingsData) {
         SettingSlider(stringResource(R.string.app_opacity, settings.opacity), settings.opacity, 30..100) {
             AppSettings.edit { copy(opacity = it) }
         }
+        SettingSlider(stringResource(R.string.app_text_scale, settings.textScale), settings.textScale, 70..130) {
+            AppSettings.edit { copy(textScale = it) }
+        }
         Text(stringResource(R.string.app_anim), style = MaterialTheme.typography.bodyMedium)
         Chips(
             listOf(R.string.app_anim_slow, R.string.app_anim_medium, R.string.app_anim_fast),

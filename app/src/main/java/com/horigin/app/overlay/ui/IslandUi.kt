@@ -69,6 +69,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Density
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
@@ -180,6 +181,25 @@ fun IslandRoot(geo: Geometry, actions: IslandActions) {
     val lightBackground by IslandManager.lightBackground.collectAsState()
     // Nothing is composed (so no animation runs) while the screen is off.
     if (!screenOn || geo.hPx <= 0) return
+    // The island is sized from the camera, so its text must not grow with the phone's font size
+    // setting (large fonts used to push the capsule into the signal and battery icons).
+    val density = LocalDensity.current
+    // Same for an enlarged "display size": never draw bigger than the phone's default scale.
+    val stable = android.util.DisplayMetrics.DENSITY_DEVICE_STABLE / 160f
+    val scale = if (stable > 0f) minOf(density.density, stable) else density.density
+    CompositionLocalProvider(LocalDensity provides Density(scale, 1f)) {
+        IslandRootContent(geo, actions, ui, settings, lightBackground)
+    }
+}
+
+@Composable
+private fun IslandRootContent(
+    geo: Geometry,
+    actions: IslandActions,
+    ui: IslandUiState,
+    settings: SettingsData,
+    lightBackground: Boolean,
+) {
     MaterialTheme(colorScheme = darkColorScheme()) {
         val transparent = (settings.bgColor ushr 24) == 0
         // A soft halo in the opposite colour keeps transparent-capsule text readable even where the

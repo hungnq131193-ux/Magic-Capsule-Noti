@@ -1,7 +1,17 @@
 package com.horigin.app.ui.home
 
 import android.os.BatteryManager
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import com.horigin.app.ui.common.glass
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.LinearProgressIndicator
@@ -43,57 +53,78 @@ fun DeviceInfoCards() {
         }
     }
 
-    InfoCard(R.string.info_device, DeviceInfo.model, DeviceInfo.device)
-    InfoCard(R.string.info_rom, DeviceInfo.rom, DeviceInfo.android)
-    InfoCard(R.string.info_cpu, DeviceInfo.cpu, stringResource(R.string.info_cores, DeviceInfo.cores, DeviceInfo.abi))
-    UsageCard(R.string.info_ram, live.ram.first, live.ram.second)
-    UsageCard(R.string.info_storage, live.storage.first, live.storage.second)
-
     val b = live.battery
-    InfoCard(
-        R.string.info_battery,
+    val batteryLine = stringResource(
+        R.string.info_battery_line,
+        b.percent,
+        stringResource(if (b.charging) R.string.island_charging else R.string.island_on_battery),
+    )
+    val batteryDetail = stringResource(
+        R.string.info_battery_detail,
+        b.temperatureC?.let { "%.1f".format(it) } ?: "--",
+        b.voltageV?.let { "%.2f".format(it) } ?: "--",
         stringResource(
-            R.string.info_battery_line,
-            b.percent,
-            stringResource(if (b.charging) R.string.island_charging else R.string.island_on_battery),
-        ),
-        stringResource(
-            R.string.info_battery_detail,
-            b.temperatureC?.let { "%.1f".format(it) } ?: "--",
-            b.voltageV?.let { "%.2f".format(it) } ?: "--",
-            stringResource(
-                when (b.health) {
-                    BatteryManager.BATTERY_HEALTH_GOOD -> R.string.info_health_good
-                    BatteryManager.BATTERY_HEALTH_UNKNOWN -> R.string.info_health_unknown
-                    else -> R.string.info_health_other
-                },
-            ),
+            when (b.health) {
+                BatteryManager.BATTERY_HEALTH_GOOD -> R.string.info_health_good
+                BatteryManager.BATTERY_HEALTH_UNKNOWN -> R.string.info_health_unknown
+                else -> R.string.info_health_other
+            },
         ),
     )
+    SectionCard {
+        InfoRow(R.string.info_device, DeviceInfo.model, DeviceInfo.device)
+        InfoRow(R.string.info_rom, DeviceInfo.rom, DeviceInfo.android)
+        InfoRow(R.string.info_cpu, DeviceInfo.cpu, stringResource(R.string.info_cores, DeviceInfo.cores, DeviceInfo.abi))
+        InfoRow(R.string.info_battery, batteryLine, batteryDetail)
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        UsageTile(R.string.info_ram, live.ram.first, live.ram.second, Modifier.weight(1f))
+        UsageTile(R.string.info_storage, live.storage.first, live.storage.second, Modifier.weight(1f))
+    }
 }
 
 @Composable
-private fun InfoCard(title: Int, value: String, detail: String) {
-    SectionCard {
-        Text(stringResource(title), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-        Text(value, style = MaterialTheme.typography.titleMedium)
-        if (detail.isNotBlank()) {
-            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun InfoRow(title: Int, value: String, detail: String) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+        Text(
+            stringResource(title),
+            fontSize = 13.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.width(84.dp),
+        )
+        Column(Modifier.weight(1f)) {
+            Text(value, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
+            if (detail.isNotBlank()) {
+                Text(detail, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
 }
 
 @Composable
-private fun UsageCard(title: Int, used: Long, total: Long) {
+private fun UsageTile(title: Int, used: Long, total: Long, modifier: Modifier) {
     val percent = if (total > 0) (used * 100 / total).toInt() else 0
-    SectionCard {
-        Text(stringResource(title), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+    Column(modifier.glass().padding(14.dp)) {
+        Text(stringResource(title), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(
-            stringResource(R.string.info_used_of, gigabytes(used), gigabytes(total), percent),
-            style = MaterialTheme.typography.titleMedium,
+            "$percent%",
+            fontSize = 24.sp,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
         )
-        Spacer(Modifier.height(6.dp))
-        LinearProgressIndicator(progress = { percent / 100f }, modifier = Modifier.fillMaxWidth())
+        Text(
+            "${gigabytes(used)} / ${gigabytes(total)}",
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(8.dp))
+        LinearProgressIndicator(
+            progress = { percent / 100f },
+            modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
+            trackColor = MaterialTheme.colorScheme.surfaceVariant,
+            drawStopIndicator = {},
+            gapSize = 0.dp,
+        )
     }
 }
 

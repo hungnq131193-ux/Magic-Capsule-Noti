@@ -26,6 +26,19 @@ object IslandManager {
     /** True when what is behind the island is light (so a transparent capsule needs dark text). */
     val lightBackground = MutableStateFlow(false)
 
+    /** "pkg|night" of the screen behind the island, when the user may fix its text colour; else null. */
+    val backgroundKey = MutableStateFlow<String?>(null)
+
+    /** Double tap on a transparent capsule: swap black/white text and remember it for this screen. */
+    fun flipTextColour() {
+        val key = backgroundKey.value ?: return
+        val light = !lightBackground.value
+        val entry = "$key|" + if (light) "L" else "D"
+        AppSettings.edit { copy(textOverrides = textOverrides.filterNot { it.startsWith("$key|") }.toSet() + entry) }
+        lightBackground.value = light
+        DebugLog.log("Background", "user set light=$light for $key")
+    }
+
     /** True while the audio system is in a phone or app (VoIP) call. */
     val inCall = MutableStateFlow(false)
 

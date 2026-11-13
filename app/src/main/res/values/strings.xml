@@ -183,7 +183,7 @@ Không áp dụng cho cuộc gọi, thông báo đang chạy và thông báo h�
     <string name="app_theme_light">Sáng</string>
     <string name="app_theme_dark">Tối</string>
     <string name="island_notif_open">Chạm lần nữa để mở ứng dụng</string>
-    <string name="app_glass_desc">Áp dụng cho viên nang: nền đen đặc hoặc không có nền. Ở chế độ trong suốt, viên nang lúc nghỉ không có gì để hiện nên sẽ vô hình; màu chữ tự đổi theo nền (hình nền ở màn hình chính; ứng dụng đang mở nếu cấp quyền Truy cập dữ liệu sử dụng; luôn chữ trắng khi toàn màn hình). Khi mở đảo ra, bảng luôn full ngang và là kính mờ.</string>
+    <string name="app_glass_desc">Áp dụng cho viên nang: nền đen đặc hoặc không có nền. Ở chế độ trong suốt, viên nang lúc nghỉ không có gì để hiện nên sẽ vô hình; màu chữ tự đổi theo nền (hình nền ở màn hình chính; ứng dụng đang mở nếu cấp quyền Truy cập dữ liệu sử dụng; luôn chữ trắng khi toàn màn hình). Nếu màu chữ sai ở một ứng dụng, chạm đúp vào viên nang để đổi đen/trắng; lựa chọn được nhớ riêng cho ứng dụng đó (chạm đúp lần nữa để đổi lại). Khi mở đảo ra, bảng luôn full ngang và là kính mờ.</string>
     <string name="island_power_use">Tiêu thụ pin</string>
     <string name="island_ram_percent_short">%1$d%% RAM</string>
     <string name="island_ram_title">Bộ nhớ RAM: %1$d%%</string>

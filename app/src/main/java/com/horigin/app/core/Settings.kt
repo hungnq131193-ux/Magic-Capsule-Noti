@@ -61,6 +61,11 @@ data class SettingsData(
     /** True once the user has read and accepted the popup-block warning. */
     val popupAck: Boolean = false,
     val popupApps: Set<String> = emptySet(),
+    /**
+     * Text colour the user picked by double-tapping the capsule, per screen: "pkg|night|L" (dark text)
+     * or "pkg|night|D" (white text). Overrides the automatic guess for that app.
+     */
+    val textOverrides: Set<String> = emptySet(),
     val notifBlockedApps: Set<String> = emptySet(),
     // Appearance
     val bgColor: Int = 0xFF000000.toInt(),
@@ -126,6 +131,7 @@ object AppSettings {
     private val k2AnimSpeed = intPreferencesKey("anim_speed")
     private val k2Theme = intPreferencesKey("theme")
     private val k2PopupApps = stringSetPreferencesKey("popup_apps")
+    private val k2TextOverrides = stringSetPreferencesKey("text_overrides")
     private val k2NotifBlockedApps = stringSetPreferencesKey("notif_blocked_apps")
 
     // Single-threaded so edits are applied in the order they were requested.
@@ -207,6 +213,7 @@ object AppSettings {
             animSpeed = p[k2AnimSpeed] ?: d.animSpeed,
             theme = p[k2Theme] ?: d.theme,
             popupApps = p[k2PopupApps] ?: d.popupApps,
+            textOverrides = p[k2TextOverrides] ?: d.textOverrides,
             notifBlockedApps = p[k2NotifBlockedApps] ?: d.notifBlockedApps,
         )
     }
@@ -255,6 +262,7 @@ object AppSettings {
         p[k2AnimSpeed] = s.animSpeed
         p[k2Theme] = s.theme
         p[k2PopupApps] = s.popupApps
+        p[k2TextOverrides] = s.textOverrides
         p[k2NotifBlockedApps] = s.notifBlockedApps
     }
 }

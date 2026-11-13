@@ -48,6 +48,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /** Foreground service that keeps the island overlay alive. */
@@ -212,6 +213,9 @@ class OverlayService : Service() {
         // The text colour of a transparent capsule also depends on the front app and on fullscreen.
         scope.launch { IslandManager.fullscreen.collect { recomputeBackground() } }
         scope.launch {
+            AppSettings.state.map { it.textOverrides }.distinctUntilChanged().collect { recomputeBackground() }
+        }
+        scope.launch {
             combine(AppSettings.state, IslandManager.screenOn) { st, on -> on && (st.bgColor ushr 24) == 0 }
                 .distinctUntilChanged()
                 .collectLatest { watch ->
@@ -302,8 +306,8 @@ class OverlayService : Service() {
     /**
      * What is behind the island:
      * - fullscreen (videos, games): treated as dark;
-     * - another app in front (known only with Usage access): light unless the phone is in dark mode,
-     *   since app top bars follow the system theme;
+     * - a colour the user picked for this screen by double-tapping the capsule;
+     * - another app in front (known only with Usage access): its theme, else the system dark mode;
      * - home screen, or front app unknown: the wallpaper's brightness.
      */
     private fun recomputeBackground() {
@@ -311,18 +315,29 @@ class OverlayService : Service() {
             Configuration.UI_MODE_NIGHT_YES
         val front = foreground
         val home = homePackage
-        val themed = if (front != null && front.pkg != home && !IslandManager.fullscreen.value) {
+        val full = IslandManager.fullscreen.value
+        val key = when {
+            full || front == null -> null
+            front.pkg == home -> "home|$dark"
+            else -> "${front.pkg}|$dark"
+        }
+        val picked = key?.let { k ->
+            AppSettings.state.value.textOverrides.firstOrNull { it.startsWith("$k|") }?.endsWith("|L")
+        }
+        val themed = if (picked == null && front != null && front.pkg != home && !full) {
             ForegroundApp.lightTop(this, front)
         } else {
             null
         }
         val (light, why) = when {
-            IslandManager.fullscreen.value -> false to "fullscreen"
-            front != null && front.pkg != home && themed != null -> themed to "app theme of ${front.pkg}"
+            full -> false to "fullscreen"
+            picked != null -> picked to "user choice for $key"
+            front != null && front.pkg != home && themed != null -> themed to "app theme of ${front.pkg}/${front.cls}"
             front != null && front.pkg != home -> !dark to "app ${front.pkg} (dark mode=$dark)"
             front != null -> wallpaperLight to "home screen wallpaper"
             else -> wallpaperLight to "wallpaper (front app unknown)"
         }
+        IslandManager.backgroundKey.value = key
         if (IslandManager.lightBackground.value != light || why != backgroundReason) {
             IslandManager.lightBackground.value = light
             backgroundReason = why
@@ -428,7 +443,7 @@ class OverlayService : Service() {
         private const val NOTIFICATION_ID = 1
         private const val REMEASURE_MS = 3000L
         private const val CALL_POLL_MS = 2000L
-        private const val FOREGROUND_POLL_MS = 1500L
+        private const val FOREGROUND_POLL_MS = 800L
 
         private val _running = MutableStateFlow(false)
         val running: StateFlow<Boolean> = _running

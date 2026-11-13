@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
+import android.os.Build
 import android.os.Process
 import android.util.TypedValue
 import com.horigin.app.core.DebugLog
@@ -125,20 +126,24 @@ object ForegroundApp {
         ctx.setTheme(theme)
         val tv = TypedValue()
         val t = ctx.theme
-        if (t.resolveAttribute(android.R.attr.windowLightStatusBar, tv, true) &&
-            tv.type == TypedValue.TYPE_INT_BOOLEAN
-        ) {
-            // The flag only matters when the bar is see-through or coloured; trust it either way.
-            return tv.data != 0
-        }
         fun colourOf(attr: Int): Int? {
             if (!t.resolveAttribute(attr, tv, true)) return null
             return if (tv.type >= TypedValue.TYPE_FIRST_COLOR_INT && tv.type <= TypedValue.TYPE_LAST_COLOR_INT) tv.data else null
         }
-        val bar = colourOf(android.R.attr.statusBarColor)
+        // An opaque status bar colour is what is really behind the island, except for apps drawn
+        // edge to edge (Android 15+ ignores the colour for apps built for it).
+        val edgeToEdge = Build.VERSION.SDK_INT >= 35 && app.targetSdkVersion >= 35
+        val bar = if (edgeToEdge) null else colourOf(android.R.attr.statusBarColor)
         if (bar != null && Color.alpha(bar) > 200) return Color.luminance(bar) > 0.5f
+        // "Light status bar" set to true is a clear sign. False says little: every base theme
+        // defines it as false, so apps that never set it would all look dark.
+        val lightBar = t.resolveAttribute(android.R.attr.windowLightStatusBar, tv, true) &&
+            tv.type == TypedValue.TYPE_INT_BOOLEAN && tv.data != 0
         val bg = colourOf(android.R.attr.colorBackground) ?: colourOf(android.R.attr.windowBackground)
-        if (bg != null && Color.alpha(bg) > 200) return Color.luminance(bg) > 0.5f
+        val bgLight = bg?.takeIf { Color.alpha(it) > 200 }?.let { Color.luminance(it) > 0.5f }
+        DebugLog.log("Background", "theme ${front.pkg}: bar=${bar?.let { Integer.toHexString(it) }} lightBar=$lightBar bgLight=$bgLight")
+        if (lightBar) return true
+        if (bgLight != null) return bgLight
         return null
     }
 }

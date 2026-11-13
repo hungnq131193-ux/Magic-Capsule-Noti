@@ -500,15 +500,26 @@ private fun PillContent(ui: IslandUiState, geo: Geometry, actions: IslandActions
     }
 }
 
-/** Tap: expand (or open the notification); long press: open the app. Honours "block interaction". */
+/**
+ * Tap: expand (or open the notification); long press: open the app; double tap on a transparent
+ * capsule: swap the text colour for the app behind it. Honours "block interaction".
+ */
 private fun Modifier.islandGestures(
     primary: State<IslandContent?>,
     settings: State<SettingsData>,
     actions: IslandActions,
     swipe: MutableFloatState,
-): Modifier = pointerInput(Unit) {
+): Modifier = pointerInput((settings.value.bgColor ushr 24) == 0) {
+    // Double tap only on a transparent capsule (the only one whose text colour is guessed), so the
+    // single tap stays instant on a coloured capsule.
+    val transparent = (settings.value.bgColor ushr 24) == 0
     detectTapGestures(
         onLongPress = { actions.onLongPress() },
+        onDoubleTap = if (!transparent) null else { _ ->
+            if (!isTouchLocked(primary.value, settings.value) && !IslandManager.uiState.value.expanded) {
+                IslandManager.flipTextColour()
+            }
+        },
         onTap = {
             val p = primary.value
             val locked = isTouchLocked(p, settings.value)

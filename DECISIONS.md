@@ -318,3 +318,8 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
 ## 0.5.1 (build 55) — 2026-11-12
 - User confirmed 0.5.0 is good; removed the exact background colour option (ScreenSampler, CaptureActivity, mediaProjection FGS type and permission, settings key, UI, strings). Text colour is back to wallpaper + front-app theme guessing.
 - Sent via Telegram, SHA-256 ff172eaf…0be6; not tested on emulator.
+
+## 0.6.0 (build 57) — 2026-11-13
+- Overlay ignores the phone font scale (Density fontScale = 1) and an enlarged display size (density capped at DENSITY_DEVICE_STABLE): large fonts pushed the capsule into the status icons.
+- App UI redesign: soft colour backdrop, frosted glass cards (translucent fill + sheen + rim), custom colour schemes, header with status chip, floating glass bottom tab bar (Material Icons vectors, Apache 2.0), compact device info (one card + RAM/storage tiles), compact switches.
+- Sent via Telegram, SHA-256 baeb260c…e6d6; not tested on emulator.

@@ -69,6 +69,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import kotlin.math.roundToInt
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Density
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.ui.draw.alpha
@@ -225,14 +228,15 @@ private fun IslandRootContent(
                 val settingsState = rememberUpdatedState(settings)
                 val secondary = ui.secondary
                 val bubbleShown = secondary != null && !ui.expanded
-                // Invisible twin of the bubble on the left keeps the pill centred on the camera.
-                if (bubbleShown) {
-                    Spacer(Modifier.width(BUBBLE_GAP_DP.dp + with(LocalDensity.current) { geo.hPx.toDp() }))
+                // The second capsule sits on the left (the signal and battery icons are on the right);
+                // an invisible twin on the right keeps the island centred on the camera.
+                if (secondary != null && bubbleShown) {
+                    Bubble(secondary, geo)
+                    Spacer(Modifier.width(BUBBLE_GAP_DP.dp))
                 }
                 PillHost(ui, geo, primaryState, settingsState, actions)
-                if (secondary != null && bubbleShown) {
-                    Spacer(Modifier.width(BUBBLE_GAP_DP.dp))
-                    Bubble(secondary, geo)
+                if (bubbleShown) {
+                    Spacer(Modifier.width(BUBBLE_GAP_DP.dp + with(LocalDensity.current) { geo.hPx.toDp() }))
                 }
             }
         }
@@ -278,6 +282,12 @@ private fun PillHost(
 ) {
     val held = remember { IntArray(2) }
     var settled by remember { mutableIntStateOf(0) }
+    // Collapsed, the capsule is anchored on the camera by its right side: the right part (one icon)
+    // never changes, the left part (text) grows towards the clock. Opened panels are centred.
+    val density = LocalDensity.current
+    val anchored = !ui.expanded
+    val rightTarget = with(density) { rightExtent(geo, ui.primary).toPx() }
+    val right by animateFloatAsState(rightTarget, spring(dampingRatio = 0.82f, stiffness = 750f), label = "right")
     Layout(
         content = {
             CompositionLocalProvider(LocalSizer provides true) {
@@ -295,13 +305,30 @@ private fun PillHost(
         settled
         val target = measurables[0].measure(constraints)
         val pill = measurables[1].measure(constraints)
-        held[0] = minOf(maxOf(held[0], pill.width), constraints.maxWidth)
-        held[1] = minOf(maxOf(held[1], pill.height), constraints.maxHeight)
-        val w = maxOf(target.width, held[0])
-        val h = maxOf(target.height, held[1])
-        layout(w, h) {
-            target.place((w - target.width) / 2, 0)
-            pill.place((w - pill.width) / 2, 0)
+        if (!anchored) {
+            held[0] = minOf(maxOf(held[0], pill.width), constraints.maxWidth)
+            held[1] = minOf(maxOf(held[1], pill.height), constraints.maxHeight)
+            val w = maxOf(target.width, held[0])
+            val h = maxOf(target.height, held[1])
+            layout(w, h) {
+                target.place((w - target.width) / 2, 0)
+                pill.place((w - pill.width) / 2, 0)
+            }
+        } else {
+            // Host symmetric about the camera (the window is centred on it): half = the larger of
+            // the parts left and right of the camera, for the final and the animating pill.
+            val rT = rightTarget.roundToInt()
+            val rP = right.roundToInt()
+            val halfNow = maxOf(target.width - rT, rT, pill.width - rP, rP)
+            held[0] = minOf(maxOf(held[0], halfNow * 2), constraints.maxWidth)
+            held[1] = minOf(maxOf(held[1], pill.height), constraints.maxHeight)
+            val w = maxOf(halfNow * 2, held[0])
+            val h = maxOf(target.height, held[1])
+            val camera = w / 2
+            layout(w, h) {
+                target.place(camera + rT - target.width, 0)
+                pill.place(camera + rP - pill.width, 0)
+            }
         }
     }
 }
@@ -380,7 +407,7 @@ private fun MainPill(
                 .islandSurface(style, glass, shape)
                 .animateContentSize(
                     animationSpec = spring(dampingRatio = damping, stiffness = style.stiffness),
-                    alignment = Alignment.TopCenter,
+                    alignment = if (ui.expanded) Alignment.TopCenter else Alignment.TopEnd,
                     finishedListener = { _, _ -> onSettled() },
                 ),
         ) {
@@ -538,46 +565,56 @@ private const val SWIPE_DISMISS_DP = 44
 
 // ---------- Compact (pill) ----------
 
+/** Gap kept free over the camera, and padding at the capsule ends. */
+private val PILL_PAD = 10.dp
+
+private fun middleOf(geo: Geometry, density: Density): Dp =
+    with(density) { geo.gapPx.toDp() }.let { if (it > 0.dp) it else 10.dp }
+
+/**
+ * Distance from the camera centre to the right end of the capsule: half the idle pill, or (with
+ * content) the camera gap, one icon and the end padding.
+ */
+@Composable
+private fun rightExtent(geo: Geometry, primary: IslandContent?): Dp {
+    val density = LocalDensity.current
+    val w = with(density) { geo.wPx.toDp() }
+    val h = with(density) { geo.hPx.toDp() }
+    if (primary == null) return w / 2
+    return maxOf(w / 2, middleOf(geo, density) / 2 + (h - 8.dp) + PILL_PAD)
+}
+
 @Composable
 private fun Compact(primary: IslandContent?, geo: Geometry, hasBubble: Boolean) {
     val style = LocalStyle.current
     val density = LocalDensity.current
     val w = with(density) { geo.wPx.toDp() }
     val h = with(density) { geo.hPx.toDp() }
-    val gap = with(density) { geo.gapPx.toDp() }
     val screenW = with(density) { geo.screenWPx.toDp() }
     val inner = h - 8.dp
-    // Leave room for the secondary bubble so pill + bubble never exceed the screen width.
+    val middle = middleOf(geo, density)
+    // The window is centred on the camera, so the left part may reach at most as far as the camera
+    // is from the nearer screen edge (minus the bubble and a margin); it is also kept short of the clock.
+    val camera = screenW / 2 + with(density) { geo.xPx.toDp() }
     val bubble = if (hasBubble) h + BUBBLE_GAP_DP.dp else 0.dp
-    // The window is centred on the camera and shifted by half the bubble, so both count twice.
-    val offCentre = with(density) { kotlin.math.abs(geo.xPx).toDp() }
-    val wide = minOf(screenW - 24.dp - bubble * 2 - offCentre * 2, 320.dp)
+    val maxLeft = minOf(minOf(camera, screenW - camera) - 12.dp - bubble, 170.dp)
+    val right = rightExtent(geo, primary)
+    @Composable
+    fun row(left: @Composable () -> Unit, icon: @Composable () -> Unit) =
+        SplitRow(h, middle, inner, w / 2, maxLeft, right, left, icon)
     when (primary) {
         null -> Spacer(Modifier.size(w, h))
-        is IslandContent.Media -> SplitRow(
-            minWidth = w,
-            maxWidth = wide,
-            height = h,
-            gap = gap,
-            left = { Art(primary, inner) },
-            right = { Wave(primary.playing, Modifier.size(22.dp, inner * 0.7f)) },
+        is IslandContent.Media -> row(
+            { Wave(primary.playing, Modifier.size(22.dp, inner * 0.7f)) },
+            { Art(primary, inner) },
         )
-        is IslandContent.Charge -> SplitRow(
-            minWidth = w,
-            maxWidth = wide,
-            height = h,
-            gap = gap,
-            left = { MiniGauge(primary.percent / 100f, if (primary.charging) Green else Blue, "${primary.percent}", inner) },
-            right = { PillValue("${primary.percent}%", if (primary.charging) Green else style.content) },
+        is IslandContent.Charge -> row(
+            { PillValue("${primary.percent}%", if (primary.charging) Green else style.content) },
+            { MiniGauge(primary.percent / 100f, if (primary.charging) Green else Blue, "${primary.percent}", inner) },
         )
-        // New notification: the capsule blooms out to the app's logo (left) and name (right) only.
-        is IslandContent.Notif -> SplitRow(
-            minWidth = w,
-            maxWidth = wide,
-            height = h,
-            gap = gap,
-            left = { AppIcon(primary.icon, inner) },
-            right = {
+        // New notification: the capsule blooms out to the app's name (left) and logo (right) only.
+        is IslandContent.Notif -> row(
+            {
                 Text(
                     primary.app.ifEmpty { stringResource(R.string.notif_hidden_title) },
                     color = style.content,
@@ -587,28 +624,24 @@ private fun Compact(primary: IslandContent?, geo: Geometry, hasBubble: Boolean) 
                     overflow = TextOverflow.Ellipsis,
                 )
             },
+            { AppIcon(primary.icon, inner) },
         )
-        is IslandContent.Call -> SplitRow(
-            minWidth = w,
-            maxWidth = wide,
-            height = h,
-            gap = gap,
-            left = { IconAndText(primary.avatar ?: primary.icon, primary.name, inner) },
-            right = {
+        is IslandContent.Call -> row(
+            {
                 if (primary.sinceMs != null) {
                     PillValue(callTimer(primary.sinceMs), Green)
                 } else {
-                    CallIcon(R.drawable.ic_call_answer, Green, inner * 0.72f)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CallIcon(R.drawable.ic_call_answer, Green, inner * 0.62f)
+                        Spacer(Modifier.width(5.dp))
+                        PillText(primary.name, style.content)
+                    }
                 }
             },
+            { AppIcon(primary.avatar ?: primary.icon, inner) },
         )
-        is IslandContent.Progress -> SplitRow(
-            minWidth = w,
-            maxWidth = wide,
-            height = h,
-            gap = gap,
-            left = { IconAndText(primary.icon, primary.title, inner) },
-            right = {
+        is IslandContent.Progress -> row(
+            {
                 if (primary.done) {
                     PillValue(stringResource(R.string.island_done), Green)
                 } else {
@@ -619,30 +652,27 @@ private fun Compact(primary: IslandContent?, geo: Geometry, hasBubble: Boolean) 
                     }
                 }
             },
+            { AppIcon(primary.icon, inner) },
         )
         is IslandContent.Info -> {
             val used = primary.ramUsedBytes
             val ramPercent = percentOf(used ?: 0, primary.ramTotalBytes)
             val weather = primary.weather
-            SplitRow(
-                minWidth = w,
-                maxWidth = wide,
-                height = h,
-                gap = gap,
-                left = {
-                    when {
-                        used != null -> MiniGauge(ramPercent / 100f, Purple, "$ramPercent", inner)
-                        primary.showDb ->
-                            MiniGauge((primary.db ?: 0) / 100f, dbColor(primary.db, style), "${primary.db ?: "--"}", inner)
-                        // Weather: an icon for the current conditions (the temperature is on the right).
-                        weather != null -> WeatherIcon(weatherKind(weather), style.content, Modifier.size(inner))
-                    }
-                },
-                right = {
+            row(
+                {
                     when {
                         primary.showDb -> PillValue(dbText(primary.db), style.content)
                         weather != null -> PillValue(weatherShort(weather), style.content)
                         else -> PillValue(stringResource(R.string.island_ram_percent_short, ramPercent), style.content)
+                    }
+                },
+                {
+                    when {
+                        used != null -> MiniGauge(ramPercent / 100f, Purple, "$ramPercent", inner)
+                        primary.showDb ->
+                            MiniGauge((primary.db ?: 0) / 100f, dbColor(primary.db, style), "${primary.db ?: "--"}", inner)
+                        // Weather: an icon for the current conditions (the temperature is on the left).
+                        weather != null -> WeatherIcon(weatherKind(weather), style.content, Modifier.size(inner))
                     }
                 },
             )
@@ -662,42 +692,41 @@ private fun weatherShort(weather: WeatherSource.Weather): String {
 }
 
 /**
- * Two pieces of content sitting directly left and right of the camera. Both sides get the same
- * width (that of the wider one), so the row is always symmetric about the camera whatever the
- * content is, and the row is only as wide as it needs to be (between [minWidth] and [maxWidth]).
+ * Capsule content around the camera: text on the left (growing towards the clock), one icon on the
+ * right (fixed size, so the capsule never reaches further towards the signal icons). The camera
+ * sits [rightExt] from the right end; the left part is at least [minLeft] and at most [maxLeft].
  */
 @Composable
 private fun SplitRow(
-    minWidth: Dp,
-    maxWidth: Dp,
     height: Dp,
-    gap: Dp,
-    centreOffsetPx: Int = 0,
+    middle: Dp,
+    iconSlot: Dp,
+    minLeft: Dp,
+    maxLeft: Dp,
+    rightExt: Dp,
     left: @Composable () -> Unit,
     right: @Composable () -> Unit,
 ) {
     Layout(
         content = {
-            Box(contentAlignment = Alignment.Center) { left() }
+            Box(contentAlignment = Alignment.CenterEnd) { left() }
             Box(contentAlignment = Alignment.Center) { right() }
         },
         modifier = Modifier.height(height),
     ) { measurables, constraints ->
-        val pad = 10.dp.roundToPx()
-        // Free space kept in the middle: the camera, or a small gap when the pill is not over it.
-        val middle = (if (gap > 0.dp) gap else 10.dp).roundToPx()
-        val most = maxWidth.roundToPx().coerceAtMost(constraints.maxWidth)
-        val perSide = ((most - middle) / 2 - pad - kotlin.math.abs(centreOffsetPx)).coerceAtLeast(0)
-        val side = androidx.compose.ui.unit.Constraints(maxWidth = perSide, maxHeight = constraints.maxHeight)
-        val l = measurables[0].measure(side)
-        val r = measurables[1].measure(side)
-        val widest = maxOf(l.width, r.width)
-        val w = (middle + 2 * (widest + pad)).coerceIn(minOf(minWidth.roundToPx(), most), most)
+        val pad = PILL_PAD.roundToPx()
+        val half = middle.roundToPx() / 2
+        val rExt = rightExt.roundToPx()
+        val leftRoom = (maxLeft.roundToPx() - half - pad).coerceAtLeast(0)
+        val l = measurables[0].measure(androidx.compose.ui.unit.Constraints(maxWidth = leftRoom, maxHeight = constraints.maxHeight))
+        val slot = iconSlot.roundToPx()
+        val r = measurables[1].measure(androidx.compose.ui.unit.Constraints(maxWidth = slot, maxHeight = constraints.maxHeight))
+        val leftExt = maxOf(pad + l.width + half, minLeft.roundToPx())
+        val w = leftExt + rExt
         val h = constraints.maxHeight
         layout(w, h) {
-            val centre = w / 2 + centreOffsetPx
-            l.place(centre - middle / 2 - l.width, (h - l.height) / 2)
-            r.place(centre + middle / 2, (h - r.height) / 2)
+            l.place(leftExt - half - l.width, (h - l.height) / 2)
+            r.place(leftExt + half + (slot - r.width) / 2, (h - r.height) / 2)
         }
     }
 }
@@ -1142,9 +1171,11 @@ private fun CallSplit(call: IslandContent.Call, geo: Geometry, actions: IslandAc
     val appear = remember(call.key) { Animatable(0f) }
     LaunchedEffect(call.key) { appear.animateTo(1f, spring(dampingRatio = 0.82f, stiffness = 520f)) }
     Column(Modifier.width(screenW - 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        val capsuleRight = rightExtent(geo, call)
         Box(
             Modifier
                 .offset(x = shift)
+                .cameraAnchored(capsuleRight)
                 .clip(RoundedCornerShape(with(density) { geo.cornerPx.toDp() }))
                 .background(capsuleStyle.background)
                 .pointerInput(Unit) { detectTapGestures { IslandManager.setExpanded(false) } },
@@ -1188,6 +1219,13 @@ private fun CallSplit(call: IslandContent.Call, geo: Geometry, actions: IslandAc
 }
 
 private val CallCardShape = RoundedCornerShape(28.dp)
+
+/** Shifts a capsule centred in its slot so that its camera point (rightExt from its right end) is centred. */
+private fun Modifier.cameraAnchored(rightExt: Dp): Modifier = layout { measurable, constraints ->
+    val p = measurable.measure(constraints)
+    val dx = rightExt.roundToPx() - p.width / 2
+    layout(p.width, p.height) { p.place(dx, 0) }
+}
 
 /**
  * Frosted grey glass for the call card: an opaque enough body that nothing behind it can be read,

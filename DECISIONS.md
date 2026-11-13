@@ -338,3 +338,9 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
   cannot be overridden.
 - Foreground polling interval: 1500 → 800 ms.
 - Verified: RESULT ALL PASS, SHA-256 507ab3e2…6d55. Sent via Telegram. Not run on an emulator.
+
+## 0.6.3 (build 63) — 2026-11-13
+- New setting SettingsData.textScale (70–130 %, default 100), slider in Appearance. Applied as
+  Density.fontScale only around the closed capsule (Compact → CompactContent wrapper), including
+  the invisible sizer copy. Expanded panels and call card unchanged.
+- Verified: RESULT ALL PASS, SHA-256 c59627f6…d967. Sent via Telegram. Not run on an emulator.

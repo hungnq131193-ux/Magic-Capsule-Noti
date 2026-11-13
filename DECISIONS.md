@@ -323,3 +323,7 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
 - Overlay ignores the phone font scale (Density fontScale = 1) and an enlarged display size (density capped at DENSITY_DEVICE_STABLE): large fonts pushed the capsule into the status icons.
 - App UI redesign: soft colour backdrop, frosted glass cards (translucent fill + sheen + rim), custom colour schemes, header with status chip, floating glass bottom tab bar (Material Icons vectors, Apache 2.0), compact device info (one card + RAM/storage tiles), compact switches.
 - Sent via Telegram, SHA-256 baeb260c…e6d6; not tested on emulator.
+
+## 0.6.1 (build 59) — 2026-11-13
+- User picked "icon right, text left": capsule content is text left of the camera (grows towards the clock, max 170dp) and one fixed icon slot right of it, so the right end never moves towards the signal/battery icons. PillHost anchors the capsule on the camera by its right extent (animated), host stays symmetric about the camera; animateContentSize aligns TopEnd when collapsed. Dual-island bubble moved to the left. Call capsule in CallSplit uses the same anchor.
+- Sent via Telegram, SHA-256 61f85dcc…4b85; not tested on emulator.

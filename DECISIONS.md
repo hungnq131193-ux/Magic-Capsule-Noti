@@ -327,3 +327,14 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
 ## 0.6.1 (build 59) — 2026-11-13
 - User picked "icon right, text left": capsule content is text left of the camera (grows towards the clock, max 170dp) and one fixed icon slot right of it, so the right end never moves towards the signal/battery icons. PillHost anchors the capsule on the camera by its right extent (animated), host stays symmetric about the camera; animateContentSize aligns TopEnd when collapsed. Dual-island bubble moved to the left. Call capsule in CallSplit uses the same anchor.
 - Sent via Telegram, SHA-256 61f85dcc…4b85; not tested on emulator.
+
+## 0.6.2 (build 61) — 2026-11-13
+- Text colour on the transparent capsule, still without screen capture. Theme reading changed:
+  windowLightStatusBar=false is no longer trusted, because every base theme defines it. Order is now:
+  opaque statusBarColor (skipped for edge-to-edge apps with targetSdk ≥35 on Android 15+), then
+  lightBar=true, then colorBackground/windowBackground.
+- Double tap on the transparent capsule flips black/white text. The choice is kept per "pkg|night"
+  (home screen = "home|night") in SettingsData.textOverrides. Fullscreen and unknown front app
+  cannot be overridden.
+- Foreground polling interval: 1500 → 800 ms.
+- Verified: RESULT ALL PASS, SHA-256 507ab3e2…6d55. Sent via Telegram. Not run on an emulator.

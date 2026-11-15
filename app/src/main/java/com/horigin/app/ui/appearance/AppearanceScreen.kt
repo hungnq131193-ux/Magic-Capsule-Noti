@@ -99,6 +99,11 @@ fun AppearanceScreen(settings: SettingsData) {
         SettingSlider(stringResource(R.string.app_text_scale, settings.textScale), settings.textScale, 30..130) {
             AppSettings.edit { copy(textScale = it) }
         }
+        Text(stringResource(R.string.app_panel_style), style = MaterialTheme.typography.bodyMedium)
+        Chips(
+            listOf(R.string.app_panel_glass, R.string.app_panel_black),
+            settings.panelStyle.coerceIn(0, 1),
+        ) { AppSettings.edit { copy(panelStyle = it) } }
         Text(stringResource(R.string.app_anim), style = MaterialTheme.typography.bodyMedium)
         Chips(
             listOf(R.string.app_anim_slow, R.string.app_anim_medium, R.string.app_anim_fast),

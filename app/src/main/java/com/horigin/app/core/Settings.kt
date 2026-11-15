@@ -50,6 +50,10 @@ data class SettingsData(
     val ramEnabled: Boolean = false,
     /** Vietnamese lunar date on the island. */
     val lunarEnabled: Boolean = false,
+    /** Seconds between the lunar date and the other info taking turns in the capsule (10–120). */
+    val lunarSwapSeconds: Int = 15,
+    /** Opened island and call card: 0 = frosted glass, 1 = solid black (iPhone / OriginOS style). */
+    val panelStyle: Int = 0,
     val dbEnabled: Boolean = false,
     val dbCalibration: Int = 0,
     /** Master "block interaction" switch; the per-type switches below apply only while it is on. */
@@ -110,6 +114,8 @@ object AppSettings {
     private val kCorner = intPreferencesKey("corner")
     private val kTextScale = intPreferencesKey("text_scale")
     private val kLunar = booleanPreferencesKey("lunar_enabled")
+    private val kLunarSwap = intPreferencesKey("lunar_swap_seconds")
+    private val kPanelStyle = intPreferencesKey("panel_style")
     private val kWeather = booleanPreferencesKey("weather")
     private val kWeatherPlace = stringPreferencesKey("weather_place")
     private val kWeatherLat = stringPreferencesKey("weather_lat")
@@ -194,6 +200,8 @@ object AppSettings {
             cornerDp = p[kCorner] ?: d.cornerDp,
             textScale = (p[kTextScale] ?: d.textScale).coerceIn(30, 130),
             lunarEnabled = p[kLunar] ?: d.lunarEnabled,
+            lunarSwapSeconds = (p[kLunarSwap] ?: d.lunarSwapSeconds).coerceIn(10, 120),
+            panelStyle = p[kPanelStyle] ?: d.panelStyle,
             extendPill = p[kExtendPill] ?: d.extendPill,
             glass = p[kGlass] ?: d.glass,
             weatherEnabled = p[kWeather] ?: d.weatherEnabled,
@@ -245,6 +253,8 @@ object AppSettings {
         p[kCorner] = s.cornerDp
         p[kTextScale] = s.textScale
         p[kLunar] = s.lunarEnabled
+        p[kLunarSwap] = s.lunarSwapSeconds
+        p[kPanelStyle] = s.panelStyle
         p[kExtendPill] = s.extendPill
         p[kGlass] = s.glass
         p[kWeather] = s.weatherEnabled

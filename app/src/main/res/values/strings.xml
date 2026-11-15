@@ -129,7 +129,13 @@
     <string name="feat_progress_desc">Hiện phần trăm của thông báo có thanh tiến trình; xong thì báo “Hoàn tất”.</string>
     <string name="feat_ram">RAM trên đảo</string>
     <string name="feat_lunar">Lịch âm trên đảo</string>
-    <string name="feat_lunar_desc">Ngày âm lịch Việt Nam (giờ Hà Nội, UTC+7): ngày tháng, can chi, ngày lễ, tuần trăng. Tính ngay trên máy, không cần mạng. Bật cùng thời tiết/RAM thì viên nang đổi qua lại mỗi 5 giây.</string>
+    <string name="feat_lunar_desc">Ngày âm lịch Việt Nam (giờ Hà Nội, UTC+7): ngày tháng, can chi, ngày lễ, tuần trăng. Tính ngay trên máy, không cần mạng. Bật cùng thời tiết/RAM thì viên nang đổi qua lại theo thời gian chọn bên dưới.</string>
+    <string name="feat_lunar_swap">Đổi qua lại sau: %1$s</string>
+    <string name="app_panel_style">Kiểu đảo khi mở (thông báo, cuộc gọi)</string>
+    <string name="app_panel_glass">Kính mờ</string>
+    <string name="app_panel_black">Đen (kiểu iPhone)</string>
+    <string name="island_tap_to_open">Chạm để mở</string>
+    <string name="island_call_phone">Di động</string>
     <string name="island_lunar_short">%1$d/%2$d ÂL</string>
     <string name="island_lunar_title">Ngày %1$d tháng %2$s năm %3$s</string>
     <string name="island_lunar_leap">%1$s nhuận</string>

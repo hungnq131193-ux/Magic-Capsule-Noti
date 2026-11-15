@@ -125,6 +125,13 @@ fun FeaturesScreen(settings: SettingsData, resumeTick: Int, openPermissions: () 
         SettingSwitch(stringResource(R.string.feat_lunar), stringResource(R.string.feat_lunar_desc), settings.lunarEnabled) {
             AppSettings.edit { copy(lunarEnabled = it) }
         }
+        if (settings.lunarEnabled) {
+            SettingSlider(
+                stringResource(R.string.feat_lunar_swap, swapLabel(settings.lunarSwapSeconds)),
+                settings.lunarSwapSeconds,
+                10..120,
+            ) { AppSettings.edit { copy(lunarSwapSeconds = it) } }
+        }
         HorizontalDivider()
         SettingSwitch(stringResource(R.string.feat_db), stringResource(R.string.feat_db_desc), settings.dbEnabled) { on ->
             when {
@@ -371,4 +378,15 @@ private fun PlacePickerDialog(onPick: (WeatherSource.Place) -> Unit, onClose: ()
             }
         },
     )
+}
+
+/** "45 giây", "1 phút 30 giây", "2 phút". */
+private fun swapLabel(seconds: Int): String {
+    val m = seconds / 60
+    val sec = seconds % 60
+    return when {
+        m == 0 -> "$sec giây"
+        sec == 0 -> "$m phút"
+        else -> "$m phút $sec giây"
+    }
 }

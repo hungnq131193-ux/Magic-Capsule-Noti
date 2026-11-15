@@ -1,5 +1,6 @@
 package com.horigin.app.overlay.ui
 
+import androidx.compose.animation.core.LinearEasing
 import android.app.PendingIntent
 import android.os.SystemClock
 import androidx.compose.animation.core.Animatable
@@ -73,7 +74,6 @@ import kotlin.math.roundToInt
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Density
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -128,6 +128,8 @@ data class IslandStyle(
     val stiffness: Float,
     /** Translucent version of the island colour used under the glass sheen. */
     val glassTint: Color,
+    /** Opened island and call card drawn solid black (iPhone / OriginOS style) instead of glass. */
+    val panelBlack: Boolean = false,
 )
 
 fun islandStyle(s: SettingsData, lightBackground: Boolean = false): IslandStyle {
@@ -144,6 +146,7 @@ fun islandStyle(s: SettingsData, lightBackground: Boolean = false): IslandStyle 
         dim = content.copy(alpha = 0.62f),
         track = content.copy(alpha = 0.22f),
         glassTint = Color(0xFF14161B).copy(alpha = 0.90f),
+        panelBlack = s.panelStyle == 1,
         stiffness = when (s.animSpeed) {
             0 -> 300f
             2 -> Spring.StiffnessMedium
@@ -360,7 +363,7 @@ private fun MainPill(
     }
     val animatedCorner by animateDpAsState(
         when {
-            ui.expanded -> 38.dp
+            ui.expanded -> 44.dp
             else -> restCorner
         },
         label = "corner",
@@ -427,6 +430,10 @@ private fun Modifier.islandSurface(style: IslandStyle, glass: Boolean, shape: Ro
     if (!glass) {
         background(style.background)
             .then(if (style.border != null) Modifier.border(1.5.dp, style.border, shape) else Modifier)
+    } else if (style.panelBlack) {
+        // Solid black like the iPhone / OriginOS island, with a hairline so it stays visible on a
+        // black screen.
+        background(Color.Black).border(0.8.dp, Color.White.copy(alpha = 0.10f), shape)
     } else {
         drawWithContent {
             val w = size.width
@@ -913,8 +920,8 @@ private fun Expanded(primary: IslandContent?, geo: Geometry, actions: IslandActi
     Column(
         Modifier
             // Full screen width (a hair of margin so the rounded rim is not cut by the screen edge).
-            .width(screenW - 6.dp)
-            .padding(start = 18.dp, end = 18.dp, top = top, bottom = 16.dp),
+            .width(screenW - 16.dp)
+            .padding(start = 20.dp, end = 20.dp, top = top, bottom = 18.dp),
     ) {
         when (primary) {
             is IslandContent.Media -> MediaPanel(primary)
@@ -1100,19 +1107,54 @@ private fun RecentList(actions: IslandActions) {
     }
 }
 
-/** Opened notification: full text; tapping it again opens the app. */
+/**
+ * Opened notification, laid out like the iPhone / OriginOS island: rounded app icon, the app name
+ * as a small caption, bold title, the full message, and a grabber-style hint at the bottom.
+ */
 @Composable
 private fun NotifPanel(notif: IslandContent.Notif) {
     val style = LocalStyle.current
-    PanelRow(
-        title = notif.title,
-        subtitle = notif.text,
-        titleLines = 2,
-        subtitleLines = 10,
-        subtitleColor = style.content.copy(alpha = 0.86f),
-    ) { AppIcon(notif.icon, 44.dp) }
-    Spacer(Modifier.height(4.dp))
-    Text(stringResource(R.string.island_notif_open), color = style.dim, fontSize = 11.sp)
+    Row(verticalAlignment = Alignment.Top) {
+        Box(Modifier.padding(top = 2.dp)) { AppIcon(notif.icon, 42.dp) }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            if (notif.app.isNotEmpty()) {
+                Text(notif.app, color = style.dim, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(1.dp))
+            }
+            Text(
+                notif.title,
+                color = style.content,
+                fontSize = 16.sp,
+                lineHeight = 20.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (notif.text.isNotEmpty()) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    notif.text,
+                    color = style.content.copy(alpha = 0.82f),
+                    fontSize = 14.sp,
+                    lineHeight = 19.sp,
+                    maxLines = 8,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+    Spacer(Modifier.height(12.dp))
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(38.dp)
+            .clip(RoundedCornerShape(19.dp))
+            .background(style.content.copy(alpha = 0.12f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(stringResource(R.string.island_tap_to_open), color = style.content, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+    }
 }
 
 @Composable
@@ -1239,14 +1281,20 @@ private fun CallSplit(call: IslandContent.Call, geo: Geometry, actions: IslandAc
                         scaleY = 0.94f + 0.06f * t
                     }
                     .clip(CallCardShape)
-                    .callGlass(CallCardShape)
+                    .then(
+                        if (capsuleStyle.panelBlack) {
+                            Modifier.background(Color.Black).border(0.8.dp, Color.White.copy(alpha = 0.10f), CallCardShape)
+                        } else {
+                            Modifier.callGlass(CallCardShape)
+                        },
+                    )
                     .pointerInput(call.key) {
                         detectTapGestures {
                             IslandManager.setExpanded(false)
                             actions.send(call.contentIntent)
                         }
                     }
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                    .padding(start = 14.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
             ) {
                 Column { CallCard(call, actions) }
             }
@@ -1254,7 +1302,7 @@ private fun CallSplit(call: IslandContent.Call, geo: Geometry, actions: IslandAc
     }
 }
 
-private val CallCardShape = RoundedCornerShape(28.dp)
+private val CallCardShape = RoundedCornerShape(40.dp)
 
 /** Shifts a capsule centred in its slot so that its camera point (rightExt from its right end) is centred. */
 private fun Modifier.cameraAnchored(rightExt: Dp): Modifier = layout { measurable, constraints ->
@@ -1303,8 +1351,9 @@ private fun Modifier.callGlass(shape: RoundedCornerShape): Modifier = drawWithCo
 }
 
 /**
- * Call card laid out like the system one: app name and state on top, caller picture with the app
- * badge, name and subtitle, then two wide glass buttons (Decline / Answer, or Hang up).
+ * Call card in the iPhone / OriginOS island layout: round caller picture (with the app badge), a
+ * small caption (app, or the running timer) over the name, and round red / green buttons on the
+ * right. The green one breathes gently while the phone is ringing. Extra actions follow as pills.
  */
 @Composable
 private fun CallCard(call: IslandContent.Call, actions: IslandActions) {
@@ -1313,101 +1362,113 @@ private fun CallCard(call: IslandContent.Call, actions: IslandActions) {
         actions.send(intent)
     }
     val timer = call.sinceMs?.let { callTimer(it) }
-    val state = when {
-        call.incoming -> stringResource(R.string.island_call_incoming)
-        timer != null -> timer
-        else -> call.subtitle
+    val caption = when {
+        timer != null && !call.incoming -> timer
+        call.app.isNotEmpty() -> call.app
+        else -> stringResource(R.string.island_call_phone)
     }
-    val dim = Color.White.copy(alpha = 0.66f)
     Row(verticalAlignment = Alignment.CenterVertically) {
-        if (call.app.isNotEmpty()) {
-            Text(call.app, color = dim, fontSize = 12.sp, maxLines = 1)
-            Spacer(Modifier.width(10.dp))
-        }
-        Text(state, color = if (timer != null && !call.incoming) Green else dim, fontSize = 12.sp, maxLines = 1)
-    }
-    Spacer(Modifier.height(8.dp))
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(48.dp)) {
+        Box(Modifier.size(52.dp)) {
             val avatar = call.avatar
             if (avatar != null) {
                 Image(
                     bitmap = avatar.asImageBitmap(),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)),
+                    modifier = Modifier.size(50.dp).clip(CircleShape),
                 )
                 if (call.icon != null) {
                     Box(Modifier.align(Alignment.BottomEnd)) { AppIcon(call.icon, 18.dp) }
                 }
             } else {
-                AppIcon(call.icon, 44.dp)
+                Box(
+                    Modifier.size(50.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center,
+                ) { AppIcon(call.icon, 30.dp) }
             }
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(
+                caption,
+                color = if (timer != null && !call.incoming) Green else Color.White.copy(alpha = 0.60f),
+                fontSize = 13.sp,
+                lineHeight = 16.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
                 call.name.ifEmpty { call.app },
                 color = Color.White,
-                fontSize = 16.sp,
+                fontSize = 19.sp,
+                lineHeight = 23.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            val sub = if (call.incoming) stringResource(R.string.island_call_incoming) else call.subtitle
-            if (sub.isNotEmpty()) {
-                Text(sub, color = Color.White.copy(alpha = 0.80f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
         }
-    }
-    Spacer(Modifier.height(14.dp))
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (call.incoming) {
-            if (call.decline != null) {
-                WideCallButton(R.drawable.ic_call_end, Red, stringResource(R.string.island_call_decline)) { act(call.decline) }
+        Spacer(Modifier.width(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (call.incoming) {
+                if (call.decline != null) IslandCallButton(Red, R.drawable.ic_call_end) { act(call.decline) }
+                if (call.answer != null) IslandCallButton(Green, R.drawable.ic_call_answer, breathe = true) { act(call.answer) }
+            } else if (call.hangUp != null) {
+                IslandCallButton(Red, R.drawable.ic_call_end) { act(call.hangUp) }
             }
-            if (call.answer != null) {
-                WideCallButton(R.drawable.ic_call_answer, Green, stringResource(R.string.island_call_answer_wide)) { act(call.answer) }
-            }
-        } else if (call.hangUp != null) {
-            WideCallButton(R.drawable.ic_call_end, Red, stringResource(R.string.island_call_hangup_wide)) { act(call.hangUp) }
         }
     }
     if (call.otherActions.isNotEmpty()) {
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(12.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             for (other in call.otherActions) {
                 Box(
                     Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(22.dp))
+                        .height(40.dp)
+                        .clip(RoundedCornerShape(20.dp))
                         .background(Color.White.copy(alpha = 0.14f))
-                        .clickable { act(other.intent) }
-                        .padding(vertical = 10.dp),
+                        .clickable { act(other.intent) },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(other.label, color = Color.White, fontSize = 14.sp, maxLines = 1)
+                    Text(other.label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1)
                 }
             }
         }
     }
 }
 
+/** Round 50dp call button; [breathe] adds a soft pulsing halo (for Answer while ringing). */
 @Composable
-private fun RowScope.WideCallButton(icon: Int, tint: Color, label: String, onClick: () -> Unit) {
-    Row(
-        Modifier
-            .weight(1f)
-            .height(46.dp)
-            .clip(RoundedCornerShape(23.dp))
-            .background(Color.White.copy(alpha = 0.14f))
-            .clickable(onClick = onClick),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        CallIcon(icon, tint, 22.dp)
-        Spacer(Modifier.width(8.dp))
-        Text(label, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+private fun IslandCallButton(color: Color, icon: Int, breathe: Boolean = false, onClick: () -> Unit) {
+    val pulse = if (breathe && !LocalSizer.current) {
+        val t = rememberInfiniteTransition(label = "pulse")
+        t.animateFloat(
+            0f, 1f,
+            infiniteRepeatable(tween(1400, easing = LinearEasing), RepeatMode.Restart),
+            label = "pulse",
+        ).value
+    } else {
+        0f
+    }
+    Box(Modifier.size(50.dp), contentAlignment = Alignment.Center) {
+        if (breathe) {
+            Box(
+                Modifier
+                    .size(50.dp)
+                    .graphicsLayer {
+                        val k = 1f + 0.32f * pulse
+                        scaleX = k
+                        scaleY = k
+                        alpha = 0.45f * (1f - pulse)
+                    }
+                    .clip(CircleShape)
+                    .background(color),
+            )
+        }
+        Box(
+            Modifier.size(50.dp).clip(CircleShape).background(color).clickable(onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) { CallIcon(icon, Color.White, 26.dp) }
     }
 }
 

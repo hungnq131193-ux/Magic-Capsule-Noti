@@ -74,6 +74,7 @@ class OverlayService : Service() {
         val mic: Boolean,
         val weather: Boolean,
         val lunar: Boolean,
+        val lunarSwapMs: Long,
     )
 
     private data class WeatherInputs(val on: Boolean, val place: String, val lat: String, val lon: String)
@@ -155,6 +156,7 @@ class OverlayService : Service() {
                     s.ramEnabled, s.dbEnabled, on && !(fs && s.hideInFullscreen), mic,
                     s.weatherEnabled && s.weatherLat.isNotEmpty(),
                     s.lunarEnabled,
+                    s.lunarSwapSeconds * 1000L,
                 )
             }.distinctUntilChanged().collectLatest { i ->
                 // Sampling runs only while the island is on screen; it stops with the screen off.
@@ -179,7 +181,7 @@ class OverlayService : Service() {
                             ram?.first, ram?.second ?: 0L, i.db,
                             NoiseSource.level.value, NoiseSource.average, NoiseSource.peak, weather, lunar,
                             lunarTurn = lunar != null &&
-                                ((ram == null && !i.db && weather == null) || (System.currentTimeMillis() / 5000) % 2 == 1L),
+                                ((ram == null && !i.db && weather == null) || (System.currentTimeMillis() / i.lunarSwapMs) % 2 == 1L),
                         ),
                     )
                     delay(1000)

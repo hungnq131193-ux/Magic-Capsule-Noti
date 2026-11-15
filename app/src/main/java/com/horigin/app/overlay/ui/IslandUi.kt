@@ -408,7 +408,7 @@ private fun MainPill(
                 // Order matters: the rounded surface wraps the size animation, so it is the pill
                 // shape itself that grows and shrinks (not a full-size pill behind a moving crop).
                 .clip(shape)
-                .islandSurface(style, glass, shape)
+                .islandSurface(style, glass, shape, ambientOf(ui.primary))
                 .animateContentSize(
                     animationSpec = spring(dampingRatio = damping, stiffness = style.stiffness),
                     alignment = if (ui.expanded) Alignment.TopCenter else Alignment.TopEnd,
@@ -420,67 +420,20 @@ private fun MainPill(
     }
 }
 
-/**
- * Solid pill, or clear "liquid glass": the background stays visible through a light tint, with a
- * soft sheen, a faint thickness glow inside the edge and a bright refracting rim (strong at the
- * top-left and bottom-right, like light caught by a curved glass edge). No colour pools and no
- * animation. (Overlay windows cannot blur what is behind a rounded shape, so this is drawn glass.)
- */
-private fun Modifier.islandSurface(style: IslandStyle, glass: Boolean, shape: RoundedCornerShape): Modifier =
-    if (!glass) {
-        background(style.background)
-            .then(if (style.border != null) Modifier.border(1.5.dp, style.border, shape) else Modifier)
-    } else if (style.panelBlack) {
-        // Solid black like the iPhone / OriginOS island, with a hairline so it stays visible on a
-        // black screen.
-        background(Color.Black).border(0.8.dp, Color.White.copy(alpha = 0.10f), shape)
-    } else {
-        drawWithContent {
-            val w = size.width
-            val h = size.height
-            // Frosted body: nearly opaque, so nothing behind the island reads through it.
-            drawRect(style.glassTint)
-            // Milky veil: brighter at the top, fading out, with a little depth along the bottom.
-            drawRect(
-                Brush.verticalGradient(
-                    0f to Color.White.copy(alpha = 0.20f),
-                    0.30f to Color.White.copy(alpha = 0.08f),
-                    0.70f to Color.White.copy(alpha = 0.03f),
-                    1f to Color.Black.copy(alpha = 0.14f),
-                ),
-            )
-            // A soft diagonal streak of light across the glass.
-            drawRect(
-                Brush.linearGradient(
-                    0f to Color.Transparent,
-                    0.38f to Color.White.copy(alpha = 0.07f),
-                    0.50f to Color.White.copy(alpha = 0.02f),
-                    1f to Color.Transparent,
-                    start = Offset(0f, 0f),
-                    end = Offset(w, h),
-                ),
-            )
-
-            drawContent()
-
-            val outline = shape.createOutline(size, layoutDirection, this)
-            // Thickness of the glass: a wide, very soft band just inside the edge.
-            drawOutline(outline, Color.White.copy(alpha = 0.06f), style = Stroke(12.dp.toPx()))
-            // Bright rim, strongest top-left and bottom-right (half of the stroke is clipped away).
-            drawOutline(
-                outline,
-                Brush.linearGradient(
-                    0f to Color.White.copy(alpha = 0.90f),
-                    0.30f to Color.White.copy(alpha = 0.22f),
-                    0.70f to Color.White.copy(alpha = 0.14f),
-                    1f to Color.White.copy(alpha = 0.60f),
-                    start = Offset(0f, 0f),
-                    end = Offset(w, h),
-                ),
-                style = Stroke(2.2.dp.toPx()),
-            )
-        }
-    }
+/** Capsule colour; opened panels are frosted glass ([frostedGlass]) or solid black. */
+private fun Modifier.islandSurface(
+    style: IslandStyle,
+    glass: Boolean,
+    shape: RoundedCornerShape,
+    ambient: Color?,
+): Modifier = when {
+    !glass -> background(style.background)
+        .then(if (style.border != null) Modifier.border(1.5.dp, style.border, shape) else Modifier)
+    // Solid black like the iPhone / OriginOS island, with a hairline so it stays visible on a
+    // black screen.
+    style.panelBlack -> background(Color.Black).border(0.8.dp, Color.White.copy(alpha = 0.10f), shape)
+    else -> frostedGlass(shape, ambient)
+}
 
 @Composable
 private fun PillContent(ui: IslandUiState, geo: Geometry, actions: IslandActions) {
@@ -1285,7 +1238,7 @@ private fun CallSplit(call: IslandContent.Call, geo: Geometry, actions: IslandAc
                         if (capsuleStyle.panelBlack) {
                             Modifier.background(Color.Black).border(0.8.dp, Color.White.copy(alpha = 0.10f), CallCardShape)
                         } else {
-                            Modifier.callGlass(CallCardShape)
+                            Modifier.frostedGlass(CallCardShape, ambientOf(call))
                         },
                     )
                     .pointerInput(call.key) {
@@ -1309,45 +1262,6 @@ private fun Modifier.cameraAnchored(rightExt: Dp): Modifier = layout { measurabl
     val p = measurable.measure(constraints)
     val dx = rightExt.roundToPx() - p.width / 2
     layout(p.width, p.height) { p.place(dx, 0) }
-}
-
-/**
- * Frosted grey glass for the call card: an opaque enough body that nothing behind it can be read,
- * a milky light at the top and a thin, soft rim.
- */
-private fun Modifier.callGlass(shape: RoundedCornerShape): Modifier = drawWithContent {
-    val w = size.width
-    val h = size.height
-    drawRect(Color(0xFF34363D).copy(alpha = 0.93f))
-    drawRect(
-        Brush.verticalGradient(
-            0f to Color.White.copy(alpha = 0.16f),
-            0.45f to Color.White.copy(alpha = 0.06f),
-            1f to Color.White.copy(alpha = 0.02f),
-        ),
-    )
-    drawRect(
-        Brush.linearGradient(
-            0f to Color.Transparent,
-            0.40f to Color.White.copy(alpha = 0.06f),
-            1f to Color.Transparent,
-            start = Offset(0f, 0f),
-            end = Offset(w, h),
-        ),
-    )
-    drawContent()
-    val outline = shape.createOutline(size, layoutDirection, this)
-    drawOutline(
-        outline,
-        Brush.linearGradient(
-            0f to Color.White.copy(alpha = 0.42f),
-            0.5f to Color.White.copy(alpha = 0.14f),
-            1f to Color.White.copy(alpha = 0.30f),
-            start = Offset(0f, 0f),
-            end = Offset(w, h),
-        ),
-        style = Stroke(1.2.dp.toPx()),
-    )
 }
 
 /**

@@ -370,3 +370,16 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
 - New SettingsData.panelStyle: 0 = frosted glass (default, as before), 1 = solid black with a
   hairline rim. Applies to the opened island and the call card.
 - Verified: RESULT ALL PASS, SHA-256 f38e0af1…07ec. Sent via Telegram. Not run on an emulator.
+
+## 0.7.2 (build 70) — 2026-11-15
+- Frosted glass redrawn in overlay/ui/FrostedGlass.kt. Real blur is still not possible behind a
+  rounded overlay shape. Layers:
+  - smoky vertical body (#3B3F4A → #1A1C21, α 0.86–0.93);
+  - radial wash of the content's ambient colour from top-left, plus a faint one bottom-right;
+  - milky top sheen;
+  - tiled fixed-seed grain at α 0.06;
+  - 1dp rim, bright on top.
+- Ambient colour is the vivid average of the art / avatar / icon (null if grey); fixed hues for
+  charge, weather, RAM and lunar.
+- The old callGlass and the old panel glass were removed. The black style is unchanged.
+- Verified: RESULT ALL PASS, SHA-256 23a7ca59…86d9. Sent via Telegram. Not run on an emulator.

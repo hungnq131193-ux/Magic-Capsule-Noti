@@ -30,6 +30,7 @@ import com.horigin.app.core.IslandManager
 import com.horigin.app.core.PermissionChecker
 import com.horigin.app.sources.BatterySource
 import com.horigin.app.sources.ForegroundApp
+import com.horigin.app.sources.LunarCalendar
 import com.horigin.app.core.IslandContent
 import com.horigin.app.sources.MediaSource
 import com.horigin.app.sources.NoiseSource
@@ -72,6 +73,7 @@ class OverlayService : Service() {
         val active: Boolean,
         val mic: Boolean,
         val weather: Boolean,
+        val lunar: Boolean,
     )
 
     private data class WeatherInputs(val on: Boolean, val place: String, val lat: String, val lon: String)
@@ -152,11 +154,12 @@ class OverlayService : Service() {
                 InfoInputs(
                     s.ramEnabled, s.dbEnabled, on && !(fs && s.hideInFullscreen), mic,
                     s.weatherEnabled && s.weatherLat.isNotEmpty(),
+                    s.lunarEnabled,
                 )
             }.distinctUntilChanged().collectLatest { i ->
                 // Sampling runs only while the island is on screen; it stops with the screen off.
                 if (i.db && i.active && i.mic) NoiseSource.start(this@OverlayService) else NoiseSource.stop()
-                if (!i.ram && !i.db && !i.weather) {
+                if (!i.ram && !i.db && !i.weather && !i.lunar) {
                     IslandManager.hide(IslandKind.INFO)
                     return@collectLatest
                 }
@@ -164,7 +167,8 @@ class OverlayService : Service() {
                 while (true) {
                     val ram = if (i.ram) RamSource.read(this@OverlayService) else null
                     val weather = if (i.weather) WeatherSource.current.value else null
-                    if (ram == null && !i.db && weather == null) {
+                    val lunar = if (i.lunar) lunarToday() else null
+                    if (ram == null && !i.db && weather == null && lunar == null) {
                         // Weather is on but nothing has been downloaded yet.
                         IslandManager.hide(IslandKind.INFO)
                         delay(1000)
@@ -173,7 +177,9 @@ class OverlayService : Service() {
                     IslandManager.show(
                         IslandContent.Info(
                             ram?.first, ram?.second ?: 0L, i.db,
-                            NoiseSource.level.value, NoiseSource.average, NoiseSource.peak, weather,
+                            NoiseSource.level.value, NoiseSource.average, NoiseSource.peak, weather, lunar,
+                            lunarTurn = lunar != null &&
+                                ((ram == null && !i.db && weather == null) || (System.currentTimeMillis() / 5000) % 2 == 1L),
                         ),
                     )
                     delay(1000)
@@ -267,6 +273,23 @@ class OverlayService : Service() {
             applyForeground(mic = true)
         }
         return START_STICKY
+    }
+
+    private var lunarFor = ""
+    private var lunarCached: LunarCalendar.LunarDate? = null
+
+    /** Today's lunar date, recomputed only when the (local) solar date changes. */
+    private fun lunarToday(): LunarCalendar.LunarDate {
+        val c = java.util.Calendar.getInstance()
+        val d = c.get(java.util.Calendar.DAY_OF_MONTH)
+        val m = c.get(java.util.Calendar.MONTH) + 1
+        val y = c.get(java.util.Calendar.YEAR)
+        val key = "$d/$m/$y"
+        lunarCached?.let { if (key == lunarFor) return it }
+        return LunarCalendar.fromSolar(d, m, y).also {
+            lunarCached = it
+            lunarFor = key
+        }
     }
 
     private fun updateCall() {

@@ -73,6 +73,9 @@ sealed class IslandContent {
         val dbAverage: Int? = null,
         val dbPeak: Int? = null,
         val weather: com.horigin.app.sources.WeatherSource.Weather? = null,
+        val lunar: com.horigin.app.sources.LunarCalendar.LunarDate? = null,
+        /** The closed capsule shows the lunar date now (it takes turns with the other parts). */
+        val lunarTurn: Boolean = false,
     ) : IslandContent() {
         override val kind get() = IslandKind.INFO
     }

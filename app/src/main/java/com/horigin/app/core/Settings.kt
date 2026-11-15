@@ -48,6 +48,8 @@ data class SettingsData(
     val callEnabled: Boolean = true,
     val progressEnabled: Boolean = true,
     val ramEnabled: Boolean = false,
+    /** Vietnamese lunar date on the island. */
+    val lunarEnabled: Boolean = false,
     val dbEnabled: Boolean = false,
     val dbCalibration: Int = 0,
     /** Master "block interaction" switch; the per-type switches below apply only while it is on. */
@@ -107,6 +109,7 @@ object AppSettings {
     private val kHeight = intPreferencesKey("height")
     private val kCorner = intPreferencesKey("corner")
     private val kTextScale = intPreferencesKey("text_scale")
+    private val kLunar = booleanPreferencesKey("lunar_enabled")
     private val kWeather = booleanPreferencesKey("weather")
     private val kWeatherPlace = stringPreferencesKey("weather_place")
     private val kWeatherLat = stringPreferencesKey("weather_lat")
@@ -189,7 +192,8 @@ object AppSettings {
             widthDp = p[kWidth] ?: d.widthDp,
             heightDp = p[kHeight] ?: d.heightDp,
             cornerDp = p[kCorner] ?: d.cornerDp,
-            textScale = (p[kTextScale] ?: d.textScale).coerceIn(70, 130),
+            textScale = (p[kTextScale] ?: d.textScale).coerceIn(30, 130),
+            lunarEnabled = p[kLunar] ?: d.lunarEnabled,
             extendPill = p[kExtendPill] ?: d.extendPill,
             glass = p[kGlass] ?: d.glass,
             weatherEnabled = p[kWeather] ?: d.weatherEnabled,
@@ -240,6 +244,7 @@ object AppSettings {
         p[kHeight] = s.heightDp
         p[kCorner] = s.cornerDp
         p[kTextScale] = s.textScale
+        p[kLunar] = s.lunarEnabled
         p[kExtendPill] = s.extendPill
         p[kGlass] = s.glass
         p[kWeather] = s.weatherEnabled

@@ -122,6 +122,10 @@ fun FeaturesScreen(settings: SettingsData, resumeTick: Int, openPermissions: () 
             AppSettings.edit { copy(ramEnabled = it) }
         }
         HorizontalDivider()
+        SettingSwitch(stringResource(R.string.feat_lunar), stringResource(R.string.feat_lunar_desc), settings.lunarEnabled) {
+            AppSettings.edit { copy(lunarEnabled = it) }
+        }
+        HorizontalDivider()
         SettingSwitch(stringResource(R.string.feat_db), stringResource(R.string.feat_db_desc), settings.dbEnabled) { on ->
             when {
                 !on -> AppSettings.edit { copy(dbEnabled = false) }

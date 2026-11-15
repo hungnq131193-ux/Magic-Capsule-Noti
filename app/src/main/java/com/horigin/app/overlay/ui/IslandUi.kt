@@ -104,6 +104,7 @@ import com.horigin.app.core.SettingsData
 import com.horigin.app.overlay.Geometry
 import com.horigin.app.sources.BatterySource
 import com.horigin.app.sources.MediaSource
+import com.horigin.app.sources.LunarCalendar
 import com.horigin.app.sources.WeatherSource
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -676,7 +677,13 @@ private fun CompactContent(primary: IslandContent?, geo: Geometry, hasBubble: Bo
             },
             { AppIcon(primary.icon, inner) },
         )
-        is IslandContent.Info -> {
+        is IslandContent.Info -> if (primary.lunarTurn && primary.lunar != null) {
+            val lunar = primary.lunar
+            row(
+                { PillValue(lunarShort(lunar), style.content) },
+                { MoonPhase(lunar, style.content, Modifier.size(inner * 0.86f)) },
+            )
+        } else {
             val used = primary.ramUsedBytes
             val ramPercent = percentOf(used ?: 0, primary.ramTotalBytes)
             val weather = primary.weather
@@ -701,6 +708,11 @@ private fun CompactContent(primary: IslandContent?, geo: Geometry, hasBubble: Bo
         }
     }
 }
+
+/** "15/10 ÂL"; a leap month is marked "n" (e.g. "3/6n ÂL"). */
+@Composable
+private fun lunarShort(d: LunarCalendar.LunarDate): String =
+    stringResource(R.string.island_lunar_short, d.day, d.month).let { if (d.leap) it.replaceFirst(" ", "n ") else it }
 
 /** "18° Mưa 1h" when rain is expected soon, otherwise "18° Nhiều mây". */
 @Composable
@@ -873,7 +885,9 @@ private fun Bubble(content: IslandContent, geo: Geometry) {
             is IslandContent.Call -> CallIcon(R.drawable.ic_call_answer, Green, inner * 0.72f)
             is IslandContent.Progress ->
                 if (content.done) AppIcon(content.icon, inner) else Ring(content.percent / 100f, Modifier.size(inner * 0.8f))
-            is IslandContent.Info -> if (content.weather != null && content.ramUsedBytes == null && !content.showDb) {
+            is IslandContent.Info -> if (content.lunarTurn && content.lunar != null) {
+                MoonPhase(content.lunar, style.content, Modifier.size(inner * 0.86f))
+            } else if (content.weather != null && content.ramUsedBytes == null && !content.showDb) {
                 WeatherIcon(weatherKind(content.weather), style.content, Modifier.size(inner))
             } else Text(
                 if (content.showDb) dbText(content.db).substringBefore(' ')
@@ -1462,6 +1476,23 @@ private fun InfoPanel(info: IslandContent.Info) {
             },
             subtitleLines = 2,
         ) { Gauge((db ?: 0) / 100f, color, db?.toString() ?: "--", "dB") }
+    }
+    val lunar = info.lunar
+    if (lunar != null) {
+        if (used != null || info.showDb || weather != null) Spacer(Modifier.height(14.dp))
+        val month = LunarCalendar.monthWord(lunar.month).let {
+            if (lunar.leap) stringResource(R.string.island_lunar_leap, it) else it
+        }
+        val sub = stringResource(
+            R.string.island_lunar_sub,
+            LunarCalendar.dayName(lunar.jd),
+            LunarCalendar.monthName(lunar.month, lunar.year),
+        )
+        PanelRow(
+            title = stringResource(R.string.island_lunar_title, lunar.day, month, LunarCalendar.yearName(lunar.year)),
+            subtitle = LunarCalendar.festival(lunar)?.let { "$sub • $it" } ?: sub,
+            subtitleLines = 2,
+        ) { MoonPhase(lunar, style.content, Modifier.size(48.dp)) }
     }
 }
 

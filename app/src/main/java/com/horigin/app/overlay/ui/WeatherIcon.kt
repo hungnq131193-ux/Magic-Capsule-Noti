@@ -13,7 +13,10 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import com.horigin.app.sources.LunarCalendar
 import com.horigin.app.sources.WeatherSource
+import kotlin.math.abs
+import kotlin.math.cos
 
 enum class WeatherKind { SUN, MOON, PARTLY_DAY, PARTLY_NIGHT, CLOUD, RAIN, THUNDER, SNOW, FOG, WIND }
 
@@ -163,4 +166,29 @@ private fun DrawScope.cloud(color: Color, center: Offset, half: Float) {
     drawCircle(color, half * 0.42f, Offset(center.x - half * 0.48f, center.y + half * 0.05f))
     drawCircle(color, half * 0.56f, Offset(center.x + half * 0.05f, center.y - half * 0.16f))
     drawCircle(color, half * 0.38f, Offset(center.x + half * 0.56f, center.y + half * 0.10f))
+}
+
+/**
+ * Moon as it looks on this lunar day: dark on day 1, full around the 15th, lit on the right while
+ * waxing and on the left while waning (as seen from Vietnam). [ink] is used for the unlit part.
+ */
+@Composable
+fun MoonPhase(date: LunarCalendar.LunarDate, ink: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val r = size.minDimension / 2f
+        val c = Offset(size.width / 2f, size.height / 2f)
+        drawCircle(ink.copy(alpha = 0.22f), r, c)
+        val p = ((date.day - 1).toFloat() / date.monthLength).coerceIn(0f, 0.999f)
+        val box = androidx.compose.ui.geometry.Rect(c, r)
+        val waxing = p < 0.5f
+        val half = Path().apply {
+            arcTo(box, if (waxing) -90f else 90f, 180f, forceMoveTo = true)
+            close()
+        }
+        val ex = r * abs(cos(2 * Math.PI * p)).toFloat()
+        val ellipse = Path().apply { addOval(androidx.compose.ui.geometry.Rect(c.x - ex, c.y - r, c.x + ex, c.y + r)) }
+        val crescent = p < 0.25f || p >= 0.75f
+        val lit = Path.combine(if (crescent) PathOperation.Difference else PathOperation.Union, half, ellipse)
+        drawPath(lit, MoonColor)
+    }
 }

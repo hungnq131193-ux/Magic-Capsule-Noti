@@ -357,3 +357,16 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
     also on, it alternates with them every 5 s (Info.lunarTurn, set by the service).
   - Panel: date with year can chi, day and month can chi, and festival.
 - Verified: RESULT ALL PASS, SHA-256 d95ee147…8221. Sent via Telegram. Not run on an emulator.
+
+## 0.7.1 (build 68) — 2026-11-15
+- Lunar alternation interval is now a setting: SettingsData.lunarSwapSeconds, 10–120 s,
+  default 15. The service uses wall-clock / interval parity.
+- New iPhone / OriginOS-style layouts:
+  - Call card: round 50dp avatar with app badge; caption (app, or green timer) over a 19sp name;
+    round red/green 50dp buttons on the right; the Answer button pulses while ringing; card
+    corners 40dp; extra actions as pills.
+  - Notification panel: app caption, bold title, full text up to 8 lines, "Chạm để mở" pill.
+  - Expanded panel: screen width − 16dp, corners 44dp.
+- New SettingsData.panelStyle: 0 = frosted glass (default, as before), 1 = solid black with a
+  hairline rim. Applies to the opened island and the call card.
+- Verified: RESULT ALL PASS, SHA-256 f38e0af1…07ec. Sent via Telegram. Not run on an emulator.

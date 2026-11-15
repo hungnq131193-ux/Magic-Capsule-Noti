@@ -2,11 +2,12 @@ package com.horigin.app.sources
 
 import kotlin.math.PI
 import kotlin.math.floor
+import kotlin.math.pow
 import kotlin.math.sin
 
 /**
- * Vietnamese lunar calendar (âm lịch), computed on the phone with no network: the astronomical
- * method of Hồ Ngọc Đức, with new moons and solar terms taken at Vietnam time (UTC+7). That time
+ * Vietnamese lunar calendar (âm lịch), computed on the phone with no network: the rules of Hồ Ngọc
+ * Đức's method, with precise new moons and solar terms (Meeus) taken at Vietnam time (UTC+7). That time
  * zone is what makes it differ from the Chinese calendar in some years (e.g. Tết 1985, 2007).
  */
 object LunarCalendar {
@@ -35,40 +36,75 @@ object LunarCalendar {
         return jd
     }
 
-    private fun newMoon(k: Int): Double {
+    /** TT − UT in seconds (Espenak–Meeus polynomials). */
+    private fun deltaT(jd: Double): Double {
+        val y = 2000 + (jd - 2451544.5) / 365.25
+        return when {
+            y < 1961 -> { val u = (y - 1820) / 100; -20 + 32 * u * u }
+            y < 1986 -> { val t = y - 1975; 45.45 + 1.067 * t - t * t / 260 - t * t * t / 718 }
+            y < 2005 -> {
+                val t = y - 2000
+                63.86 + 0.3345 * t - 0.060374 * t * t + 0.0017275 * t.pow(3) + 0.000651814 * t.pow(4) +
+                    0.00002373599 * t.pow(5)
+            }
+            y < 2050 -> { val t = y - 2000; 62.92 + 0.32217 * t + 0.005589 * t * t }
+            y < 2150 -> { val u = (y - 1820) / 100; -20 + 32 * u * u - 0.5628 * (2150 - y) }
+            else -> { val u = (y - 1820) / 100; -20 + 32 * u * u }
+        }
+    }
+
+    /**
+     * Moment (Julian day, UT) of new moon number [kh], counted from January 1900. Meeus, Astronomical
+     * Algorithms ch. 49 with all periodic and planetary terms: within a minute or so, which matters
+     * when a new moon falls close to midnight in Vietnam (e.g. 22 March 2023).
+     */
+    private fun newMoon(kh: Int): Double {
+        val k = (kh - 1237).toDouble()
         val t = k / 1236.85
         val t2 = t * t
         val t3 = t2 * t
+        val t4 = t3 * t
         val dr = PI / 180
-        var jd1 = 2415020.75933 + 29.53058868 * k + 0.0001178 * t2 - 0.000000155 * t3
-        jd1 += 0.00033 * sin((166.56 + 132.87 * t - 0.009173 * t2) * dr)
-        val m = 359.2242 + 29.10535608 * k - 0.0000333 * t2 - 0.00000347 * t3
-        val mpr = 306.0253 + 385.81691806 * k + 0.0107306 * t2 + 0.00001236 * t3
-        val f = 21.2964 + 390.67050646 * k - 0.0016528 * t2 - 0.00000239 * t3
-        var c1 = (0.1734 - 0.000393 * t) * sin(m * dr) + 0.0021 * sin(2 * dr * m)
-        c1 -= 0.4068 * sin(mpr * dr) + 0.0161 * sin(dr * 2 * mpr)
-        c1 -= 0.0004 * sin(dr * 3 * mpr)
-        c1 += 0.0104 * sin(dr * 2 * f) - 0.0051 * sin(dr * (m + mpr))
-        c1 -= 0.0074 * sin(dr * (m - mpr)) + 0.0004 * sin(dr * (2 * f + m))
-        c1 -= 0.0004 * sin(dr * (2 * f - m)) - 0.0006 * sin(dr * (2 * f + mpr))
-        c1 += 0.0010 * sin(dr * (2 * f - mpr)) + 0.0005 * sin(dr * (2 * mpr + m))
-        val deltaT = if (t < -11) {
-            0.001 + 0.000839 * t + 0.0002261 * t2 - 0.00000845 * t3 - 0.000000081 * t * t3
-        } else {
-            -0.000278 + 0.000265 * t + 0.000262 * t2
-        }
-        return jd1 + c1 - deltaT
+        var jde = 2451550.09766 + 29.530588861 * k + 0.00015437 * t2 - 0.000000150 * t3 + 0.00000000073 * t4
+        val e = 1 - 0.002516 * t - 0.0000074 * t2
+        val m = (2.5534 + 29.10535670 * k - 0.0000014 * t2 - 0.00000011 * t3) * dr
+        val mp = (201.5643 + 385.81693528 * k + 0.0107582 * t2 + 0.00001238 * t3 - 0.000000058 * t4) * dr
+        val f = (160.7108 + 390.67050284 * k - 0.0016118 * t2 - 0.00000227 * t3 + 0.000000011 * t4) * dr
+        val om = (124.7746 - 1.56375588 * k + 0.0020672 * t2 + 0.00000215 * t3) * dr
+        var c = -0.40720 * sin(mp) + 0.17241 * e * sin(m) + 0.01608 * sin(2 * mp) + 0.01039 * sin(2 * f) +
+            0.00739 * e * sin(mp - m) - 0.00514 * e * sin(mp + m) + 0.00208 * e * e * sin(2 * m) -
+            0.00111 * sin(mp - 2 * f) - 0.00057 * sin(mp + 2 * f) + 0.00056 * e * sin(2 * mp + m) -
+            0.00042 * sin(3 * mp) + 0.00042 * e * sin(m + 2 * f) + 0.00038 * e * sin(m - 2 * f) -
+            0.00024 * e * sin(2 * mp - m) - 0.00017 * sin(om) - 0.00007 * sin(mp + 2 * m) +
+            0.00004 * sin(2 * mp - 2 * f) + 0.00004 * sin(3 * m) + 0.00003 * sin(mp + m - 2 * f) +
+            0.00003 * sin(2 * mp + 2 * f) - 0.00003 * sin(mp + m + 2 * f) + 0.00003 * sin(mp - m + 2 * f) -
+            0.00002 * sin(mp - m - 2 * f) - 0.00002 * sin(3 * mp + m) + 0.00002 * sin(4 * mp)
+        val args = doubleArrayOf(
+            299.77 + 0.107408 * k - 0.009173 * t2, 251.88 + 0.016321 * k, 251.83 + 26.651886 * k,
+            349.42 + 36.412478 * k, 84.66 + 18.206239 * k, 141.74 + 53.303771 * k, 207.14 + 2.453732 * k,
+            154.84 + 7.306860 * k, 34.52 + 27.261239 * k, 207.19 + 0.121824 * k, 291.34 + 1.844379 * k,
+            161.72 + 24.198154 * k, 239.56 + 25.513099 * k, 331.55 + 3.592518 * k,
+        )
+        val weights = doubleArrayOf(
+            0.000325, 0.000165, 0.000164, 0.000126, 0.000110, 0.000062, 0.000060,
+            0.000056, 0.000047, 0.000042, 0.000040, 0.000037, 0.000035, 0.000023,
+        )
+        for (i in args.indices) c += weights[i] * sin(args[i] * dr)
+        jde += c
+        return jde - deltaT(jde) / 86400
     }
 
-    private fun sunLongitude(jdn: Double): Double {
-        val t = (jdn - 2451545.0) / 36525
+    /** Apparent longitude of the sun (radians, 0..2π) at Julian day [jdUt] (UT). */
+    private fun sunLongitude(jdUt: Double): Double {
+        val t = (jdUt + deltaT(jdUt) / 86400 - 2451545.0) / 36525
         val t2 = t * t
         val dr = PI / 180
         val m = 357.52910 + 35999.05030 * t - 0.0001559 * t2 - 0.00000048 * t * t2
         val l0 = 280.46645 + 36000.76983 * t + 0.0003032 * t2
         var dl = (1.914600 - 0.004817 * t - 0.000014 * t2) * sin(dr * m)
         dl += (0.019993 - 0.000101 * t) * sin(dr * 2 * m) + 0.000290 * sin(dr * 3 * m)
-        var l = (l0 + dl) * dr
+        val om = 125.04 - 1934.136 * t
+        var l = (l0 + dl - 0.00569 - 0.00478 * sin(om * dr)) * dr
         l -= PI * 2 * floor(l / (PI * 2))
         return l
     }

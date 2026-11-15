@@ -344,3 +344,16 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
   Density.fontScale only around the closed capsule (Compact → CompactContent wrapper), including
   the invisible sizer copy. Expanded panels and call card unchanged.
 - Verified: RESULT ALL PASS, SHA-256 c59627f6…d967. Sent via Telegram. Not run on an emulator.
+
+## 0.7.0 (build 66) — 2026-11-15
+- Text size range widened to 30–130 %.
+- New feature "Lịch âm trên đảo" (SettingsData.lunarEnabled, off by default, no permission).
+  - Code: sources/LunarCalendar.kt, offline. Uses Hồ Ngọc Đức's month rules at UTC+7, with Meeus
+    ch. 49 new moons (all terms, ΔT) and apparent solar longitude.
+  - The simple HND new-moon formula was about 40 min off and put 2023 leap month 2 on 21 March.
+    Meeus gives 22 March (correct).
+  - Tests: Tết 1985, 2007, 2020, 2024–26; leap months 2023 and 2025; can chi; Trung Thu 2025.
+  - Capsule: "d/m ÂL" on the left and a MoonPhase icon on the right. When RAM, dB or weather is
+    also on, it alternates with them every 5 s (Info.lunarTurn, set by the service).
+  - Panel: date with year can chi, day and month can chi, and festival.
+- Verified: RESULT ALL PASS, SHA-256 d95ee147…8221. Sent via Telegram. Not run on an emulator.

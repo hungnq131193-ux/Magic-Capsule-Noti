@@ -9,6 +9,7 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,18 +35,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.horigin.app.R
+import com.horigin.app.capsule.HonorCapsule
+import com.horigin.app.capsule.LiveUpdate
 import com.horigin.app.core.PermissionChecker
-import com.horigin.app.oem.NativeIsland
 import com.horigin.app.oem.OemIntents
-import com.horigin.app.sources.ForegroundApp
-import com.horigin.app.sources.NoiseSource
-import com.horigin.app.overlay.ui.Glyph
-import com.horigin.app.overlay.ui.GlyphIcon
 import com.horigin.app.ui.common.SectionCard
 
-@SuppressLint("BatteryLife") // Asking for the exemption is the whole point: the overlay must survive in the background.
+@SuppressLint("BatteryLife") // Background exemption keeps NotificationListenerService alive on MagicOS.
 @Composable
 fun PermissionWizard(resumeTick: Int) {
     val context = LocalContext.current
@@ -53,10 +52,11 @@ fun PermissionWizard(resumeTick: Int) {
     val key = resumeTick + localTick
     val pkgUri = Uri.fromParts("package", context.packageName, null)
 
-    val overlay = remember(key) { PermissionChecker.canOverlay(context) }
     val notifAccess = remember(key) { PermissionChecker.hasNotificationAccess(context) }
-    val battery = remember(key) { PermissionChecker.ignoresBatteryOptimizations(context) }
     val post = remember(key) { PermissionChecker.canPostNotifications(context) }
+    val battery = remember(key) { PermissionChecker.ignoresBatteryOptimizations(context) }
+    val honorApi = remember { HonorCapsule.available() }
+    val liveAllowed = remember(key) { LiveUpdate.canPost(context) }
     val postLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { localTick++ }
 
     Text(
@@ -65,41 +65,23 @@ fun PermissionWizard(resumeTick: Int) {
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 
-    NativeIslandCard()
-
-    Step(R.string.perm_overlay, R.string.perm_overlay_desc, overlay) {
-        OemIntents.startOrDetails(context, Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, pkgUri))
-    }
-
     Step(
-        R.string.perm_notif,
-        R.string.perm_notif_desc,
-        notifAccess,
+        title = R.string.perm_notif,
+        description = R.string.perm_notif_desc,
+        granted = notifAccess,
         extra = {
             Text(
                 stringResource(R.string.perm_notif_restricted),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            Spacer(Modifier.height(4.dp))
             OutlinedButton(onClick = { OemIntents.openAppDetails(context) }) {
                 Text(stringResource(R.string.perm_open_app_info))
             }
         },
     ) {
         OemIntents.startOrDetails(context, Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-    }
-
-    Step(R.string.perm_battery, R.string.perm_battery_desc, battery) {
-        OemIntents.startOrDetails(context, Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pkgUri))
-    }
-
-    Step(R.string.perm_autostart, R.string.perm_autostart_desc, granted = null) {
-        OemIntents.openAutoStart(context)
-    }
-
-    val usage = remember(key) { ForegroundApp.hasAccess(context) }
-    Step(R.string.perm_usage, R.string.perm_usage_desc, usage) {
-        OemIntents.startOrDetails(context, Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
     }
 
     Step(R.string.perm_post, R.string.perm_post_desc, post) {
@@ -110,7 +92,30 @@ fun PermissionWizard(resumeTick: Int) {
         }
     }
 
-    Step(R.string.perm_mic, R.string.perm_mic_desc, granted = remember(key) { NoiseSource.hasPermission(context) }, onOpen = null)
+    Step(
+        title = R.string.perm_system_capsule,
+        description = R.string.perm_system_capsule_desc,
+        granted = liveAllowed ?: if (honorApi) null else false,
+        extra = if (LiveUpdate.supported()) {
+            {
+                OutlinedButton(onClick = { LiveUpdate.openSettings(context) }) {
+                    Text(stringResource(R.string.capsule_live_settings))
+                }
+            }
+        } else {
+            null
+        },
+    ) {
+        OemIntents.openSystemNotificationSettings(context)
+    }
+
+    Step(R.string.perm_battery, R.string.perm_battery_desc, battery) {
+        OemIntents.startOrDetails(context, Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pkgUri))
+    }
+
+    Step(R.string.perm_autostart, R.string.perm_autostart_desc, granted = null) {
+        OemIntents.openAutoStart(context)
+    }
 
     SectionCard {
         Text(stringResource(R.string.perm_lock_title), style = MaterialTheme.typography.titleMedium)
@@ -163,13 +168,13 @@ private fun Step(
     }
 }
 
-/** Simple drawn picture of a recents card with a lock badge (no branded screenshots). */
+/** Simple recents card illustration with a drawn padlock badge. */
 @Composable
 private fun LockIllustration() {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
         Box(
             Modifier
-                .size(120.dp, 150.dp)
+                .size(120.dp, 148.dp)
                 .clip(RoundedCornerShape(14.dp))
                 .background(MaterialTheme.colorScheme.surfaceVariant),
         ) {
@@ -194,43 +199,27 @@ private fun LockIllustration() {
                     .background(MaterialTheme.colorScheme.primary),
                 contentAlignment = Alignment.Center,
             ) {
-                GlyphIcon(Glyph.LOCK, Modifier.size(16.dp), MaterialTheme.colorScheme.onPrimary)
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(
+                        Modifier
+                            .size(8.dp, 5.dp)
+                            .border(1.6.dp, MaterialTheme.colorScheme.onPrimary, RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp)),
+                    )
+                    Box(
+                        Modifier
+                            .size(10.dp, 7.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(MaterialTheme.colorScheme.onPrimary),
+                    )
+                }
             }
-        }
-    }
-}
-
-/** Detected phone + how to switch off the maker's own island so only H Origin shows. */
-@Composable
-private fun NativeIslandCard() {
-    val context = LocalContext.current
-    val info = remember { NativeIsland.detect() }
-    SectionCard {
-        Text(stringResource(R.string.native_title), style = MaterialTheme.typography.titleMedium)
-        Text(
-            stringResource(R.string.native_device, Build.MANUFACTURER + " " + Build.MODEL),
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary,
-        )
-        if (info == null) {
-            Text(stringResource(R.string.native_none), style = MaterialTheme.typography.bodySmall)
-            return@SectionCard
-        }
-        Spacer(Modifier.height(4.dp))
-        Text(
-            stringResource(R.string.native_feature, info.brand, stringResource(info.feature)),
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        Spacer(Modifier.height(4.dp))
-        Text(stringResource(info.steps), style = MaterialTheme.typography.bodySmall)
-        Text(
-            stringResource(if (info.verified) R.string.native_verified else R.string.native_unverified),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(6.dp))
-        FilledTonalButton(onClick = { NativeIsland.openSettings(context) }) {
-            Text(stringResource(R.string.native_open))
+            Text(
+                text = "LOCKED",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp),
+            )
         }
     }
 }

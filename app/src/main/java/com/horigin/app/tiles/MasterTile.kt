@@ -8,33 +8,38 @@ import android.content.Intent
 import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
+import com.horigin.app.capsule.CapsuleMirror
 import com.horigin.app.core.AppSettings
 import com.horigin.app.core.DebugLog
 import com.horigin.app.core.PermissionChecker
-import com.horigin.app.overlay.OverlayService
+import com.horigin.app.sources.NotifListener
 import com.horigin.app.ui.MainActivity
 
-/** Control Center tile that turns the whole island service on and off. */
+/** Control Center tile that turns Magic Capsule notification forwarding on and off. */
 class MasterTile : TileService() {
 
     override fun onStartListening() {
-        render(OverlayService.running.value)
+        AppSettings.init(applicationContext)
+        val ready = PermissionChecker.hasNotificationAccess(this) && PermissionChecker.canPostNotifications(this)
+        render(AppSettings.state.value.capsuleEnabled && ready)
     }
 
     override fun onClick() {
         AppSettings.init(applicationContext)
-        if (OverlayService.running.value) {
-            AppSettings.edit { copy(masterEnabled = false) }
-            OverlayService.stop(this)
-            render(false)
-            return
-        }
-        if (!PermissionChecker.canOverlay(this)) {
+        val ready = PermissionChecker.hasNotificationAccess(this) && PermissionChecker.canPostNotifications(this)
+        if (!ready) {
             openApp()
             return
         }
-        AppSettings.edit { copy(masterEnabled = true) }
-        render(OverlayService.start(this))
+        val next = !AppSettings.state.value.capsuleEnabled
+        AppSettings.edit { copy(capsuleEnabled = next) }
+        if (next) {
+            NotifListener.ensureBound(this)
+            NotifListener.reconcileNow()
+        } else {
+            CapsuleMirror.clearAll(this)
+        }
+        render(next)
     }
 
     private fun render(on: Boolean) {
@@ -59,7 +64,7 @@ class MasterTile : TileService() {
     }
 
     companion object {
-        /** Asks the system to re-query the tile so it mirrors the service state. */
+        /** Asks the system to re-query the tile so it mirrors the current state. */
         fun requestUpdate(context: Context) {
             try {
                 requestListeningState(context, ComponentName(context, MasterTile::class.java))

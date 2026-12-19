@@ -3,12 +3,13 @@ package com.horigin.app.core
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import com.horigin.app.overlay.OverlayService
+import com.horigin.app.sources.NotifListener
+import com.horigin.app.tiles.MasterTile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
-/** Restarts the island after a reboot (if the user allows it) and after the app is updated. */
+/** Nudges the system to rebind NotificationListenerService after a reboot or in-place APK update. */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action
@@ -19,11 +20,11 @@ class BootReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.Main).launch {
             try {
                 val s = AppSettings.awaitLoaded()
-                val wanted = s.masterEnabled && (s.autoStart || action == Intent.ACTION_MY_PACKAGE_REPLACED)
-                if (wanted) {
-                    val started = OverlayService.start(app)
-                    DebugLog.log("Boot", "restart after $action: $started")
+                if (s.capsuleEnabled && PermissionChecker.hasNotificationAccess(app)) {
+                    NotifListener.ensureBound(app)
+                    DebugLog.log("Boot", "rebind requested after $action")
                 }
+                MasterTile.requestUpdate(app)
             } finally {
                 pending.finish()
             }

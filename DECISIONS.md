@@ -396,7 +396,6 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
   - Live Update của Android 16+ (`LiveUpdate.kt`): quyền `POST_PROMOTED_NOTIFICATIONS`, `setRequestPromotedOngoing(true)`
     và `setShortCriticalText` gọi bằng reflection (phòng firmware thiếu hàm), dự phòng extra `android.requestPromotedOngoing`.
     Thông báo thỏa điều kiện của Google: ongoing, có tiêu đề, không colorized, không RemoteViews, kênh không phải MIN.
-  MagicOS 11 / Android 17 không root; README không công bố cách làm. Cần thử trên máy để biết cách nào ăn.
 - Lọc: bỏ media, group summary, thông báo im lặng (dưới DEFAULT); thông báo ongoing chỉ lấy khi có tiến trình hoặc category
   navigation/call/stopwatch/alarm/progress/location_sharing. Tin ngắn tự đóng sau `capsuleSeconds` (setTimeoutAfter).
   Nội dung không đổi thì không đăng lại. Nội dung nhạy cảm bị Android ẩn thì hiện "Thông báo mới".
@@ -406,3 +405,21 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
   nâng Live Update không, đọc `FLAG_PROMOTED_ONGOING`). DebugLog chỉ ghi trạng thái, không ghi nội dung/tên app.
 - Chưa build, chưa chạy lint/test: môi trường của Claude không tải được Android SDK. Cần build trên VPS bằng
   `scripts/build_release.sh` + `scripts/verify_apk.sh` như các bản trước.
+
+
+## 0.8.1 — 2026-12-19 (thuần Magic Capsule gốc của hệ thống)
+- Loại bỏ hoàn toàn phần đảo lớp phủ tự vẽ và các tính năng từ bản 0.7.2 trở về trước (`overlay/*`, `OverlayService`,
+  âm lịch, thời tiết, đo độ ồn, RAM, pin, chặn thao tác, chặn popup, tùy chỉnh tọa độ lớp phủ và 4 ô Control Center phụ).
+- Thu gọn quyền trong `AndroidManifest.xml`: bỏ hẳn `INTERNET`, `SYSTEM_ALERT_WINDOW`, `RECORD_AUDIO`,
+  `PACKAGE_USAGE_STATS` và toàn bộ `FOREGROUND_SERVICE*`. Ứng dụng chỉ còn giữ các quyền phục vụ Magic Capsule
+  (`BIND_NOTIFICATION_LISTENER_SERVICE`, `POST_NOTIFICATIONS`, `POST_PROMOTED_NOTIFICATIONS`,
+  `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`, `RECEIVE_BOOT_COMPLETED`).
+- Tách logic lọc/định dạng thông báo sang `CapsulePolicy` (có bộ unit test `CapsulePolicyTest`), bổ sung:
+  - Công tắc riêng cho **Tin nhắn & thông báo ngắn** (tự ẩn sau `capsuleSeconds`) và **Hoạt động trực tiếp**
+    (cuộc gọi, điều hướng, hẹn giờ/bấm giờ có chronometer, `CallStyle`, `ProgressStyle`, tiến trình tải).
+  - Giữ đồng hồ đếm giờ (`chronometer`) cho thông báo cuộc gọi/hẹn giờ đang diễn ra và tự đồng bộ lại hoạt động đang chạy
+    khi `NotifListener` kết nối lại (`reconcileOngoing`) hoặc sau khi khởi động máy / cập nhật APK (`BootReceiver`).
+  - Ô tìm kiếm nhanh + nút Chọn hết / Bỏ chọn trong hộp thoại chọn ứng dụng; tự gỡ viên nang đang hiển thị khi bỏ chọn app.
+  - Ô Control Center `H Origin` chuyển sang bật/tắt trực tiếp tính năng Magic Capsule; hỗ trợ mở thẳng trang Tự khởi chạy
+    của HONOR (`com.hihonor.systemmanager`).
+- Giao diện gộp gọn thành 3 mục (`Trang chủ`, `Quyền`, `Giới thiệu`), giữ nguyên các khóa cài đặt DataStore từ 0.8.0 để nâng cấp liền mạch.

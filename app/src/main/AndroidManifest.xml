@@ -1,37 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:tools="http://schemas.android.com/tools">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Used only by WeatherSource (Open-Meteo) when the user switches the weather island on. -->
-    <uses-permission android:name="android.permission.INTERNET" />
-    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
-    <!-- Optional "Usage access" (granted by the user in Settings): which app is in front, so the
-         text colour of a transparent capsule fits that app. -->
-    <uses-permission
-        android:name="android.permission.PACKAGE_USAGE_STATS"
-        tools:ignore="ProtectedPermissions" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
-    <!-- Requested only when the user switches the noise meter on. -->
-    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Android 16+ Live Updates: lets the re-posted capsule notification become a status-bar chip. -->
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
-    <!-- Lets the notification island load the icon of launcher apps without QUERY_ALL_PACKAGES. -->
-    <uses-feature android:name="android.hardware.microphone" android:required="false" />
-
+    <!-- Lets the app picker and capsule mirror load launcher app names and icons without QUERY_ALL_PACKAGES. -->
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
-        </intent>
-        <intent>
-            <action android:name="android.intent.action.MAIN" />
-            <category android:name="android.intent.category.HOME" />
         </intent>
     </queries>
 
@@ -68,15 +48,6 @@
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
         <service
-            android:name=".overlay.OverlayService"
-            android:exported="false"
-            android:foregroundServiceType="specialUse|microphone">
-            <property
-                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Dynamic island overlay" />
-        </service>
-
-        <service
             android:name=".sources.NotifListener"
             android:exported="true"
             android:label="@string/app_name"
@@ -91,50 +62,6 @@
             android:exported="true"
             android:icon="@drawable/ic_stat_island"
             android:label="@string/tile_master"
-            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
-            <intent-filter>
-                <action android:name="android.service.quicksettings.action.QS_TILE" />
-            </intent-filter>
-        </service>
-
-        <service
-            android:name=".tiles.NoiseTile"
-            android:exported="true"
-            android:icon="@drawable/ic_stat_island"
-            android:label="@string/tile_noise"
-            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
-            <intent-filter>
-                <action android:name="android.service.quicksettings.action.QS_TILE" />
-            </intent-filter>
-        </service>
-
-        <service
-            android:name=".tiles.RamTile"
-            android:exported="true"
-            android:icon="@drawable/ic_stat_island"
-            android:label="@string/tile_ram"
-            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
-            <intent-filter>
-                <action android:name="android.service.quicksettings.action.QS_TILE" />
-            </intent-filter>
-        </service>
-
-        <service
-            android:name=".tiles.TouchLockTile"
-            android:exported="true"
-            android:icon="@drawable/ic_stat_island"
-            android:label="@string/tile_touch_lock"
-            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
-            <intent-filter>
-                <action android:name="android.service.quicksettings.action.QS_TILE" />
-            </intent-filter>
-        </service>
-
-        <service
-            android:name=".tiles.PopupBlockTile"
-            android:exported="true"
-            android:icon="@drawable/ic_stat_island"
-            android:label="@string/tile_popup_block"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />

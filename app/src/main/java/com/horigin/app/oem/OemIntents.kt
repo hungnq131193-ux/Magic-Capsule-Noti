@@ -9,11 +9,15 @@ import android.provider.Settings
 import com.horigin.app.core.DebugLog
 
 /**
- * Best-effort shortcuts into vendor "auto-start / background" pages. None of these components is
- * guaranteed to exist on a given ROM version, so every attempt is guarded and falls back to the
- * standard app-details page.
+ * Best-effort shortcuts into vendor "auto-start / background" and notification settings pages.
+ * Every attempt is guarded and falls back to the standard app-details or Settings page.
  */
 object OemIntents {
+    private val honor = listOf(
+        "com.hihonor.systemmanager" to "com.hihonor.systemmanager.startupmgr.ui.StartupNormalAppListActivity",
+        "com.hihonor.systemmanager" to "com.hihonor.systemmanager.appcontrol.activity.StartupAppControlActivity",
+        "com.huawei.systemmanager" to "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity",
+    )
     private val vivo = listOf(
         "com.vivo.permissionmanager" to "com.vivo.permissionmanager.activity.BgStartUpManagerActivity",
         "com.iqoo.secure" to "com.iqoo.secure.ui.phoneoptimize.BgStartUpManager",
@@ -31,8 +35,9 @@ object OemIntents {
     )
 
     private fun candidates(): List<Pair<String, String>> {
-        val maker = Build.MANUFACTURER.lowercase()
+        val maker = (Build.MANUFACTURER + " " + Build.BRAND).lowercase()
         return when {
+            maker.contains("honor") || maker.contains("huawei") -> honor
             maker.contains("vivo") || maker.contains("iqoo") -> vivo
             maker.contains("xiaomi") || maker.contains("redmi") || maker.contains("poco") -> xiaomi
             maker.contains("oppo") || maker.contains("realme") || maker.contains("oneplus") -> oppo
@@ -40,7 +45,7 @@ object OemIntents {
         }
     }
 
-    /** Opens the vendor auto-start page if one responds, otherwise the app-details page. */
+    /** Opens the vendor auto-start / app-launch page if one responds, otherwise app details. */
     fun openAutoStart(context: Context) {
         for ((pkg, cls) in candidates()) {
             val intent = Intent().setComponent(ComponentName(pkg, cls)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -50,6 +55,17 @@ object OemIntents {
             }
         }
         openAppDetails(context)
+    }
+
+    /** Opens the system Notification & Status Bar settings (where Magic Capsule lives on MagicOS). */
+    fun openSystemNotificationSettings(context: Context) {
+        val list = listOf(
+            Intent("android.settings.NOTIFICATION_SETTINGS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+        for (intent in list) {
+            if (tryStart(context, intent)) return
+        }
     }
 
     fun openAppDetails(context: Context) {

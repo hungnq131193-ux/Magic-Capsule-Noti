@@ -24,13 +24,12 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * "Real capsule": re-posts notifications of the apps the user picked as an ongoing notification of
- * H Origin that carries HONOR's Magic Capsule data and/or asks Android 16+ to promote it to a Live
- * Update. The system (HONOR SystemUI) then draws its own capsule; nothing is drawn by this app and
- * no Accessibility service is used.
+ * Re-posts notifications of user-selected apps as an ongoing notification of H Origin carrying
+ * HONOR Magic Capsule data and/or Android 16+ Live Update metadata. The system draws its own
+ * native capsule; no screen overlay and no Accessibility service are used.
  *
- * Called from NotifListener on the main thread. Content goes into the posted notification only;
- * nothing is written to disk and DebugLog never gets titles, texts or package names.
+ * Called on the main thread. Content exists only in the posted notification; nothing is saved to
+ * disk and DebugLog records only component state.
  */
 object CapsuleMirror {
     const val MODE_AUTO = 0
@@ -44,16 +43,9 @@ object CapsuleMirror {
     private const val CHECK_DELAY_MS = 800L
     private const val ICON_PX = 96
     private const val BRAND_COLOR = 0xFF1F6FEB.toInt()
+    private const val EXTRA_CALL_TYPE = "android.callType"
 
-    /** Ongoing notifications worth a capsule even without a progress bar. */
-    private val LIVE_CATEGORIES = setOf(
-        Notification.CATEGORY_NAVIGATION,
-        Notification.CATEGORY_CALL,
-        Notification.CATEGORY_STOPWATCH,
-        Notification.CATEGORY_ALARM,
-        Notification.CATEGORY_PROGRESS,
-        "location_sharing",
-    )
+    private data class PostedEntry(val id: Int, val pkg: String, val ongoing: Boolean)
 
     private class Item(
         val key: String,
@@ -68,6 +60,9 @@ object CapsuleMirror {
         val progress: Int,
         val progressMax: Int,
         val indeterminate: Boolean,
+        val hasChronometer: Boolean,
+        val countDown: Boolean,
+        val whenMs: Long,
         val postTime: Long,
     )
 
@@ -76,15 +71,19 @@ object CapsuleMirror {
     /** Content fingerprint per source key, so an unchanged repost does not flash the capsule again. */
     private val lastHash = HashMap<String, Int>()
 
-    /** Ids of notifications this feature has posted, so switching it off removes only those. */
-    private val posted = HashSet<Int>()
+    /** Currently posted capsule notifications keyed by source notification key. */
+    private val activeByKey = HashMap<String, PostedEntry>()
 
     private val _status = kotlinx.coroutines.flow.MutableStateFlow("")
 
     /** Result of the last post, for the settings screen (component states only, never content). */
     val status: kotlinx.coroutines.flow.StateFlow<String> = _status
 
-    fun onPosted(context: Context, sbn: StatusBarNotification, rankingMap: NotificationListenerService.RankingMap?) {
+    fun onPosted(
+        context: Context,
+        sbn: StatusBarNotification,
+        rankingMap: NotificationListenerService.RankingMap?,
+    ) {
         val s = AppSettings.state.value
         if (!s.capsuleEnabled) return
         if (sbn.packageName == context.packageName || sbn.packageName !in s.capsuleApps) return
@@ -96,27 +95,47 @@ object CapsuleMirror {
         val max = extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0)
         val indeterminate = extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false)
         val hasProgress = max > 0 || indeterminate
-        if (sbn.isOngoing) {
-            // Ongoing notifications are mostly "app is running" services; keep only live activities.
-            if (!hasProgress && n.category !in LIVE_CATEGORIES) return
+        val hasChronometer = extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER, false)
+        val countDown = extras.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN, false)
+        val template = extras.getString(Notification.EXTRA_TEMPLATE)
+        val callType = extras.getInt(EXTRA_CALL_TYPE, 0)
+
+        if (sbn.isOngoing &&
+            !CapsulePolicy.shouldAcceptOngoing(hasProgress, hasChronometer, n.category, template, callType)
+        ) {
+            return
+        }
+
+        val ranking = NotificationListenerService.Ranking()
+        val importance = if (rankingMap != null && rankingMap.getRanking(sbn.key, ranking)) {
+            ranking.importance
         } else {
-            val ranking = NotificationListenerService.Ranking()
-            if (rankingMap != null && rankingMap.getRanking(sbn.key, ranking) &&
-                ranking.importance < NotificationManager.IMPORTANCE_DEFAULT
-            ) return
+            NotificationManager.IMPORTANCE_DEFAULT
+        }
+        if (!CapsulePolicy.shouldPost(
+                ongoing = sbn.isOngoing,
+                shortEnabled = s.capsuleShortEnabled,
+                ongoingEnabled = s.capsuleOngoingEnabled,
+                importance = importance,
+                minDefaultImportance = NotificationManager.IMPORTANCE_DEFAULT,
+            )
+        ) {
+            return
         }
 
         val title = text(extras, Notification.EXTRA_TITLE)
         val body = text(extras, Notification.EXTRA_BIG_TEXT).ifEmpty { text(extras, Notification.EXTRA_TEXT) }
-        if (title.isEmpty() && body.isEmpty()) return
+        if (title.isEmpty() && body.isEmpty() && !hasProgress && !hasChronometer) return
 
         val app = appLabel(context, sbn.packageName)
-        val hide = (s.capsuleHideText && !sbn.isOngoing) || isRedacted(title) || isRedacted(body)
+        val hide = (s.capsuleHideText && !sbn.isOngoing) ||
+            CapsulePolicy.isSensitivePlaceholder(title, redactedText) ||
+            CapsulePolicy.isSensitivePlaceholder(body, redactedText)
         val item = Item(
             key = sbn.key,
             pkg = sbn.packageName,
             app = app,
-            title = if (hide) context.getString(R.string.notif_hidden_title) else title.ifEmpty { app },
+            title = if (hide) context.getString(R.string.capsule_hidden_title) else title.ifEmpty { app },
             text = if (hide) context.getString(R.string.capsule_hidden_text) else body,
             icon = appIcon(context, sbn.packageName),
             contentIntent = n.contentIntent,
@@ -125,28 +144,84 @@ object CapsuleMirror {
             progress = extras.getInt(Notification.EXTRA_PROGRESS, 0).coerceIn(0, maxOf(max, 0)),
             progressMax = maxOf(max, 0),
             indeterminate = indeterminate,
+            hasChronometer = hasChronometer,
+            countDown = countDown,
+            whenMs = n.`when`,
             postTime = sbn.postTime,
         )
-        val hash = listOf(item.title, item.text, item.progress, item.progressMax, item.indeterminate).hashCode()
+        val hash = listOf(
+            item.title,
+            item.text,
+            item.progress,
+            item.progressMax,
+            item.indeterminate,
+            item.hasChronometer,
+            item.whenMs,
+        ).hashCode()
         if (lastHash[sbn.key] == hash) return
         lastHash[sbn.key] = hash
         post(context, item, s)
     }
 
+    /** Restores active ongoing activities (timers, calls, downloads, navigation) on listener connect. */
+    fun reconcileOngoing(
+        context: Context,
+        activeList: Array<StatusBarNotification>,
+        rankingMap: NotificationListenerService.RankingMap?,
+    ) {
+        val s = AppSettings.state.value
+        if (!s.capsuleEnabled || !s.capsuleOngoingEnabled) return
+        for (sbn in activeList) {
+            if (sbn.isOngoing && sbn.packageName != context.packageName) {
+                onPosted(context, sbn, rankingMap)
+            }
+        }
+    }
+
     fun onRemoved(context: Context, sbn: StatusBarNotification) {
         if (sbn.packageName == context.packageName) return
-        if (lastHash.remove(sbn.key) == null) return
-        val id = idFor(sbn.key)
-        posted.remove(id)
+        val removedHash = lastHash.remove(sbn.key)
+        val removedEntry = activeByKey.remove(sbn.key)
+        if (removedHash == null && removedEntry == null) return
+        val id = removedEntry?.id ?: CapsulePolicy.notificationIdFor(sbn.key)
         context.getSystemService(NotificationManager::class.java).cancel(id)
     }
 
-    /** Removes every capsule this feature posted (used when the feature is switched off). */
+    /** Removes every capsule posted by this app (used when Magic Capsule is switched off). */
     fun clearAll(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java)
-        for (id in posted) nm.cancel(id)
-        posted.clear()
+        for (entry in activeByKey.values) nm.cancel(entry.id)
+        nm.cancel(CapsulePolicy.notificationIdFor(TEST_KEY))
+        activeByKey.clear()
         lastHash.clear()
+    }
+
+    /** Cancels capsules belonging to apps that were removed from [allowedApps]. */
+    fun pruneApps(context: Context, allowedApps: Set<String>) {
+        val nm = context.getSystemService(NotificationManager::class.java)
+        val it = activeByKey.entries.iterator()
+        while (it.hasNext()) {
+            val (key, entry) = it.next()
+            if (entry.pkg !in allowedApps && key != TEST_KEY) {
+                nm.cancel(entry.id)
+                lastHash.remove(key)
+                it.remove()
+            }
+        }
+    }
+
+    /** Cancels active capsules of a specific kind (`ongoing == true` or `false`) when toggled off. */
+    fun clearByKind(context: Context, ongoing: Boolean) {
+        val nm = context.getSystemService(NotificationManager::class.java)
+        val it = activeByKey.entries.iterator()
+        while (it.hasNext()) {
+            val (key, entry) = it.next()
+            if (entry.ongoing == ongoing && key != TEST_KEY) {
+                nm.cancel(entry.id)
+                lastHash.remove(key)
+                it.remove()
+            }
+        }
     }
 
     /** Posts a sample capsule from H Origin itself, whatever app list is chosen. */
@@ -168,6 +243,9 @@ object CapsuleMirror {
             progress = 0,
             progressMax = 0,
             indeterminate = false,
+            hasChronometer = false,
+            countDown = false,
+            whenMs = 0L,
             postTime = System.currentTimeMillis(),
         )
         post(context, item, AppSettings.state.value, TEST_HOLD_MS)
@@ -176,24 +254,29 @@ object CapsuleMirror {
     private fun post(context: Context, item: Item, s: SettingsData, forcedHoldMs: Long? = null) {
         val nm = context.getSystemService(NotificationManager::class.java)
         ensureChannel(context, nm)
-        val id = idFor(item.key)
+        val id = CapsulePolicy.notificationIdFor(item.key)
         val holdMs = forcedHoldMs ?: if (item.ongoing) null else s.capsuleSeconds.coerceIn(3, 60) * 1000L
+        val effectiveWhen = if (item.whenMs > 0L) item.whenMs else item.postTime
 
         val builder = Notification.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_island)
             .setContentTitle(item.title)
             .setContentText(item.text)
-            // MagicOS Global wants a non-empty secondary line; the app name is a safe one.
+            // MagicOS Global expects a non-empty secondary line; the app name is a safe one.
             .setSubText(item.app)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setLocalOnly(true)
             .setShowWhen(true)
-            .setWhen(item.postTime)
-            .setCategory(item.category?.takeIf { it in LIVE_CATEGORIES } ?: Notification.CATEGORY_STATUS)
+            .setWhen(effectiveWhen)
+            .setCategory(item.category?.takeIf { it in CapsulePolicy.LIVE_CATEGORIES } ?: Notification.CATEGORY_STATUS)
             // A group of its own keeps Android from bundling several capsules into one summary.
             .setGroup(GROUP_PREFIX + id)
             .setContentIntent(openIntent(context, item, id))
+        if (item.ongoing && item.hasChronometer && item.whenMs > 0L) {
+            builder.setUsesChronometer(true)
+            builder.setChronometerCountDown(item.countDown)
+        }
         if (item.text.length > 40) builder.setStyle(Notification.BigTextStyle().bigText(item.text))
         item.icon?.let { builder.setLargeIcon(Icon.createWithBitmap(it)) }
         if (item.progressMax > 0 || item.indeterminate) {
@@ -201,14 +284,27 @@ object CapsuleMirror {
         }
         if (holdMs != null) builder.setTimeoutAfter(holdMs)
 
+        val mainLine = CapsulePolicy.capsuleLine(
+            app = item.app,
+            title = item.title,
+            text = item.text,
+            progress = item.progress,
+            progressMax = item.progressMax,
+        )
+        val chip = CapsulePolicy.chipText(
+            title = item.title,
+            progress = item.progress,
+            progressMax = item.progressMax,
+        )
+
         val mode = s.capsuleMode
-        if (mode != MODE_HONOR) LiveUpdate.request(builder, chipText(item))
+        if (mode != MODE_HONOR) LiveUpdate.request(builder, chip)
         val notification = builder.build()
         val honor = if (mode != MODE_LIVE) {
             HonorCapsule.attach(
                 notification,
                 appName = item.app.ifEmpty { item.title },
-                mainText = capsuleLine(item),
+                mainText = mainLine,
                 subText = item.app,
                 icon = item.icon,
                 color = BRAND_COLOR,
@@ -225,10 +321,13 @@ object CapsuleMirror {
             _status.value = stamp(context.getString(R.string.capsule_diag_notify_failed, e.javaClass.simpleName))
             return
         }
-        posted.add(id)
+        activeByKey[item.key] = PostedEntry(id = id, pkg = item.pkg, ongoing = item.ongoing)
         if (holdMs != null) {
             // After the capsule times out, the same message may show again if the app re-posts it.
-            main.postDelayed({ lastHash.remove(item.key) }, holdMs)
+            main.postDelayed({
+                lastHash.remove(item.key)
+                activeByKey.remove(item.key)
+            }, holdMs)
         }
         DebugLog.log("Capsule", "posted mode=$mode honor=${honorTag(honor)} ongoing=${item.ongoing}")
         main.postDelayed({ _status.value = describe(context, nm, id, mode, honor) }, CHECK_DELAY_MS)
@@ -300,26 +399,6 @@ object CapsuleMirror {
         )
     }
 
-    /** One line for the capsule: "Title: text" when both exist. */
-    private fun capsuleLine(item: Item): String {
-        val line = when {
-            item.progressMax > 0 -> "${item.title} ${item.progress * 100 / item.progressMax}%"
-            item.text.isEmpty() -> item.title
-            item.title.isEmpty() || item.title == item.app -> item.text
-            else -> "${item.title}: ${item.text}"
-        }
-        return line.replace('\n', ' ').trim().take(80)
-    }
-
-    /** Short text for the Android status chip (about 7 characters show in full). */
-    private fun chipText(item: Item): String = when {
-        item.progressMax > 0 -> "${item.progress * 100 / item.progressMax}%"
-        else -> item.title.replace('\n', ' ').trim().take(12)
-    }
-
-    /** Stable id per source notification, kept away from the service notification (id 1). */
-    private fun idFor(key: String): Int = (key.hashCode() and 0x3FFFFFFF) or 0x40000000
-
     private fun text(extras: Bundle, key: String): String =
         extras.getCharSequence(key)?.toString().orEmpty().trim()
 
@@ -355,11 +434,5 @@ object CapsuleMirror {
         } catch (e: Exception) {
             null
         }
-    }
-
-    private fun isRedacted(value: String): Boolean {
-        if (value.isEmpty()) return false
-        val system = redactedText
-        return system != null && value == system
     }
 }

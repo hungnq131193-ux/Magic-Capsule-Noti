@@ -18,7 +18,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /** True when the app is drawn in its dark look. */
@@ -123,5 +122,3 @@ fun Modifier.glass(shape: Shape = RoundedCornerShape(24.dp), tint: Color? = null
         .background(sheen, shape)
         .border(1.dp, rim, shape)
 }
-
-fun cardShape(radius: Dp = 24.dp) = RoundedCornerShape(radius)

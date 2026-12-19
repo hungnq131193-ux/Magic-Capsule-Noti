@@ -59,3 +59,8 @@
   chạy trên HONOR Android 17 nhưng chưa xác minh ở đây.
 - Mỗi thông báo được đăng lại nên khay thông báo có thêm một dòng của H Origin.
 - Google xếp tin nhắn chat vào loại không nên dùng Live Update; chỉ ảnh hưởng nếu đưa lên Play.
+
+
+## 0.8.1 — Thuần Magic Capsule hệ thống
+- Toàn bộ giới hạn của lớp phủ `TYPE_APPLICATION_OVERLAY` và micro nền từ các bản ≤ 0.7.2 không còn áp dụng vì ứng dụng đã bỏ hẳn cơ chế vẽ lớp phủ.
+- Hiển thị thực tế của viên nang phụ thuộc vào SystemUI / MagicOS và cấu hình Magic Capsule / Live Update trên máy.

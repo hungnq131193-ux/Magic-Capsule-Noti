@@ -4,9 +4,12 @@ import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -15,11 +18,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
@@ -64,6 +71,7 @@ fun AppPickerDialog(
     onClose: () -> Unit,
 ) {
     val context = LocalContext.current
+    var query by remember { mutableStateOf("") }
     val apps by produceState<List<AppEntry>?>(initialValue = null) {
         value = withContext(Dispatchers.IO) { loadApps(context) }
     }
@@ -76,24 +84,63 @@ fun AppPickerDialog(
             if (list == null) {
                 Text(stringResource(R.string.picker_loading))
             } else {
-                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
-                    items(list, key = { it.pkg }) { app ->
-                        val checked = app.pkg in selected
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .clickable { onChange(if (checked) selected - app.pkg else selected + app.pkg) }
-                                .padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            if (app.icon != null) {
-                                Image(app.icon, contentDescription = null, modifier = Modifier.size(36.dp))
-                            } else {
-                                Spacer(Modifier.size(36.dp))
+                val needle = query.trim().lowercase()
+                val filtered = remember(list, needle) {
+                    if (needle.isEmpty()) {
+                        list
+                    } else {
+                        list.filter {
+                            it.label.lowercase().contains(needle) || it.pkg.lowercase().contains(needle)
+                        }
+                    }
+                }
+                Column(Modifier.fillMaxWidth()) {
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        singleLine = true,
+                        placeholder = { Text(stringResource(R.string.picker_search_hint)) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        TextButton(
+                            enabled = filtered.isNotEmpty(),
+                            onClick = { onChange(selected + filtered.mapTo(HashSet()) { it.pkg }) },
+                        ) { Text(stringResource(R.string.picker_select_all)) }
+                        TextButton(
+                            enabled = selected.isNotEmpty(),
+                            onClick = {
+                                if (needle.isEmpty()) {
+                                    onChange(emptySet())
+                                } else {
+                                    onChange(selected - filtered.mapTo(HashSet()) { it.pkg })
+                                }
+                            },
+                        ) { Text(stringResource(R.string.picker_clear_all)) }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
+                        items(filtered, key = { it.pkg }) { app ->
+                            val checked = app.pkg in selected
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onChange(if (checked) selected - app.pkg else selected + app.pkg) }
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                if (app.icon != null) {
+                                    Image(app.icon, contentDescription = null, modifier = Modifier.size(36.dp))
+                                } else {
+                                    Spacer(Modifier.size(36.dp))
+                                }
+                                Spacer(Modifier.width(12.dp))
+                                Text(app.label, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Checkbox(checked = checked, onCheckedChange = null)
                             }
-                            Spacer(Modifier.width(12.dp))
-                            Text(app.label, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Checkbox(checked = checked, onCheckedChange = null)
                         }
                     }
                 }

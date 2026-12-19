@@ -35,12 +35,14 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -49,14 +51,13 @@ import androidx.compose.ui.unit.sp
 import com.horigin.app.R
 import com.horigin.app.core.AppSettings
 import com.horigin.app.core.PermissionChecker
-import com.horigin.app.overlay.OverlayService
+import com.horigin.app.sources.NotifListener
+import com.horigin.app.tiles.MasterTile
 import com.horigin.app.ui.about.AboutScreen
-import com.horigin.app.ui.appearance.AppearanceScreen
 import com.horigin.app.ui.common.AppBackdrop
 import com.horigin.app.ui.common.LocalDarkUi
 import com.horigin.app.ui.common.appColors
 import com.horigin.app.ui.common.glass
-import com.horigin.app.ui.features.FeaturesScreen
 import com.horigin.app.ui.home.HomeScreen
 import com.horigin.app.ui.onboarding.PermissionWizard
 
@@ -88,12 +89,10 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         resumeTick.intValue++
-        // Bring the island back if it should be on (e.g. the permission was just granted).
-        if (AppSettings.state.value.masterEnabled && !OverlayService.running.value && PermissionChecker.canOverlay(this)) {
-            OverlayService.start(this)
+        if (AppSettings.state.value.capsuleEnabled && PermissionChecker.hasNotificationAccess(this)) {
+            NotifListener.ensureBound(this)
         }
-        // The microphone foreground type can only be (re)acquired while the app is in front.
-        OverlayService.refresh(this)
+        MasterTile.requestUpdate(this)
     }
 }
 
@@ -102,19 +101,22 @@ private data class TabInfo(val title: Int, val icon: Int)
 private val tabs = listOf(
     TabInfo(R.string.tab_home, R.drawable.ic_tab_home),
     TabInfo(R.string.tab_perms, R.drawable.ic_tab_perms),
-    TabInfo(R.string.tab_features, R.drawable.ic_tab_features),
-    TabInfo(R.string.tab_appearance, R.drawable.ic_tab_appearance),
     TabInfo(R.string.tab_about, R.drawable.ic_tab_about),
 )
 
 @Composable
 private fun AppContent(resumeTick: Int) {
+    val context = LocalContext.current
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val settings by AppSettings.state.collectAsState()
-    val running by OverlayService.running.collectAsState()
+    val listenerConnected by NotifListener.connected.collectAsState()
+    val notifAccess = remember(resumeTick, listenerConnected) { PermissionChecker.hasNotificationAccess(context) }
+    val postGranted = remember(resumeTick) { PermissionChecker.canPostNotifications(context) }
+    val active = settings.capsuleEnabled && notifAccess && postGranted
+
     AppBackdrop {
         Column(Modifier.fillMaxSize()) {
-            Header(tabs[tab].title, running && settings.masterEnabled)
+            Header(tabs[tab].title, active)
             Crossfade(tab, Modifier.weight(1f), animationSpec = tween(220), label = "tab") { current ->
                 Column(
                     Modifier
@@ -124,11 +126,9 @@ private fun AppContent(resumeTick: Int) {
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     when (current) {
-                        0 -> HomeScreen(settings, running, resumeTick, openPermissions = { tab = 1 })
+                        0 -> HomeScreen(settings, resumeTick, openPermissions = { tab = 1 })
                         1 -> PermissionWizard(resumeTick)
-                        2 -> FeaturesScreen(settings, resumeTick, openPermissions = { tab = 1 })
-                        3 -> AppearanceScreen(settings)
-                        else -> AboutScreen()
+                        else -> AboutScreen(settings)
                     }
                 }
             }
@@ -160,7 +160,6 @@ private fun Header(title: Int, on: Boolean) {
                 color = MaterialTheme.colorScheme.onSurface,
             )
         }
-        // Status chip: a small glass capsule with a green or grey dot.
         Row(
             Modifier.glass(RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -181,7 +180,7 @@ private fun Header(title: Int, on: Boolean) {
     }
 }
 
-/** Floating frosted bar at the bottom with the five sections. */
+/** Floating frosted bar at the bottom with the three sections. */
 @Composable
 private fun BottomBar(selected: Int, modifier: Modifier, onSelect: (Int) -> Unit) {
     Row(

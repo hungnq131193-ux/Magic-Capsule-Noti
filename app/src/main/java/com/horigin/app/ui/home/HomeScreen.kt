@@ -1,74 +1,223 @@
 package com.horigin.app.ui.home
 
-import android.content.Intent
-import android.net.Uri
-import android.provider.Settings
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import com.horigin.app.R
+import com.horigin.app.capsule.CapsuleMirror
+import com.horigin.app.capsule.HonorCapsule
+import com.horigin.app.capsule.LiveUpdate
 import com.horigin.app.core.AppSettings
 import com.horigin.app.core.PermissionChecker
 import com.horigin.app.core.SettingsData
-import com.horigin.app.oem.OemIntents
-import com.horigin.app.overlay.OverlayService
+import com.horigin.app.sources.NotifListener
+import com.horigin.app.tiles.MasterTile
+import com.horigin.app.ui.common.AppPickerDialog
 import com.horigin.app.ui.common.SectionCard
+import com.horigin.app.ui.common.SettingSlider
 import com.horigin.app.ui.common.SettingSwitch
 import com.horigin.app.ui.common.WarningCard
 
 @Composable
-fun HomeScreen(settings: SettingsData, running: Boolean, resumeTick: Int, openPermissions: () -> Unit) {
+fun HomeScreen(settings: SettingsData, resumeTick: Int, openPermissions: () -> Unit) {
     val context = LocalContext.current
-    val canOverlay = remember(resumeTick) { PermissionChecker.canOverlay(context) }
     val notifAccess = remember(resumeTick) { PermissionChecker.hasNotificationAccess(context) }
+    val postGranted = remember(resumeTick) { PermissionChecker.canPostNotifications(context) }
+    val capsuleStatus by CapsuleMirror.status.collectAsState()
+    val honorApi = remember { HonorCapsule.available() }
+    val liveAllowed = remember(resumeTick) { LiveUpdate.canPost(context) }
+    var showAppPicker by remember { mutableStateOf(false) }
 
-    SectionCard {
-        Text(stringResource(R.string.home_service), style = MaterialTheme.typography.labelLarge)
-        Text(
-            stringResource(if (running) R.string.home_running else R.string.home_stopped),
-            style = MaterialTheme.typography.headlineSmall,
-            color = if (running) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        SettingSwitch(
-            title = stringResource(R.string.home_master),
-            description = stringResource(R.string.home_master_desc),
-            checked = settings.masterEnabled && running,
-        ) { on ->
-            if (on) {
-                AppSettings.edit { copy(masterEnabled = true) }
-                if (!OverlayService.start(context)) {
-                    // The overlay permission is only requested here, when the user turns the island on.
-                    OemIntents.startOrDetails(
-                        context,
-                        Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.fromParts("package", context.packageName, null)),
-                    )
-                }
-            } else {
-                AppSettings.edit { copy(masterEnabled = false) }
-                OverlayService.stop(context)
-            }
-        }
-        Text(
-            stringResource(R.string.home_tips),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-
-    if (!canOverlay) {
-        WarningCard(stringResource(R.string.home_need_overlay)) {
-            TextButton(onClick = openPermissions) { Text(stringResource(R.string.home_open_perms)) }
-        }
-    }
     if (!notifAccess) {
         WarningCard(stringResource(R.string.home_no_notif_access)) {
             TextButton(onClick = openPermissions) { Text(stringResource(R.string.home_open_perms)) }
         }
     }
+    if (!postGranted) {
+        WarningCard(stringResource(R.string.home_no_post_notif)) {
+            TextButton(onClick = openPermissions) { Text(stringResource(R.string.home_open_perms)) }
+        }
+    }
 
-    DeviceInfoCards()
+    SectionCard {
+        Text(stringResource(R.string.capsule_section), style = MaterialTheme.typography.labelLarge)
+        SettingSwitch(
+            title = stringResource(R.string.capsule_enable),
+            description = stringResource(
+                if (notifAccess) R.string.capsule_enable_desc else R.string.feat_needs_notif_access,
+            ),
+            checked = settings.capsuleEnabled,
+        ) { on ->
+            AppSettings.edit { copy(capsuleEnabled = on) }
+            MasterTile.requestUpdate(context)
+            if (on) {
+                if (!notifAccess || !postGranted) {
+                    openPermissions()
+                } else {
+                    NotifListener.ensureBound(context)
+                    NotifListener.reconcileNow()
+                    if (settings.capsuleApps.isEmpty()) showAppPicker = true
+                }
+            } else {
+                CapsuleMirror.clearAll(context)
+            }
+        }
+        HorizontalDivider()
+        Row(
+            Modifier.fillMaxWidth().padding(top = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    stringResource(R.string.capsule_apps, settings.capsuleApps.size),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text(
+                    stringResource(R.string.capsule_apps_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            OutlinedButton(onClick = { showAppPicker = true }) {
+                Text(stringResource(R.string.feat_choose))
+            }
+        }
+        if (settings.capsuleEnabled && settings.capsuleApps.isEmpty()) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                stringResource(R.string.capsule_no_apps_warn),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+    }
+
+    SectionCard {
+        Text(stringResource(R.string.capsule_events_section), style = MaterialTheme.typography.labelLarge)
+        SettingSwitch(
+            title = stringResource(R.string.capsule_short_enable),
+            description = stringResource(R.string.capsule_short_desc),
+            checked = settings.capsuleShortEnabled,
+        ) { on ->
+            AppSettings.edit { copy(capsuleShortEnabled = on) }
+            if (!on) CapsuleMirror.clearByKind(context, ongoing = false)
+        }
+        if (settings.capsuleShortEnabled) {
+            SettingSlider(
+                stringResource(R.string.capsule_seconds, settings.capsuleSeconds),
+                settings.capsuleSeconds,
+                3..30,
+            ) { AppSettings.edit { copy(capsuleSeconds = it) } }
+        }
+        HorizontalDivider()
+        SettingSwitch(
+            title = stringResource(R.string.capsule_ongoing_enable),
+            description = stringResource(R.string.capsule_ongoing_desc),
+            checked = settings.capsuleOngoingEnabled,
+        ) { on ->
+            AppSettings.edit { copy(capsuleOngoingEnabled = on) }
+            if (on) {
+                NotifListener.reconcileNow()
+            } else {
+                CapsuleMirror.clearByKind(context, ongoing = true)
+            }
+        }
+        HorizontalDivider()
+        SettingSwitch(
+            title = stringResource(R.string.capsule_hide_text),
+            description = stringResource(R.string.capsule_hide_text_desc),
+            checked = settings.capsuleHideText,
+        ) { AppSettings.edit { copy(capsuleHideText = it) } }
+    }
+
+    SectionCard {
+        Text(stringResource(R.string.capsule_mode), style = MaterialTheme.typography.labelLarge)
+        Spacer(Modifier.height(4.dp))
+        CapsuleModeRow(R.string.capsule_mode_auto, settings.capsuleMode == CapsuleMirror.MODE_AUTO) {
+            AppSettings.edit { copy(capsuleMode = CapsuleMirror.MODE_AUTO) }
+        }
+        CapsuleModeRow(R.string.capsule_mode_honor, settings.capsuleMode == CapsuleMirror.MODE_HONOR) {
+            AppSettings.edit { copy(capsuleMode = CapsuleMirror.MODE_HONOR) }
+        }
+        CapsuleModeRow(R.string.capsule_mode_live, settings.capsuleMode == CapsuleMirror.MODE_LIVE) {
+            AppSettings.edit { copy(capsuleMode = CapsuleMirror.MODE_LIVE) }
+        }
+        HorizontalDivider(Modifier.padding(vertical = 8.dp))
+        Text(
+            stringResource(
+                R.string.capsule_device,
+                stringResource(if (honorApi) R.string.capsule_yes else R.string.capsule_no),
+                stringResource(
+                    when (liveAllowed) {
+                        true -> R.string.capsule_live_allowed
+                        false -> R.string.capsule_live_blocked
+                        null -> R.string.capsule_live_unsupported
+                    },
+                ),
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { CapsuleMirror.sendTest(context) }) {
+                Text(stringResource(R.string.capsule_test))
+            }
+            if (LiveUpdate.supported()) {
+                OutlinedButton(onClick = { LiveUpdate.openSettings(context) }) {
+                    Text(stringResource(R.string.capsule_live_settings))
+                }
+            }
+        }
+        if (capsuleStatus.isNotEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            Text(capsuleStatus, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+
+    if (showAppPicker) {
+        AppPickerDialog(
+            title = stringResource(R.string.capsule_apps_title),
+            selected = settings.capsuleApps,
+            onChange = { next ->
+                AppSettings.edit { copy(capsuleApps = next) }
+                CapsuleMirror.pruneApps(context, next)
+                NotifListener.reconcileNow()
+            },
+            onClose = { showAppPicker = false },
+        )
+    }
+}
+
+@Composable
+private fun CapsuleModeRow(title: Int, selected: Boolean, onSelect: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onSelect),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = onSelect)
+        Text(stringResource(title), style = MaterialTheme.typography.bodyMedium)
+    }
 }

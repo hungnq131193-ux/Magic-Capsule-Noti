@@ -19,17 +19,22 @@ import kotlinx.coroutines.launch
 
 /** Magic Capsule & app theme configuration persisted in DataStore. */
 data class SettingsData(
-    /** Master switch: re-post picked apps' notifications for HONOR Magic Capsule / Android Live Update. */
-    val capsuleEnabled: Boolean = false,
+    /** Master switch: enabled by default since Magic Capsule is the sole function of the app. */
+    val capsuleEnabled: Boolean = true,
+    /** Forward notifications/music from all user & system apps (excluding self and SystemUI). */
+    val capsuleAllApps: Boolean = true,
+    /** Specific apps allowed when [capsuleAllApps] is false. */
     val capsuleApps: Set<String> = emptySet(),
-    /** Forward short alerting notifications (messages, alerts) with auto-hide. */
+    /** Forward short notifications (messages, alerts) with auto-hide. */
     val capsuleShortEnabled: Boolean = true,
     /** Forward ongoing live activities (calls, navigation, timers, progress) until finished. */
     val capsuleOngoingEnabled: Boolean = true,
+    /** Show active music/audio playback (`MediaSession`) on Magic Capsule while playing. */
+    val capsuleMusicEnabled: Boolean = true,
     /** 0 = automatic (HONOR capsule data + Live Update), 1 = HONOR data only, 2 = Live Update only. */
     val capsuleMode: Int = 0,
     /** Seconds a short message stays in the capsule (3–30); ongoing events stay until they end. */
-    val capsuleSeconds: Int = 8,
+    val capsuleSeconds: Int = 10,
     /** Show "new notification" in the capsule instead of the message text. */
     val capsuleHideText: Boolean = false,
     /** 0 follow system, 1 light, 2 dark. */
@@ -39,10 +44,13 @@ data class SettingsData(
 private val Context.settingsStore: DataStore<Preferences> by preferencesDataStore("settings")
 
 object AppSettings {
-    private val kCapsuleEnabled = booleanPreferencesKey("capsule_enabled")
+    // New v2 key so users upgrading from 0.8.0/0.8.1 (where capsule_enabled defaulted to false) start enabled.
+    private val kCapsuleEnabled = booleanPreferencesKey("capsule_enabled_v2")
+    private val kCapsuleAllApps = booleanPreferencesKey("capsule_all_apps")
     private val kCapsuleApps = stringSetPreferencesKey("capsule_apps")
     private val kCapsuleShort = booleanPreferencesKey("capsule_short_enabled")
     private val kCapsuleOngoing = booleanPreferencesKey("capsule_ongoing_enabled")
+    private val kCapsuleMusic = booleanPreferencesKey("capsule_music_enabled")
     private val kCapsuleMode = intPreferencesKey("capsule_mode")
     private val kCapsuleSeconds = intPreferencesKey("capsule_seconds")
     private val kCapsuleHideText = booleanPreferencesKey("capsule_hide_text")
@@ -54,6 +62,9 @@ object AppSettings {
     private val loaded = CompletableDeferred<Unit>()
     private val _state = MutableStateFlow(SettingsData())
     val state: StateFlow<SettingsData> = _state
+
+    val isLoaded: Boolean
+        get() = loaded.isCompleted
 
     fun init(context: Context) {
         if (::store.isInitialized) return
@@ -83,11 +94,16 @@ object AppSettings {
 
     private fun read(p: Preferences): SettingsData {
         val d = SettingsData()
+        val apps = p[kCapsuleApps] ?: d.capsuleApps
+        // Preserve curated small app lists from 0.8.0/0.8.1; enable All Apps for fresh installs or "Select All".
+        val defaultAllApps = apps.isEmpty() || apps.size >= 15
         return SettingsData(
             capsuleEnabled = p[kCapsuleEnabled] ?: d.capsuleEnabled,
-            capsuleApps = p[kCapsuleApps] ?: d.capsuleApps,
+            capsuleAllApps = p[kCapsuleAllApps] ?: defaultAllApps,
+            capsuleApps = apps,
             capsuleShortEnabled = p[kCapsuleShort] ?: d.capsuleShortEnabled,
             capsuleOngoingEnabled = p[kCapsuleOngoing] ?: d.capsuleOngoingEnabled,
+            capsuleMusicEnabled = p[kCapsuleMusic] ?: d.capsuleMusicEnabled,
             capsuleMode = (p[kCapsuleMode] ?: d.capsuleMode).coerceIn(0, 2),
             capsuleSeconds = (p[kCapsuleSeconds] ?: d.capsuleSeconds).coerceIn(3, 60),
             capsuleHideText = p[kCapsuleHideText] ?: d.capsuleHideText,
@@ -97,9 +113,11 @@ object AppSettings {
 
     private fun write(p: MutablePreferences, s: SettingsData) {
         p[kCapsuleEnabled] = s.capsuleEnabled
+        p[kCapsuleAllApps] = s.capsuleAllApps
         p[kCapsuleApps] = s.capsuleApps
         p[kCapsuleShort] = s.capsuleShortEnabled
         p[kCapsuleOngoing] = s.capsuleOngoingEnabled
+        p[kCapsuleMusic] = s.capsuleMusicEnabled
         p[kCapsuleMode] = s.capsuleMode
         p[kCapsuleSeconds] = s.capsuleSeconds
         p[kCapsuleHideText] = s.capsuleHideText

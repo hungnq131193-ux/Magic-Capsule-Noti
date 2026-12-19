@@ -424,3 +424,22 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
     của HONOR (`com.hihonor.systemmanager`).
 - Giao diện gộp gọn thành 3 mục (`Trang chủ`, `Quyền`, `Giới thiệu`), giữ nguyên các khóa cài đặt DataStore từ 0.8.0 để nâng cấp liền mạch.
 - Kiểm chứng: `RESULT: ALL PASS` (`H-Origin-v0.8.1-73.apk`, SHA-256 `95fdb67a…cd99c`, 2.5 MB). Đã gửi qua Telegram (tin nhắn 3448).
+
+## 0.8.2 — 2026-12-20 (sửa lỗi nhận tin nhắn/thông báo thật và phát nhạc trên viên nang)
+- Sửa 5 nguyên nhân khiến nút "Gửi capsule thử" lên viên nang nhưng thông báo thật và nhạc chưa lên ở 0.8.1:
+  1. Công tắc tổng `capsuleEnabled` mặc định bật (`capsule_enabled_v2 = true`) và thêm công tắc **Tất cả ứng dụng**
+     (`capsuleAllApps`, tự bật khi cài mới hoặc khi người dùng đã chọn tất cả ở 0.8.1) để không lọt ứng dụng nhân bản,
+     ứng dụng hệ thống không có icon launcher và ứng dụng mới cài.
+  2. Khắc phục tình trạng MagicOS không tự bind lại `NotificationListenerService` sau khi cài đè APK + race condition đọc
+     DataStore khi tiến trình vừa khởi động lạnh: `NotifListener` chờ `AppSettings.awaitLoaded()` trước khi lọc, tự kích
+     `PackageManager.setComponentEnabledSetting` (DISABLED → ENABLED) + `requestRebind`, đồng thời hiển thị trung thực
+     trạng thái kết nối thật của trình nghe kèm nút "Kết nối lại" trên Trang chủ.
+  3. Hỗ trợ **Nhạc & âm thanh đang phát** (`MediaCapsuleTracker`): bỏ dòng chặn `EXTRA_MEDIA_SESSION`, theo dõi trực tiếp
+     `MediaSessionManager` + `MediaController.Callback` (và dự phòng token từ thông báo media) để hiện tên bài hát + ảnh bìa
+     khi đang phát (`STATE_PLAYING`) và tự gỡ viên nang ngay khi tạm dừng/dừng phát.
+  4. Chuẩn hoá thông báo đẩy lên viên nang khớp hoàn toàn với mẫu thử đã chạy tốt trên máy thật: luôn đảm bảo icon `Bitmap`
+     `ARGB_8888` khác null cho template `image_text` của HONOR (dự phòng `largeIcon` → `smallIcon`), luôn có cả tiêu đề và
+     dòng phụ không rỗng (`resolveTextFields`), dùng `CATEGORY_STATUS` và mốc thời gian `when` mới cho tin ngắn.
+  5. Mở rộng trích xuất tin nhắn cho `MessagingStyle` (`EXTRA_MESSAGES` lấy tin mới nhất trong hội thoại), `InboxStyle`
+     (`EXTRA_TEXT_LINES`), `tickerText`, custom `RemoteViews`, và chấp nhận cả kênh `IMPORTANCE_LOW` ("Thông báo nhẹ nhàng"
+     trên MagicOS).

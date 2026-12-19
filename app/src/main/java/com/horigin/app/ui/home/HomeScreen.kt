@@ -1,5 +1,7 @@
 package com.horigin.app.ui.home
 
+import android.content.Intent
+import android.provider.Settings
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -32,6 +34,7 @@ import com.horigin.app.capsule.LiveUpdate
 import com.horigin.app.core.AppSettings
 import com.horigin.app.core.PermissionChecker
 import com.horigin.app.core.SettingsData
+import com.horigin.app.oem.OemIntents
 import com.horigin.app.sources.NotifListener
 import com.horigin.app.tiles.MasterTile
 import com.horigin.app.ui.common.AppPickerDialog
@@ -41,11 +44,17 @@ import com.horigin.app.ui.common.SettingSwitch
 import com.horigin.app.ui.common.WarningCard
 
 @Composable
-fun HomeScreen(settings: SettingsData, resumeTick: Int, openPermissions: () -> Unit) {
+fun HomeScreen(
+    settings: SettingsData,
+    listenerConnected: Boolean,
+    resumeTick: Int,
+    openPermissions: () -> Unit,
+) {
     val context = LocalContext.current
-    val notifAccess = remember(resumeTick) { PermissionChecker.hasNotificationAccess(context) }
+    val notifAccess = remember(resumeTick, listenerConnected) { PermissionChecker.hasNotificationAccess(context) }
     val postGranted = remember(resumeTick) { PermissionChecker.canPostNotifications(context) }
     val capsuleStatus by CapsuleMirror.status.collectAsState()
+    val postedCount by CapsuleMirror.postedCount.collectAsState()
     val honorApi = remember { HonorCapsule.available() }
     val liveAllowed = remember(resumeTick) { LiveUpdate.canPost(context) }
     var showAppPicker by remember { mutableStateOf(false) }
@@ -53,6 +62,19 @@ fun HomeScreen(settings: SettingsData, resumeTick: Int, openPermissions: () -> U
     if (!notifAccess) {
         WarningCard(stringResource(R.string.home_no_notif_access)) {
             TextButton(onClick = openPermissions) { Text(stringResource(R.string.home_open_perms)) }
+        }
+    } else if (!listenerConnected) {
+        WarningCard(stringResource(R.string.home_listener_disconnected)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = { NotifListener.ensureBound(context, force = true) }) {
+                    Text(stringResource(R.string.home_reconnect))
+                }
+                TextButton(onClick = {
+                    OemIntents.startOrDetails(context, Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                }) {
+                    Text(stringResource(R.string.home_open_listener_settings))
+                }
+            }
         }
     }
     if (!postGranted) {
@@ -78,39 +100,50 @@ fun HomeScreen(settings: SettingsData, resumeTick: Int, openPermissions: () -> U
                 } else {
                     NotifListener.ensureBound(context)
                     NotifListener.reconcileNow()
-                    if (settings.capsuleApps.isEmpty()) showAppPicker = true
                 }
             } else {
                 CapsuleMirror.clearAll(context)
             }
         }
         HorizontalDivider()
-        Row(
-            Modifier.fillMaxWidth().padding(top = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    stringResource(R.string.capsule_apps, settings.capsuleApps.size),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                Text(
-                    stringResource(R.string.capsule_apps_desc),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            OutlinedButton(onClick = { showAppPicker = true }) {
-                Text(stringResource(R.string.feat_choose))
-            }
+        SettingSwitch(
+            title = stringResource(R.string.capsule_all_apps),
+            description = stringResource(R.string.capsule_all_apps_desc),
+            checked = settings.capsuleAllApps,
+        ) { all ->
+            AppSettings.edit { copy(capsuleAllApps = all, capsuleEnabled = if (all) true else capsuleEnabled) }
+            CapsuleMirror.pruneApps(context, all, settings.capsuleApps)
+            NotifListener.reconcileNow()
+            if (!all && settings.capsuleApps.isEmpty()) showAppPicker = true
         }
-        if (settings.capsuleEnabled && settings.capsuleApps.isEmpty()) {
-            Spacer(Modifier.height(4.dp))
-            Text(
-                stringResource(R.string.capsule_no_apps_warn),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-            )
+        if (!settings.capsuleAllApps) {
+            Row(
+                Modifier.fillMaxWidth().padding(top = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        stringResource(R.string.capsule_apps, settings.capsuleApps.size),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Text(
+                        stringResource(R.string.capsule_apps_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                OutlinedButton(onClick = { showAppPicker = true }) {
+                    Text(stringResource(R.string.feat_choose))
+                }
+            }
+            if (settings.capsuleEnabled && settings.capsuleApps.isEmpty()) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    stringResource(R.string.capsule_no_apps_warn),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
         }
     }
 
@@ -122,7 +155,7 @@ fun HomeScreen(settings: SettingsData, resumeTick: Int, openPermissions: () -> U
             checked = settings.capsuleShortEnabled,
         ) { on ->
             AppSettings.edit { copy(capsuleShortEnabled = on) }
-            if (!on) CapsuleMirror.clearByKind(context, ongoing = false)
+            if (!on) CapsuleMirror.clearByKind(context, short = true)
         }
         if (settings.capsuleShortEnabled) {
             SettingSlider(
@@ -130,6 +163,19 @@ fun HomeScreen(settings: SettingsData, resumeTick: Int, openPermissions: () -> U
                 settings.capsuleSeconds,
                 3..30,
             ) { AppSettings.edit { copy(capsuleSeconds = it) } }
+        }
+        HorizontalDivider()
+        SettingSwitch(
+            title = stringResource(R.string.capsule_music_enable),
+            description = stringResource(R.string.capsule_music_desc),
+            checked = settings.capsuleMusicEnabled,
+        ) { on ->
+            AppSettings.edit { copy(capsuleMusicEnabled = on) }
+            if (on) {
+                NotifListener.reconcileNow()
+            } else {
+                CapsuleMirror.clearByKind(context, media = true)
+            }
         }
         HorizontalDivider()
         SettingSwitch(
@@ -180,6 +226,17 @@ fun HomeScreen(settings: SettingsData, resumeTick: Int, openPermissions: () -> U
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        Text(
+            stringResource(
+                R.string.capsule_listener_status,
+                stringResource(
+                    if (listenerConnected) R.string.capsule_listener_ok else R.string.capsule_listener_off,
+                ),
+                postedCount,
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { CapsuleMirror.sendTest(context) }) {
@@ -202,8 +259,13 @@ fun HomeScreen(settings: SettingsData, resumeTick: Int, openPermissions: () -> U
             title = stringResource(R.string.capsule_apps_title),
             selected = settings.capsuleApps,
             onChange = { next ->
-                AppSettings.edit { copy(capsuleApps = next) }
-                CapsuleMirror.pruneApps(context, next)
+                AppSettings.edit {
+                    copy(
+                        capsuleApps = next,
+                        capsuleEnabled = if (next.isNotEmpty()) true else capsuleEnabled,
+                    )
+                }
+                CapsuleMirror.pruneApps(context, settings.capsuleAllApps, next)
                 NotifListener.reconcileNow()
             },
             onClose = { showAppPicker = false },

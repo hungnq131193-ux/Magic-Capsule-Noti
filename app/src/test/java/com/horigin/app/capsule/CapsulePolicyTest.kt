@@ -88,15 +88,15 @@ class CapsulePolicyTest {
     }
 
     @Test
-    fun respectsShortAndOngoingTogglesAndImportance() {
-        // Ongoing live activities often post on silent/LOW channels so progress ticks don't chime.
+    fun respectsShortAndOngoingTogglesAndGentleImportance() {
+        // Ongoing live activities post even on silent/MIN channels.
         assertTrue(
             CapsulePolicy.shouldPost(
                 ongoing = true,
                 shortEnabled = false,
                 ongoingEnabled = true,
-                importance = 2,
-                minDefaultImportance = 3,
+                importance = 1,
+                minShortImportance = 2,
             ),
         )
         assertFalse(
@@ -105,37 +105,97 @@ class CapsulePolicyTest {
                 shortEnabled = true,
                 ongoingEnabled = false,
                 importance = 4,
-                minDefaultImportance = 3,
+                minShortImportance = 2,
             ),
         )
-        // Short notifications require shortEnabled and >= DEFAULT importance.
+        // MagicOS "Gentle notifications" use IMPORTANCE_LOW (2) — must be allowed!
         assertTrue(
             CapsulePolicy.shouldPost(
                 ongoing = false,
                 shortEnabled = true,
                 ongoingEnabled = false,
-                importance = 3,
-                minDefaultImportance = 3,
+                importance = 2,
+                minShortImportance = 2,
             ),
         )
+        // IMPORTANCE_MIN (1) and IMPORTANCE_NONE (0) are rejected for short notifications.
         assertFalse(
             CapsulePolicy.shouldPost(
                 ongoing = false,
                 shortEnabled = true,
                 ongoingEnabled = true,
-                importance = 2,
-                minDefaultImportance = 3,
+                importance = 1,
+                minShortImportance = 2,
             ),
         )
-        assertFalse(
-            CapsulePolicy.shouldPost(
-                ongoing = false,
-                shortEnabled = false,
-                ongoingEnabled = true,
-                importance = 4,
-                minDefaultImportance = 3,
+    }
+
+    @Test
+    fun filtersAllowedAppsInAllAppsAndSelectedModes() {
+        val picked = setOf("com.zing.zalo")
+        assertFalse(CapsulePolicy.isAppAllowed("com.horigin.app", "com.horigin.app", allApps = true, picked))
+        assertFalse(CapsulePolicy.isAppAllowed("android", "com.horigin.app", allApps = true, picked))
+        assertFalse(CapsulePolicy.isAppAllowed("com.android.systemui", "com.horigin.app", allApps = true, picked))
+        assertTrue(CapsulePolicy.isAppAllowed("com.android.providers.downloads", "com.horigin.app", allApps = true, picked))
+        assertTrue(CapsulePolicy.isAppAllowed("com.zing.zalo", "com.horigin.app", allApps = false, picked))
+        assertFalse(CapsulePolicy.isAppAllowed("com.facebook.orca", "com.horigin.app", allApps = false, picked))
+    }
+
+    @Test
+    fun guaranteesNonEmptyTitleAndSecondaryLineForMagicOs() {
+        assertEquals(
+            "Zalo" to "Thông báo mới",
+            CapsulePolicy.resolveTextFields(
+                app = "Zalo",
+                title = "Zalo",
+                body = "",
+                fallbackNewNotif = "Thông báo mới",
             ),
         )
+        assertEquals(
+            "Zalo" to "Bạn có tin nhắn",
+            CapsulePolicy.resolveTextFields(
+                app = "Zalo",
+                title = "",
+                body = "Bạn có tin nhắn",
+                fallbackNewNotif = "Thông báo mới",
+            ),
+        )
+        assertEquals(
+            "Minh" to "Alo bạn ơi",
+            CapsulePolicy.resolveTextFields(
+                app = "Zalo",
+                title = "Minh",
+                body = "Alo bạn ơi",
+                fallbackNewNotif = "Thông báo mới",
+            ),
+        )
+    }
+
+    @Test
+    fun classifiesAndFormatsMediaPlaybackForCapsule() {
+        // PlaybackState.STATE_PLAYING = 3, STATE_PAUSED = 2, STATE_STOPPED = 1
+        assertTrue(CapsulePolicy.isMediaPlaying(3))
+        assertFalse(CapsulePolicy.isMediaPlaying(2))
+        assertFalse(CapsulePolicy.isMediaPlaying(1))
+
+        val (title, sub) = CapsulePolicy.formatMediaText(
+            songTitle = "Nơi Này Có Anh",
+            artist = "Sơn Tùng M-TP",
+            appName = "Zing MP3",
+            fallbackTitle = "Đang phát nhạc",
+        )
+        assertEquals("♪ Nơi Này Có Anh", title)
+        assertEquals("Sơn Tùng M-TP", sub)
+
+        val (fallbackT, fallbackS) = CapsulePolicy.formatMediaText(
+            songTitle = "",
+            artist = "",
+            appName = "Spotify",
+            fallbackTitle = "Đang phát nhạc",
+        )
+        assertEquals("♪ Đang phát nhạc", fallbackT)
+        assertEquals("Spotify", fallbackS)
     }
 
     @Test

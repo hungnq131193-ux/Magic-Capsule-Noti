@@ -48,6 +48,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.lifecycleScope
 import com.horigin.app.R
 import com.horigin.app.core.AppSettings
 import com.horigin.app.core.PermissionChecker
@@ -60,6 +61,7 @@ import com.horigin.app.ui.common.appColors
 import com.horigin.app.ui.common.glass
 import com.horigin.app.ui.home.HomeScreen
 import com.horigin.app.ui.onboarding.PermissionWizard
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     /** Bumped on every onResume so permission states are re-read when the user comes back. */
@@ -89,10 +91,14 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         resumeTick.intValue++
-        if (AppSettings.state.value.capsuleEnabled && PermissionChecker.hasNotificationAccess(this)) {
-            NotifListener.ensureBound(this)
+        val ctx = this
+        lifecycleScope.launch {
+            val s = AppSettings.awaitLoaded()
+            if (s.capsuleEnabled && PermissionChecker.hasNotificationAccess(ctx)) {
+                NotifListener.ensureBound(ctx)
+            }
+            MasterTile.requestUpdate(ctx)
         }
-        MasterTile.requestUpdate(this)
     }
 }
 
@@ -112,7 +118,7 @@ private fun AppContent(resumeTick: Int) {
     val listenerConnected by NotifListener.connected.collectAsState()
     val notifAccess = remember(resumeTick, listenerConnected) { PermissionChecker.hasNotificationAccess(context) }
     val postGranted = remember(resumeTick) { PermissionChecker.canPostNotifications(context) }
-    val active = settings.capsuleEnabled && notifAccess && postGranted
+    val active = settings.capsuleEnabled && notifAccess && postGranted && listenerConnected
 
     AppBackdrop {
         Column(Modifier.fillMaxSize()) {
@@ -126,7 +132,7 @@ private fun AppContent(resumeTick: Int) {
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     when (current) {
-                        0 -> HomeScreen(settings, resumeTick, openPermissions = { tab = 1 })
+                        0 -> HomeScreen(settings, listenerConnected, resumeTick, openPermissions = { tab = 1 })
                         1 -> PermissionWizard(resumeTick)
                         else -> AboutScreen(settings)
                     }

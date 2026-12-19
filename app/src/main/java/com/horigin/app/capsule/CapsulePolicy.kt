@@ -16,14 +16,32 @@ object CapsulePolicy {
         "location_sharing",
     )
 
+    private val SYSTEM_NOISE_PACKAGES: Set<String> = setOf(
+        "android",
+        "com.android.systemui",
+        "com.hihonor.systemui",
+    )
+
     private const val CALL_STYLE_SUFFIX = "\$CallStyle"
     private const val PROGRESS_STYLE_SUFFIX = "\$ProgressStyle"
+    private const val PLAYBACK_STATE_PLAYING = 3
 
     private val REDACTED_FALLBACKS = listOf(
         "Sensitive notification content hidden",
         "Đã ẩn nội dung thông báo nhạy cảm",
         "Nội dung thông báo nhạy cảm đã bị ẩn",
     )
+
+    /** True when notifications/media from [pkg] are allowed onto Magic Capsule. */
+    fun isAppAllowed(
+        pkg: String,
+        selfPkg: String,
+        allApps: Boolean,
+        selectedApps: Set<String>,
+    ): Boolean {
+        if (pkg.isBlank() || pkg == selfPkg || pkg in SYSTEM_NOISE_PACKAGES) return false
+        return if (allApps) true else pkg in selectedApps
+    }
 
     /** True when an ongoing notification represents an active event (call, timer, nav, download) worth showing. */
     fun shouldAcceptOngoing(
@@ -44,17 +62,49 @@ object CapsulePolicy {
         return false
     }
 
-    /** Checks per-kind user switches and notification channel importance. */
+    /** Checks per-kind user switches and notification channel importance (allows MagicOS Gentle = LOW). */
     fun shouldPost(
         ongoing: Boolean,
         shortEnabled: Boolean,
         ongoingEnabled: Boolean,
         importance: Int,
-        minDefaultImportance: Int,
+        minShortImportance: Int,
     ): Boolean = if (ongoing) {
         ongoingEnabled
     } else {
-        shortEnabled && importance >= minDefaultImportance
+        shortEnabled && importance >= minShortImportance
+    }
+
+    /** Guarantees non-empty title and secondary line (required by Android 16+ Live Update & MagicOS Global). */
+    fun resolveTextFields(
+        app: String,
+        title: String,
+        body: String,
+        fallbackNewNotif: String,
+    ): Pair<String, String> {
+        val cleanApp = collapse(app)
+        val cleanTitle = collapse(title)
+        val cleanBody = collapse(body)
+        val finalTitle = cleanTitle.ifEmpty { cleanApp.ifEmpty { fallbackNewNotif } }
+        val finalBody = cleanBody.ifEmpty {
+            if (cleanApp.isNotEmpty() && cleanApp != finalTitle) cleanApp else fallbackNewNotif
+        }
+        return finalTitle to finalBody
+    }
+
+    /** True when MediaSession playback state is actively playing (`PlaybackState.STATE_PLAYING == 3`). */
+    fun isMediaPlaying(playbackState: Int): Boolean = playbackState == PLAYBACK_STATE_PLAYING
+
+    /** Formats `(title, subtitle)` for an active music session capsule. */
+    fun formatMediaText(
+        songTitle: String,
+        artist: String,
+        appName: String,
+        fallbackTitle: String,
+    ): Pair<String, String> {
+        val cleanSong = collapse(songTitle).ifEmpty { fallbackTitle }
+        val cleanSub = collapse(artist).ifEmpty { collapse(appName).ifEmpty { fallbackTitle } }
+        return "♪ $cleanSong" to cleanSub
     }
 
     /** Single compact line for HONOR Magic Capsule (`Title: text` or `Title 45%`). */

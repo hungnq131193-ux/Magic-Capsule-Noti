@@ -10,9 +10,8 @@ import android.provider.Settings
 
 /**
  * Android 16+ "Live Updates" (promoted ongoing notifications), the public way to get a status-bar
- * chip. Called by reflection so the app also runs on firmware where these calls are missing.
- * Requirements (developer.android.com, Live Updates): POST_PROMOTED_NOTIFICATIONS in the manifest,
- * ongoing, a title, standard or BigText style, not colorized, no custom views, channel above MIN.
+ * chip / Magic Capsule surface. Called by reflection so the app also runs on firmware where these
+ * calls are missing.
  */
 object LiveUpdate {
     /** Notification.EXTRA_REQUEST_PROMOTED_ONGOING. */
@@ -44,6 +43,16 @@ object LiveUpdate {
                     // Try the next signature.
                 }
             }
+        }
+    }
+
+    /** Structural check before posting (`Notification.hasPromotableCharacteristics()`). */
+    fun hasPromotableCharacteristics(n: Notification): Boolean? {
+        if (!supported()) return null
+        return try {
+            Notification::class.java.getMethod("hasPromotableCharacteristics").invoke(n) as? Boolean
+        } catch (e: Throwable) {
+            null
         }
     }
 

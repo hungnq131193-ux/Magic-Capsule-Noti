@@ -105,45 +105,65 @@ fun HomeScreen(
                 CapsuleMirror.clearAll(context)
             }
         }
-        HorizontalDivider()
-        SettingSwitch(
+        HorizontalDivider(Modifier.padding(vertical = 6.dp))
+        Text(
+            stringResource(R.string.capsule_app_scope_title),
+            style = MaterialTheme.typography.labelLarge,
+        )
+        Spacer(Modifier.height(2.dp))
+        OptionRadioRow(
             title = stringResource(R.string.capsule_all_apps),
-            description = stringResource(R.string.capsule_all_apps_desc),
-            checked = settings.capsuleAllApps,
-        ) { all ->
-            AppSettings.edit { copy(capsuleAllApps = all, capsuleEnabled = if (all) true else capsuleEnabled) }
-            CapsuleMirror.pruneApps(context, all, settings.capsuleApps)
+            subtitle = stringResource(R.string.capsule_all_apps_desc),
+            selected = settings.capsuleAllApps,
+        ) {
+            AppSettings.edit { copy(capsuleAllApps = true, capsuleEnabled = true) }
+            CapsuleMirror.pruneApps(context, true, settings.capsuleApps, settings.capsuleBlockedApps)
             NotifListener.reconcileNow()
-            if (!all && settings.capsuleApps.isEmpty()) showAppPicker = true
         }
-        if (!settings.capsuleAllApps) {
-            Row(
-                Modifier.fillMaxWidth().padding(top = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        stringResource(R.string.capsule_apps, settings.capsuleApps.size),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    Text(
-                        stringResource(R.string.capsule_apps_desc),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+        OptionRadioRow(
+            title = stringResource(R.string.capsule_per_app_mode),
+            subtitle = stringResource(R.string.capsule_per_app_mode_desc),
+            selected = !settings.capsuleAllApps,
+        ) {
+            AppSettings.edit { copy(capsuleAllApps = false) }
+            CapsuleMirror.pruneApps(context, false, settings.capsuleApps, settings.capsuleBlockedApps)
+            NotifListener.reconcileNow()
+            if (settings.capsuleApps.isEmpty()) showAppPicker = true
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(top = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                val summary = if (settings.capsuleAllApps) {
+                    if (settings.capsuleBlockedApps.isEmpty()) {
+                        stringResource(R.string.capsule_apps_all_active)
+                    } else {
+                        stringResource(R.string.capsule_apps_all_except, settings.capsuleBlockedApps.size)
+                    }
+                } else {
+                    stringResource(R.string.capsule_apps, settings.capsuleApps.size)
                 }
-                OutlinedButton(onClick = { showAppPicker = true }) {
-                    Text(stringResource(R.string.feat_choose))
-                }
-            }
-            if (settings.capsuleEnabled && settings.capsuleApps.isEmpty()) {
-                Spacer(Modifier.height(4.dp))
+                Text(summary, style = MaterialTheme.typography.bodyMedium)
                 Text(
-                    stringResource(R.string.capsule_no_apps_warn),
+                    stringResource(
+                        if (settings.capsuleAllApps) R.string.capsule_apps_exclude_desc else R.string.capsule_apps_desc,
+                    ),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            OutlinedButton(onClick = { showAppPicker = true }) {
+                Text(stringResource(R.string.feat_choose))
+            }
+        }
+        if (settings.capsuleEnabled && !settings.capsuleAllApps && settings.capsuleApps.isEmpty()) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                stringResource(R.string.capsule_no_apps_warn),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
         }
     }
 
@@ -175,6 +195,11 @@ fun HomeScreen(
                 NotifListener.reconcileNow()
             } else {
                 CapsuleMirror.clearByKind(context, media = true)
+            }
+        }
+        if (settings.capsuleMusicEnabled) {
+            TextButton(onClick = { OemIntents.openSystemNotificationSettings(context) }) {
+                Text(stringResource(R.string.capsule_open_system_capsule))
             }
         }
         HorizontalDivider()
@@ -257,19 +282,46 @@ fun HomeScreen(
     if (showAppPicker) {
         AppPickerDialog(
             title = stringResource(R.string.capsule_apps_title),
+            allApps = settings.capsuleAllApps,
             selected = settings.capsuleApps,
-            onChange = { next ->
+            blocked = settings.capsuleBlockedApps,
+            onUpdate = { nextAll, nextSelected, nextBlocked ->
                 AppSettings.edit {
                     copy(
-                        capsuleApps = next,
-                        capsuleEnabled = if (next.isNotEmpty()) true else capsuleEnabled,
+                        capsuleAllApps = nextAll,
+                        capsuleApps = nextSelected,
+                        capsuleBlockedApps = nextBlocked,
+                        capsuleEnabled = if (nextAll || nextSelected.isNotEmpty()) true else capsuleEnabled,
                     )
                 }
-                CapsuleMirror.pruneApps(context, settings.capsuleAllApps, next)
+                CapsuleMirror.pruneApps(context, nextAll, nextSelected, nextBlocked)
                 NotifListener.reconcileNow()
             },
             onClose = { showAppPicker = false },
         )
+    }
+}
+
+@Composable
+private fun OptionRadioRow(
+    title: String,
+    subtitle: String,
+    selected: Boolean,
+    onSelect: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onSelect).padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = onSelect)
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyMedium)
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 

@@ -21,10 +21,12 @@ import kotlinx.coroutines.launch
 data class SettingsData(
     /** Master switch: enabled by default since Magic Capsule is the sole function of the app. */
     val capsuleEnabled: Boolean = true,
-    /** Forward notifications/music from all user & system apps (excluding self and SystemUI). */
+    /** Forward notifications/music from all user & system apps (excluding [capsuleBlockedApps]). */
     val capsuleAllApps: Boolean = true,
     /** Specific apps allowed when [capsuleAllApps] is false. */
     val capsuleApps: Set<String> = emptySet(),
+    /** Specific apps excluded when [capsuleAllApps] is true. */
+    val capsuleBlockedApps: Set<String> = emptySet(),
     /** Forward short notifications (messages, alerts) with auto-hide. */
     val capsuleShortEnabled: Boolean = true,
     /** Forward ongoing live activities (calls, navigation, timers, progress) until finished. */
@@ -48,6 +50,7 @@ object AppSettings {
     private val kCapsuleEnabled = booleanPreferencesKey("capsule_enabled_v2")
     private val kCapsuleAllApps = booleanPreferencesKey("capsule_all_apps")
     private val kCapsuleApps = stringSetPreferencesKey("capsule_apps")
+    private val kCapsuleBlockedApps = stringSetPreferencesKey("capsule_blocked_apps")
     private val kCapsuleShort = booleanPreferencesKey("capsule_short_enabled")
     private val kCapsuleOngoing = booleanPreferencesKey("capsule_ongoing_enabled")
     private val kCapsuleMusic = booleanPreferencesKey("capsule_music_enabled")
@@ -95,12 +98,14 @@ object AppSettings {
     private fun read(p: Preferences): SettingsData {
         val d = SettingsData()
         val apps = p[kCapsuleApps] ?: d.capsuleApps
-        // Preserve curated small app lists from 0.8.0/0.8.1; enable All Apps for fresh installs or "Select All".
-        val defaultAllApps = apps.isEmpty() || apps.size >= 15
+        val blocked = p[kCapsuleBlockedApps] ?: d.capsuleBlockedApps
+        // Preserve curated app lists when explicitly configured; default to All Apps on fresh installs.
+        val defaultAllApps = apps.isEmpty()
         return SettingsData(
             capsuleEnabled = p[kCapsuleEnabled] ?: d.capsuleEnabled,
             capsuleAllApps = p[kCapsuleAllApps] ?: defaultAllApps,
             capsuleApps = apps,
+            capsuleBlockedApps = blocked,
             capsuleShortEnabled = p[kCapsuleShort] ?: d.capsuleShortEnabled,
             capsuleOngoingEnabled = p[kCapsuleOngoing] ?: d.capsuleOngoingEnabled,
             capsuleMusicEnabled = p[kCapsuleMusic] ?: d.capsuleMusicEnabled,
@@ -115,6 +120,7 @@ object AppSettings {
         p[kCapsuleEnabled] = s.capsuleEnabled
         p[kCapsuleAllApps] = s.capsuleAllApps
         p[kCapsuleApps] = s.capsuleApps
+        p[kCapsuleBlockedApps] = s.capsuleBlockedApps
         p[kCapsuleShort] = s.capsuleShortEnabled
         p[kCapsuleOngoing] = s.capsuleOngoingEnabled
         p[kCapsuleMusic] = s.capsuleMusicEnabled

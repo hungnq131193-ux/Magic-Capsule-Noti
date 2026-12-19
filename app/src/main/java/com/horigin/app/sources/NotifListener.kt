@@ -1,17 +1,22 @@
 package com.horigin.app.sources
 
+import android.app.Notification
 import android.content.ComponentName
 import android.content.Context
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.os.SystemClock
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import androidx.core.os.BundleCompat
 import com.horigin.app.capsule.CapsuleMirror
+import com.horigin.app.capsule.CapsulePolicy
 import com.horigin.app.capsule.MediaCapsuleTracker
 import com.horigin.app.core.AppSettings
 import com.horigin.app.core.DebugLog
 import com.horigin.app.core.PermissionChecker
 import com.horigin.app.tiles.MasterTile
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -63,6 +68,7 @@ class NotifListener : NotificationListenerService() {
 
     override fun onNotificationPosted(sbn: StatusBarNotification, rankingMap: RankingMap?) {
         if (sbn.packageName == packageName) return
+        rememberSeenApp(sbn)
         if (AppSettings.isLoaded) {
             CapsuleMirror.onPosted(this, sbn, rankingMap)
         } else {
@@ -78,13 +84,31 @@ class NotifListener : NotificationListenerService() {
     }
 
     private fun reconcileActive() {
-        MediaCapsuleTracker.refresh(this)
         val list = try {
             activeNotifications
         } catch (_: RuntimeException) {
             null
-        } ?: return
-        CapsuleMirror.reconcileOngoing(this, list, currentRankingSafe())
+        }
+        if (list != null) {
+            for (sbn in list) {
+                if (sbn.packageName != packageName) rememberSeenApp(sbn)
+            }
+        }
+        MediaCapsuleTracker.refresh(this)
+        if (list != null) {
+            CapsuleMirror.reconcileOngoing(this, list, currentRankingSafe())
+        }
+    }
+
+    private fun rememberSeenApp(sbn: StatusBarNotification) {
+        val pkg = sbn.packageName
+        if (!CapsulePolicy.isCandidatePackage(pkg, packageName)) return
+        val info = extractAppInfo(sbn.notification)
+        if (info != null) {
+            seenAppInfos[pkg] = info
+        } else {
+            seenPackagesSet.add(pkg)
+        }
     }
 
     private fun currentRankingSafe(): RankingMap? = try {
@@ -95,6 +119,7 @@ class NotifListener : NotificationListenerService() {
 
     companion object {
         private const val REBIND_COOLDOWN_MS = 4_000L
+        private const val EXTRA_BUILDER_APP_INFO = "android.appInfo"
 
         @Volatile
         private var instance: NotifListener? = null
@@ -102,8 +127,33 @@ class NotifListener : NotificationListenerService() {
         @Volatile
         private var lastRebindElapsedMs: Long = 0L
 
+        private val seenAppInfos = ConcurrentHashMap<String, ApplicationInfo>()
+        private val seenPackagesSet = ConcurrentHashMap.newKeySet<String>()
+
         private val _connected = MutableStateFlow(false)
         val connected: StateFlow<Boolean> = _connected
+
+        fun extractAppInfo(n: Notification?): ApplicationInfo? {
+            val extras = n?.extras ?: return null
+            return try {
+                BundleCompat.getParcelable(extras, EXTRA_BUILDER_APP_INFO, ApplicationInfo::class.java)
+            } catch (_: RuntimeException) {
+                null
+            }
+        }
+
+        fun cachedAppInfo(pkg: String): ApplicationInfo? = seenAppInfos[pkg]
+
+        fun seenPackages(): Set<String> = HashSet<String>().apply {
+            addAll(seenAppInfos.keys)
+            addAll(seenPackagesSet)
+        }
+
+        fun activeNotificationsSnapshot(): Array<StatusBarNotification>? = try {
+            instance?.activeNotifications
+        } catch (_: RuntimeException) {
+            null
+        }
 
         /** Replays active ongoing notifications and playing media sessions if bound. */
         fun reconcileNow() {

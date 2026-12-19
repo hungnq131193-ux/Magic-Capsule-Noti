@@ -8,13 +8,25 @@ import android.app.Person
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.BitmapShader
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Shader
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.Icon
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.Parcelable
+import android.os.UserHandle
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.RemoteViews
+import android.widget.TextView
 import androidx.core.graphics.drawable.toBitmap
 import androidx.core.os.BundleCompat
 import com.horigin.app.R
@@ -22,16 +34,18 @@ import com.horigin.app.core.AppSettings
 import com.horigin.app.core.DebugLog
 import com.horigin.app.core.PermissionChecker
 import com.horigin.app.core.SettingsData
+import com.horigin.app.sources.NotifListener
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 /**
- * Re-posts notifications and active media playback of allowed apps as an ongoing notification of
- * H Origin carrying HONOR Magic Capsule data and/or Android 16+ Live Update metadata.
+ * Re-posts notifications of allowed apps into a single active ongoing notification slot of H Origin
+ * carrying HONOR Magic Capsule data and/or Android 16+ Live Update metadata.
  *
- * Called on the main thread. Content exists only in the posted notification; nothing is saved to
- * disk and DebugLog records only component state.
+ * Using a single promoted notification slot (`CAPSULE_NOTIFICATION_ID`) guarantees Android 16/17
+ * and MagicOS never strip promotion from secondary notifications, preempts active media cleanly
+ * when new messages arrive, and restores ongoing live activities or media once short alerts finish.
  */
 object CapsuleMirror {
     const val MODE_AUTO = 0
@@ -39,21 +53,19 @@ object CapsuleMirror {
     const val MODE_LIVE = 2
 
     private const val CHANNEL_ID = "capsule_mirror"
-    private const val GROUP_PREFIX = "horigin.capsule."
+    private const val GROUP_KEY = "horigin.capsule.primary"
+    private const val CAPSULE_NOTIFICATION_ID = 0x484F5247
     private const val TEST_KEY = "horigin:capsule_test"
-    private const val MEDIA_KEY_PREFIX = "horigin:media:"
     private const val TEST_HOLD_MS = 15_000L
     private const val CHECK_DELAY_MS = 800L
-    private const val SHORT_DEDUP_WINDOW_MS = 1_500L
-    private const val ICON_PX = 96
+    private const val SHORT_DEDUP_WINDOW_MS = 1_200L
+    private const val GROUP_CHILD_WINDOW_MS = 1_500L
+    private const val FRESH_POST_WINDOW_MS = 5_000L
+    private const val BANNER_REFRESH_DELAY_MS = 4_200L
+    const val ICON_PX = 96
     private const val BRAND_COLOR = 0xFF1F6FEB.toInt()
     private const val EXTRA_CALL_TYPE = "android.callType"
 
-    private const val KIND_SHORT = 0
-    private const val KIND_ONGOING = 1
-    private const val KIND_MEDIA = 2
-
-    private data class PostedEntry(val id: Int, val pkg: String, val kind: Int)
     private data class StampHash(val hash: Int, val atMs: Long)
 
     private class Item(
@@ -62,16 +74,23 @@ object CapsuleMirror {
         val app: String,
         val title: String,
         val text: String,
-        val icon: Bitmap,
+        val appLogo: Bitmap,
+        val largeIcon: Bitmap,
         val contentIntent: PendingIntent?,
-        val ongoing: Boolean,
-        val kind: Int,
+        val kind: CapsulePolicy.Kind,
         val progress: Int,
         val progressMax: Int,
         val indeterminate: Boolean,
         val hasChronometer: Boolean,
         val countDown: Boolean,
         val whenMs: Long,
+        val couldPopBanner: Boolean,
+    )
+
+    private data class ExtractedText(
+        val title: String,
+        val body: String,
+        val messageCount: Int,
     )
 
     private val main = Handler(Looper.getMainLooper())
@@ -79,8 +98,20 @@ object CapsuleMirror {
     /** Content fingerprint per source key so unchanged updates do not re-flash the capsule. */
     private val lastHash = HashMap<String, StampHash>()
 
-    /** Currently posted capsule notifications keyed by source key. */
-    private val activeByKey = HashMap<String, PostedEntry>()
+    /** Timestamp of the latest non-summary child notification per `pkg|groupKey`. */
+    private val recentGroupChildAt = HashMap<String, Long>()
+
+    /** Active ongoing live activities (calls, timers, navigation, downloads) in arrival order. */
+    private val ongoingByKey = LinkedHashMap<String, Item>()
+
+    /** Currently flashing short notification (preempts ongoing & media until its hold timer ends). */
+    private var currentShort: Item? = null
+
+    /** Key currently rendered inside `CAPSULE_NOTIFICATION_ID`, or null when idle. */
+    private var displayedKey: String? = null
+
+    private var shortExpireRunnable: Runnable? = null
+    private var bannerRefreshRunnable: Runnable? = null
 
     private val _status = kotlinx.coroutines.flow.MutableStateFlow("")
     val status: kotlinx.coroutines.flow.StateFlow<String> = _status
@@ -92,24 +123,30 @@ object CapsuleMirror {
         context: Context,
         sbn: StatusBarNotification,
         rankingMap: NotificationListenerService.RankingMap?,
-    ) {
+    ) = runOnMain {
         val s = AppSettings.state.value
-        if (!s.capsuleEnabled) return
-        val n = sbn.notification ?: return
+        if (!s.capsuleEnabled) return@runOnMain
+        val n = sbn.notification ?: return@runOnMain
         val extras = n.extras
 
-        // Media playback notifications route to MediaCapsuleTracker regardless of ongoing/category flags.
+        // Media playback notifications route to MediaCapsuleTracker so they use a real MediaSession player.
         if (extras.containsKey(Notification.EXTRA_MEDIA_SESSION) ||
             n.category == Notification.CATEGORY_TRANSPORT
         ) {
             MediaCapsuleTracker.onMediaNotification(context, sbn)
-            return
+            return@runOnMain
         }
 
-        if (!CapsulePolicy.isAppAllowed(sbn.packageName, context.packageName, s.capsuleAllApps, s.capsuleApps)) {
-            return
+        if (!CapsulePolicy.isAppAllowed(
+                pkg = sbn.packageName,
+                selfPkg = context.packageName,
+                allApps = s.capsuleAllApps,
+                selectedApps = s.capsuleApps,
+                blockedApps = s.capsuleBlockedApps,
+            )
+        ) {
+            return@runOnMain
         }
-        if ((n.flags and Notification.FLAG_GROUP_SUMMARY) != 0) return
 
         val max = extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0)
         val indeterminate = extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false)
@@ -118,12 +155,8 @@ object CapsuleMirror {
         val countDown = extras.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN, false)
         val template = extras.getString(Notification.EXTRA_TEMPLATE)
         val callType = extras.getInt(EXTRA_CALL_TYPE, 0)
-
-        if (sbn.isOngoing &&
-            !CapsulePolicy.shouldAcceptOngoing(hasProgress, hasChronometer, n.category, template, callType)
-        ) {
-            return
-        }
+        @Suppress("DEPRECATION")
+        val hasFullScreenIntent = n.fullScreenIntent != null
 
         val ranking = NotificationListenerService.Ranking()
         val importance = if (rankingMap != null && rankingMap.getRanking(sbn.key, ranking)) {
@@ -131,139 +164,112 @@ object CapsuleMirror {
         } else {
             NotificationManager.IMPORTANCE_DEFAULT
         }
-        if (!CapsulePolicy.shouldPost(
-                ongoing = sbn.isOngoing,
-                shortEnabled = s.capsuleShortEnabled,
-                ongoingEnabled = s.capsuleOngoingEnabled,
-                importance = importance,
-                minShortImportance = NotificationManager.IMPORTANCE_LOW,
-            )
-        ) {
-            return
-        }
 
-        val app = appLabel(context, sbn.packageName)
-        val (rawTitle, rawBody) = extractNotificationText(n, extras)
+        val now = System.currentTimeMillis()
+        val isFreshAlert = (now - sbn.postTime) <= FRESH_POST_WINDOW_MS
+        val kind = CapsulePolicy.classifyNotification(
+            isOngoing = sbn.isOngoing,
+            shortEnabled = s.capsuleShortEnabled,
+            ongoingEnabled = s.capsuleOngoingEnabled,
+            importance = importance,
+            hasProgress = hasProgress,
+            hasChronometer = hasChronometer,
+            category = n.category,
+            template = template,
+            callType = callType,
+            hasFullScreenIntent = hasFullScreenIntent,
+            isFreshAlert = isFreshAlert,
+        )
+        if (kind == CapsulePolicy.Kind.REJECT) return@runOnMain
+
+        val extracted = extractNotificationText(context, sbn.packageName, n, extras)
         @Suppress("DEPRECATION")
-        val hasCustomView = n.contentView != null || n.bigContentView != null
-        if (rawTitle.isEmpty() && rawBody.isEmpty() && !hasProgress && !hasChronometer && !hasCustomView) {
-            return
+        val hasCustomView = n.contentView != null || n.bigContentView != null || n.headsUpContentView != null
+        val hasContent = extracted.title.isNotEmpty() || extracted.body.isNotEmpty()
+        if (!hasContent && !hasProgress && !hasChronometer && !hasCustomView) {
+            return@runOnMain
         }
 
-        val hide = (s.capsuleHideText && !sbn.isOngoing) ||
-            CapsulePolicy.isSensitivePlaceholder(rawTitle, redactedText) ||
-            CapsulePolicy.isSensitivePlaceholder(rawBody, redactedText)
+        val isGroupSummary = (n.flags and Notification.FLAG_GROUP_SUMMARY) != 0
+        val groupId = "${sbn.packageName}|${sbn.groupKey}"
+        if (isGroupSummary) {
+            val recentChild = (recentGroupChildAt[groupId]?.let { (now - it) < GROUP_CHILD_WINDOW_MS } == true) ||
+                hasActiveNonSummaryChild(sbn)
+            if (CapsulePolicy.shouldSkipGroupSummary(isGroupSummary = true, recentChildInGroup = recentChild, hasTextContent = hasContent)) {
+                return@runOnMain
+            }
+        } else if (hasContent) {
+            recentGroupChildAt[groupId] = now
+        }
+
+        val app = resolveAppLabel(context, sbn.packageName, n)
+        val hide = (s.capsuleHideText && kind == CapsulePolicy.Kind.SHORT) ||
+            CapsulePolicy.isSensitivePlaceholder(extracted.title, redactedText) ||
+            CapsulePolicy.isSensitivePlaceholder(extracted.body, redactedText)
         val (resolvedTitle, resolvedBody) = if (hide) {
             context.getString(R.string.capsule_hidden_title) to context.getString(R.string.capsule_hidden_text)
         } else {
             CapsulePolicy.resolveTextFields(
                 app = app,
-                title = rawTitle,
-                body = rawBody,
+                title = extracted.title,
+                body = extracted.body,
                 fallbackNewNotif = context.getString(R.string.capsule_hidden_title),
             )
         }
 
+        val appLogo = resolveAppLogo(context, sbn.packageName, n, sbn.user)
+        val largeIcon = resolveLargeBitmap(context, appLogo, n)
         val item = Item(
             key = sbn.key,
             pkg = sbn.packageName,
             app = app.ifEmpty { resolvedTitle },
             title = resolvedTitle,
             text = resolvedBody,
-            icon = resolveIcon(context, sbn.packageName, n, preferLargeIcon = false),
+            appLogo = appLogo,
+            largeIcon = largeIcon,
             contentIntent = n.contentIntent,
-            ongoing = sbn.isOngoing,
-            kind = if (sbn.isOngoing) KIND_ONGOING else KIND_SHORT,
+            kind = kind,
             progress = extras.getInt(Notification.EXTRA_PROGRESS, 0).coerceIn(0, maxOf(max, 0)),
             progressMax = maxOf(max, 0),
             indeterminate = indeterminate,
             hasChronometer = hasChronometer,
             countDown = countDown,
             whenMs = n.`when`,
+            couldPopBanner = kind == CapsulePolicy.Kind.SHORT &&
+                CapsulePolicy.shouldSchedulePostBannerRefresh(importance, hasFullScreenIntent),
         )
 
-        val now = System.currentTimeMillis()
         val hash = listOf(
             item.title,
             item.text,
+            extracted.messageCount,
             item.progress,
             item.progressMax,
             item.indeterminate,
             item.hasChronometer,
-            if (item.ongoing) item.whenMs else 0L,
+            if (kind == CapsulePolicy.Kind.ONGOING) item.whenMs else 0L,
         ).hashCode()
         val prev = lastHash[sbn.key]
         if (prev != null && prev.hash == hash) {
-            if (item.ongoing || (now - prev.atMs) < SHORT_DEDUP_WINDOW_MS) return
+            if (kind == CapsulePolicy.Kind.ONGOING || (now - prev.atMs) < SHORT_DEDUP_WINDOW_MS) {
+                return@runOnMain
+            }
         }
         lastHash[sbn.key] = StampHash(hash, now)
-        post(context, item, s)
+        presentItem(context, item, s)
     }
 
-    /** Posts or updates an ongoing Magic Capsule for an actively playing media session. */
-    fun postMedia(
-        context: Context,
-        pkg: String,
-        songTitle: String,
-        artist: String,
-        artwork: Bitmap?,
-        sessionIntent: PendingIntent?,
-        fallbackNotif: Notification? = null,
-    ) {
-        val s = AppSettings.state.value
-        if (!s.capsuleEnabled || !s.capsuleMusicEnabled) return
-        if (!CapsulePolicy.isAppAllowed(pkg, context.packageName, s.capsuleAllApps, s.capsuleApps)) return
-
-        val app = appLabel(context, pkg)
-        val (title, subtitle) = CapsulePolicy.formatMediaText(
-            songTitle = songTitle,
-            artist = artist,
-            appName = app,
-            fallbackTitle = context.getString(R.string.capsule_music_playing),
-        )
-        val key = MEDIA_KEY_PREFIX + pkg
-        val hash = listOf(title, subtitle, artwork != null).hashCode()
-        if (lastHash[key]?.hash == hash && key in activeByKey) return
-        lastHash[key] = StampHash(hash, System.currentTimeMillis())
-
-        val icon = scaleBitmapSafe(artwork) ?: resolveIcon(context, pkg, fallbackNotif, preferLargeIcon = true)
-        val item = Item(
-            key = key,
-            pkg = pkg,
-            app = app.ifEmpty { subtitle },
-            title = title,
-            text = subtitle,
-            icon = icon,
-            contentIntent = sessionIntent,
-            ongoing = true,
-            kind = KIND_MEDIA,
-            progress = 0,
-            progressMax = 0,
-            indeterminate = false,
-            hasChronometer = false,
-            countDown = false,
-            whenMs = 0L,
-        )
-        post(context, item, s)
-    }
-
-    fun hasActiveMedia(pkg: String): Boolean = (MEDIA_KEY_PREFIX + pkg) in activeByKey
-
-    fun cancelMedia(context: Context, pkg: String) {
-        val key = MEDIA_KEY_PREFIX + pkg
-        lastHash.remove(key)
-        val entry = activeByKey.remove(key) ?: return
-        context.getSystemService(NotificationManager::class.java).cancel(entry.id)
-    }
+    /** True while a short alert or ongoing live activity currently owns the Magic Capsule slot. */
+    fun hasActiveForegroundCapsule(): Boolean = currentShort != null || ongoingByKey.isNotEmpty()
 
     /** Restores active ongoing activities (timers, calls, downloads, navigation) on listener connect. */
     fun reconcileOngoing(
         context: Context,
         activeList: Array<StatusBarNotification>,
         rankingMap: NotificationListenerService.RankingMap?,
-    ) {
+    ) = runOnMain {
         val s = AppSettings.state.value
-        if (!s.capsuleEnabled) return
+        if (!s.capsuleEnabled) return@runOnMain
         for (sbn in activeList) {
             if (sbn.packageName == context.packageName) continue
             val n = sbn.notification ?: continue
@@ -275,123 +281,300 @@ object CapsuleMirror {
         }
     }
 
-    fun onRemoved(context: Context, sbn: StatusBarNotification) {
-        if (sbn.packageName == context.packageName) return
+    fun onRemoved(context: Context, sbn: StatusBarNotification) = runOnMain {
+        if (sbn.packageName == context.packageName) return@runOnMain
         val n = sbn.notification
         if (n != null && (n.extras.containsKey(Notification.EXTRA_MEDIA_SESSION) ||
                 n.category == Notification.CATEGORY_TRANSPORT)
         ) {
             MediaCapsuleTracker.refresh(context)
         }
-        val removedHash = lastHash.remove(sbn.key)
-        val removedEntry = activeByKey.remove(sbn.key)
-        if (removedHash == null && removedEntry == null) return
-        val id = removedEntry?.id ?: CapsulePolicy.notificationIdFor(sbn.key)
-        context.getSystemService(NotificationManager::class.java).cancel(id)
+        lastHash.remove(sbn.key)
+        val removedOngoing = ongoingByKey.remove(sbn.key) != null
+        if (currentShort?.key == sbn.key) {
+            cancelShortTimers()
+            currentShort = null
+            restoreNextOrClear(context)
+        } else if (currentShort == null && (removedOngoing || displayedKey == sbn.key)) {
+            restoreNextOrClear(context)
+        }
     }
 
     /** Removes every capsule posted by this app (used when Magic Capsule is switched off). */
-    fun clearAll(context: Context) {
-        val nm = context.getSystemService(NotificationManager::class.java)
-        for (entry in activeByKey.values) nm.cancel(entry.id)
-        nm.cancel(CapsulePolicy.notificationIdFor(TEST_KEY))
-        activeByKey.clear()
+    fun clearAll(context: Context) = runOnMain {
+        cancelShortTimers()
+        currentShort = null
+        ongoingByKey.clear()
+        displayedKey = null
         lastHash.clear()
+        recentGroupChildAt.clear()
+        context.getSystemService(NotificationManager::class.java).cancel(CAPSULE_NOTIFICATION_ID)
+        MediaCapsuleTracker.clearProxy(context)
     }
 
     /** Cancels capsules belonging to apps that are no longer allowed. */
-    fun pruneApps(context: Context, allApps: Boolean, allowedApps: Set<String>) {
-        if (allApps) return
-        val nm = context.getSystemService(NotificationManager::class.java)
-        val it = activeByKey.entries.iterator()
+    fun pruneApps(
+        context: Context,
+        allApps: Boolean,
+        allowedApps: Set<String>,
+        blockedApps: Set<String> = emptySet(),
+    ) = runOnMain {
+        val selfPkg = context.packageName
+        val it = ongoingByKey.entries.iterator()
         while (it.hasNext()) {
-            val (key, entry) = it.next()
-            if (entry.pkg !in allowedApps && key != TEST_KEY) {
-                nm.cancel(entry.id)
+            val (key, item) = it.next()
+            if (!CapsulePolicy.isAppAllowed(item.pkg, selfPkg, allApps, allowedApps, blockedApps)) {
                 lastHash.remove(key)
                 it.remove()
             }
         }
+        val short = currentShort
+        if (short != null && short.key != TEST_KEY &&
+            !CapsulePolicy.isAppAllowed(short.pkg, selfPkg, allApps, allowedApps, blockedApps)
+        ) {
+            cancelShortTimers()
+            lastHash.remove(short.key)
+            currentShort = null
+        }
+        if (currentShort == null) {
+            restoreNextOrClear(context)
+        }
+        MediaCapsuleTracker.refresh(context)
     }
 
     /** Cancels active capsules of a specific kind when toggled off. */
-    fun clearByKind(context: Context, ongoing: Boolean = false, short: Boolean = false, media: Boolean = false) {
-        val nm = context.getSystemService(NotificationManager::class.java)
-        val it = activeByKey.entries.iterator()
-        while (it.hasNext()) {
-            val (key, entry) = it.next()
-            val match = (short && entry.kind == KIND_SHORT) ||
-                (ongoing && entry.kind == KIND_ONGOING) ||
-                (media && entry.kind == KIND_MEDIA)
-            if (match && key != TEST_KEY) {
-                nm.cancel(entry.id)
-                lastHash.remove(key)
-                it.remove()
-            }
+    fun clearByKind(
+        context: Context,
+        ongoing: Boolean = false,
+        short: Boolean = false,
+        media: Boolean = false,
+    ) = runOnMain {
+        if (ongoing) {
+            for (key in ongoingByKey.keys) lastHash.remove(key)
+            ongoingByKey.clear()
+        }
+        if (short) {
+            currentShort?.let { lastHash.remove(it.key) }
+            cancelShortTimers()
+            currentShort = null
+        }
+        if (media) {
+            MediaCapsuleTracker.clearProxy(context)
+        }
+        if (short || ongoing) {
+            if (currentShort == null) restoreNextOrClear(context)
         }
     }
 
     /** Posts a sample capsule from H Origin itself, whatever app list is chosen. */
-    fun sendTest(context: Context) {
+    fun sendTest(context: Context) = runOnMain {
         if (!PermissionChecker.canPostNotifications(context)) {
             _status.value = stamp(context.getString(R.string.capsule_diag_no_post))
-            return
+            return@runOnMain
         }
+        val logo = resolveAppLogo(context, context.packageName, null, null)
         val item = Item(
             key = TEST_KEY,
             pkg = context.packageName,
             app = context.getString(R.string.app_name),
             title = context.getString(R.string.capsule_test_title),
             text = context.getString(R.string.capsule_test_text),
-            icon = resolveIcon(context, context.packageName, null, preferLargeIcon = false),
+            appLogo = logo,
+            largeIcon = logo,
             contentIntent = null,
-            ongoing = false,
-            kind = KIND_SHORT,
+            kind = CapsulePolicy.Kind.SHORT,
             progress = 0,
             progressMax = 0,
             indeterminate = false,
             hasChronometer = false,
             countDown = false,
             whenMs = 0L,
+            couldPopBanner = false,
         )
-        post(context, item, AppSettings.state.value, TEST_HOLD_MS)
+        presentItem(context, item, AppSettings.state.value, forcedHoldMs = TEST_HOLD_MS)
     }
 
-    private fun post(context: Context, item: Item, s: SettingsData, forcedHoldMs: Long? = null) {
+    private fun presentItem(
+        context: Context,
+        item: Item,
+        s: SettingsData,
+        forcedHoldMs: Long? = null,
+    ) {
+        if (item.kind == CapsulePolicy.Kind.ONGOING) {
+            val isNewOngoing = item.key !in ongoingByKey
+            ongoingByKey[item.key] = item
+            if (currentShort != null) return
+            MediaCapsuleTracker.setPreempted(context, true)
+            notifyCapsule(
+                context = context,
+                item = item,
+                s = s,
+                holdMs = null,
+                freshEntrance = isNewOngoing && displayedKey != item.key,
+                alertOnUpdate = isNewOngoing,
+            )
+            return
+        }
+
+        // Short notification: preempts any ongoing activity or media playback immediately.
+        cancelShortTimers()
+        currentShort = item
+        MediaCapsuleTracker.setPreempted(context, true)
+        val baseHoldMs = forcedHoldMs ?: (s.capsuleSeconds.coerceIn(3, 60) * 1000L)
+        val initialTimeoutMs = if (item.couldPopBanner && forcedHoldMs == null) {
+            baseHoldMs + BANNER_REFRESH_DELAY_MS
+        } else {
+            baseHoldMs
+        }
+        val posted = notifyCapsule(
+            context = context,
+            item = item,
+            s = s,
+            holdMs = initialTimeoutMs,
+            freshEntrance = true,
+            alertOnUpdate = true,
+        )
+        if (!posted) {
+            currentShort = null
+            restoreNextOrClear(context)
+            return
+        }
+
+        if (item.couldPopBanner && forcedHoldMs == null) {
+            val refreshTask = Runnable {
+                bannerRefreshRunnable = null
+                val latestSettings = AppSettings.state.value
+                if (currentShort?.key == item.key && latestSettings.capsuleEnabled && latestSettings.capsuleShortEnabled) {
+                    // Re-assert right after MagicOS's ~4s Heads-Up Banner slides away so banner apps always appear.
+                    val holdAfterBanner = latestSettings.capsuleSeconds.coerceIn(3, 60) * 1000L
+                    notifyCapsule(
+                        context = context,
+                        item = item,
+                        s = latestSettings,
+                        holdMs = holdAfterBanner,
+                        freshEntrance = false,
+                        alertOnUpdate = true,
+                        countAsNewPost = false,
+                    )
+                    scheduleShortExpiry(context, item.key, holdAfterBanner)
+                }
+            }
+            bannerRefreshRunnable = refreshTask
+            main.postDelayed(refreshTask, BANNER_REFRESH_DELAY_MS)
+        } else {
+            scheduleShortExpiry(context, item.key, baseHoldMs)
+        }
+    }
+
+    private fun scheduleShortExpiry(context: Context, key: String, delayMs: Long) {
+        shortExpireRunnable?.let { main.removeCallbacks(it) }
+        val expireTask = Runnable {
+            shortExpireRunnable = null
+            if (currentShort?.key == key) {
+                lastHash.remove(key)
+                currentShort = null
+                restoreNextOrClear(context)
+            }
+        }
+        shortExpireRunnable = expireTask
+        main.postDelayed(expireTask, delayMs)
+    }
+
+    private fun cancelShortTimers() {
+        shortExpireRunnable?.let { main.removeCallbacks(it) }
+        shortExpireRunnable = null
+        bannerRefreshRunnable?.let { main.removeCallbacks(it) }
+        bannerRefreshRunnable = null
+    }
+
+    private fun restoreNextOrClear(context: Context) {
+        val s = AppSettings.state.value
+        val nextOngoing = if (s.capsuleEnabled && s.capsuleOngoingEnabled) {
+            ongoingByKey.values.lastOrNull()
+        } else {
+            null
+        }
+        if (nextOngoing != null) {
+            MediaCapsuleTracker.setPreempted(context, true)
+            notifyCapsule(
+                context = context,
+                item = nextOngoing,
+                s = s,
+                holdMs = null,
+                freshEntrance = displayedKey != nextOngoing.key,
+                alertOnUpdate = displayedKey != nextOngoing.key,
+                countAsNewPost = false,
+            )
+        } else {
+            displayedKey = null
+            context.getSystemService(NotificationManager::class.java).cancel(CAPSULE_NOTIFICATION_ID)
+            MediaCapsuleTracker.setPreempted(context, false)
+        }
+    }
+
+    private fun notifyCapsule(
+        context: Context,
+        item: Item,
+        s: SettingsData,
+        holdMs: Long?,
+        freshEntrance: Boolean,
+        alertOnUpdate: Boolean,
+        countAsNewPost: Boolean = true,
+    ): Boolean {
         if (!PermissionChecker.canPostNotifications(context)) {
             _status.value = stamp(context.getString(R.string.capsule_diag_no_post))
-            return
+            return false
         }
         val nm = context.getSystemService(NotificationManager::class.java)
         ensureChannel(context, nm)
-        val id = CapsulePolicy.notificationIdFor(item.key)
-        val holdMs = forcedHoldMs ?: if (item.ongoing) null else s.capsuleSeconds.coerceIn(3, 60) * 1000L
-        val useChrono = item.ongoing && item.hasChronometer && item.whenMs > 0L
+        val isOngoingKind = item.kind == CapsulePolicy.Kind.ONGOING
+        val useChrono = isOngoingKind && item.hasChronometer && item.whenMs > 0L
         val effectiveWhen = if (useChrono) item.whenMs else System.currentTimeMillis()
+        val mode = s.capsuleMode
 
-        val builder = Notification.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_stat_island)
-            .setContentTitle(item.title)
-            .setContentText(item.text)
-            .setSubText(item.app)
-            .setOngoing(true)
-            .setOnlyAlertOnce(true)
-            .setLocalOnly(true)
-            .setShowWhen(true)
-            .setWhen(effectiveWhen)
-            .setCategory(Notification.CATEGORY_STATUS)
-            .setGroup(GROUP_PREFIX + id)
-            .setLargeIcon(Icon.createWithBitmap(item.icon))
-            .setContentIntent(openIntent(context, item, id))
-        if (useChrono) {
-            builder.setUsesChronometer(true)
-            builder.setChronometerCountDown(item.countDown)
+        fun buildWithSmallIcon(useAppLogoSmallIcon: Boolean): Notification {
+            val builder = Notification.Builder(context, CHANNEL_ID)
+                .setContentTitle(item.title)
+                .setContentText(item.text)
+                .setSubText(item.app)
+                .setOngoing(true)
+                .setOnlyAlertOnce(!alertOnUpdate)
+                .setLocalOnly(true)
+                .setShowWhen(true)
+                .setWhen(effectiveWhen)
+                .setCategory(Notification.CATEGORY_STATUS)
+                .setGroup(GROUP_KEY)
+                .setLargeIcon(Icon.createWithBitmap(item.largeIcon))
+                .setContentIntent(openAppPendingIntent(context, item.pkg, item.contentIntent, CAPSULE_NOTIFICATION_ID))
+            if (useAppLogoSmallIcon) {
+                builder.setSmallIcon(Icon.createWithBitmap(item.appLogo))
+            } else {
+                builder.setSmallIcon(R.drawable.ic_stat_island)
+            }
+            if (useChrono) {
+                builder.setUsesChronometer(true)
+                builder.setChronometerCountDown(item.countDown)
+            }
+            if (item.text.length > 40) builder.setStyle(Notification.BigTextStyle().bigText(item.text))
+            if (item.progressMax > 0 || item.indeterminate) {
+                builder.setProgress(item.progressMax, item.progress, item.indeterminate)
+            }
+            if (holdMs != null) builder.setTimeoutAfter(holdMs)
+            val chip = CapsulePolicy.chipText(
+                title = item.title,
+                progress = item.progress,
+                progressMax = item.progressMax,
+            )
+            if (mode != MODE_HONOR) LiveUpdate.request(builder, chip)
+            return builder.build()
         }
-        if (item.text.length > 40) builder.setStyle(Notification.BigTextStyle().bigText(item.text))
-        if (item.progressMax > 0 || item.indeterminate) {
-            builder.setProgress(item.progressMax, item.progress, item.indeterminate)
+
+        var notification = buildWithSmallIcon(useAppLogoSmallIcon = true)
+        if (mode != MODE_HONOR && LiveUpdate.supported() &&
+            LiveUpdate.hasPromotableCharacteristics(notification) == false
+        ) {
+            notification = buildWithSmallIcon(useAppLogoSmallIcon = false)
         }
-        if (holdMs != null) builder.setTimeoutAfter(holdMs)
 
         val mainLine = CapsulePolicy.capsuleLine(
             app = item.app,
@@ -400,63 +583,76 @@ object CapsuleMirror {
             progress = item.progress,
             progressMax = item.progressMax,
         )
-        val chip = CapsulePolicy.chipText(
-            title = item.title,
-            progress = item.progress,
-            progressMax = item.progressMax,
-        )
-
-        val mode = s.capsuleMode
-        if (mode != MODE_HONOR) LiveUpdate.request(builder, chip)
-        val notification = builder.build()
         val honor = if (mode != MODE_LIVE) {
             HonorCapsule.attach(
                 notification,
                 appName = item.app.ifEmpty { item.title },
                 mainText = mainLine,
                 subText = item.app,
-                icon = item.icon,
+                icon = item.appLogo,
                 color = BRAND_COLOR,
                 holdMs = holdMs,
+                degreeLevel = if (item.kind == CapsulePolicy.Kind.SHORT) 2 else 1,
             )
         } else {
             null
         }
 
         try {
-            nm.notify(id, notification)
+            if (freshEntrance && displayedKey != null) {
+                nm.cancel(CAPSULE_NOTIFICATION_ID)
+            }
+            nm.notify(CAPSULE_NOTIFICATION_ID, notification)
         } catch (e: RuntimeException) {
             DebugLog.log("Capsule", "notify failed: ${e.javaClass.simpleName}")
             _status.value = stamp(context.getString(R.string.capsule_diag_notify_failed, e.javaClass.simpleName))
-            return
+            return false
         }
-        activeByKey[item.key] = PostedEntry(id = id, pkg = item.pkg, kind = item.kind)
-        if (item.key != TEST_KEY) _postedCount.value += 1
-        if (holdMs != null) {
-            main.postDelayed({
-                lastHash.remove(item.key)
-                activeByKey.remove(item.key)
-            }, holdMs)
+        displayedKey = item.key
+        if (countAsNewPost && item.key != TEST_KEY) _postedCount.value += 1
+        DebugLog.log("Capsule", "posted kind=${item.kind} mode=$mode honor=${honorTag(honor)} fresh=$freshEntrance")
+        main.postDelayed({ _status.value = describe(context, nm, CAPSULE_NOTIFICATION_ID, mode, honor) }, CHECK_DELAY_MS)
+        return true
+    }
+
+    private fun hasActiveNonSummaryChild(summarySbn: StatusBarNotification): Boolean {
+        val groupKey = summarySbn.groupKey ?: return false
+        val list = NotifListener.activeNotificationsSnapshot() ?: return false
+        return list.any { other ->
+            other.key != summarySbn.key &&
+                other.packageName == summarySbn.packageName &&
+                other.groupKey == groupKey &&
+                (other.notification.flags and Notification.FLAG_GROUP_SUMMARY) == 0
         }
-        DebugLog.log("Capsule", "posted kind=${item.kind} mode=$mode honor=${honorTag(honor)}")
-        main.postDelayed({ _status.value = describe(context, nm, id, mode, honor) }, CHECK_DELAY_MS)
     }
 
     /**
-     * Extracts `(title, body)` across MessagingStyle (`EXTRA_MESSAGES`), BigTextStyle, InboxStyle
-     * (`EXTRA_TEXT_LINES`), standard notifications and `tickerText`.
+     * Extracts `(title, body, messageCount)` across MessagingStyle (`EXTRA_MESSAGES`,
+     * `EXTRA_HISTORIC_MESSAGES`, media attachments), BigTextStyle, InboxStyle, publicVersion,
+     * `tickerText`, and custom `RemoteViews` (`headsUpContentView`, `bigContentView`, `contentView`).
      */
-    private fun extractNotificationText(n: Notification, extras: Bundle): Pair<String, String> {
+    private fun extractNotificationText(
+        context: Context,
+        pkg: String,
+        n: Notification,
+        extras: Bundle,
+    ): ExtractedText {
         var msgSender = ""
         var msgBody = ""
-        val messages = try {
-            BundleCompat.getParcelableArray(extras, Notification.EXTRA_MESSAGES, Parcelable::class.java)
-        } catch (_: RuntimeException) {
-            null
-        }
+        val messages = parcelableArray(extras, Notification.EXTRA_MESSAGES)
+            ?: parcelableArray(extras, Notification.EXTRA_HISTORIC_MESSAGES)
         val latest = messages?.lastOrNull() as? Bundle
         if (latest != null) {
             msgBody = text(latest, "text")
+            if (msgBody.isEmpty()) {
+                val mime = latest.getString("type").orEmpty().lowercase()
+                msgBody = when {
+                    mime.startsWith("image/") -> context.getString(R.string.capsule_attachment_image)
+                    mime.startsWith("audio/") -> context.getString(R.string.capsule_attachment_audio)
+                    mime.startsWith("video/") -> context.getString(R.string.capsule_attachment_video)
+                    else -> ""
+                }
+            }
             msgSender = text(latest, "sender")
             if (msgSender.isEmpty()) {
                 val person = try {
@@ -469,23 +665,85 @@ object CapsuleMirror {
         }
 
         val convTitle = text(extras, Notification.EXTRA_CONVERSATION_TITLE)
-        val rawTitle = when {
+        var rawTitle = when {
             convTitle.isNotEmpty() && msgSender.isNotEmpty() && convTitle != msgSender -> "$convTitle · $msgSender"
             msgSender.isNotEmpty() -> msgSender
             else -> text(extras, Notification.EXTRA_TITLE).ifEmpty { text(extras, Notification.EXTRA_TITLE_BIG) }
         }
 
-        val inboxLast = extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)
-            ?.lastOrNull()?.toString().orEmpty().trim()
-        val rawBody = msgBody
+        val inboxLines = extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)
+        val inboxLast = inboxLines?.lastOrNull()?.toString().orEmpty().trim()
+        var rawBody = msgBody
             .ifEmpty { text(extras, Notification.EXTRA_BIG_TEXT) }
             .ifEmpty { inboxLast }
             .ifEmpty { text(extras, Notification.EXTRA_TEXT) }
             .ifEmpty { text(extras, Notification.EXTRA_SUB_TEXT) }
             .ifEmpty { text(extras, Notification.EXTRA_SUMMARY_TEXT) }
+            .ifEmpty { text(extras, Notification.EXTRA_INFO_TEXT) }
             .ifEmpty { n.tickerText?.toString().orEmpty().trim() }
 
-        return rawTitle to rawBody
+        if (rawTitle.isEmpty() && rawBody.isEmpty()) {
+            val pub = n.publicVersion?.extras
+            if (pub != null) {
+                rawTitle = text(pub, Notification.EXTRA_TITLE)
+                rawBody = text(pub, Notification.EXTRA_TEXT).ifEmpty { text(pub, Notification.EXTRA_SUB_TEXT) }
+            }
+        }
+
+        if (rawTitle.isEmpty() && rawBody.isEmpty()) {
+            val remoteLines = extractRemoteViewsText(context, pkg, n)
+            if (remoteLines.isNotEmpty()) {
+                rawTitle = remoteLines.first()
+                rawBody = remoteLines.drop(1).joinToString(" · ")
+            }
+        }
+
+        val count = maxOf(messages?.size ?: 0, inboxLines?.size ?: 0)
+        return ExtractedText(rawTitle, rawBody, count)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun extractRemoteViewsText(context: Context, pkg: String, n: Notification): List<String> {
+        val views: List<RemoteViews> = listOfNotNull(n.headsUpContentView, n.bigContentView, n.contentView)
+        if (views.isEmpty()) return emptyList()
+        val pkgCtx = try {
+            context.createPackageContext(pkg, 0)
+        } catch (_: Exception) {
+            context
+        }
+        val parent = FrameLayout(context)
+        for (rv in views) {
+            val collected = ArrayList<String>()
+            try {
+                val root = rv.apply(pkgCtx, parent)
+                collectTextViews(root, collected)
+            } catch (_: Throwable) {
+                // Ignore custom view inflation errors across OEM resource tables.
+            }
+            if (collected.isNotEmpty()) return collected.distinct()
+        }
+        return emptyList()
+    }
+
+    private fun collectTextViews(view: View?, out: MutableList<String>) {
+        if (view == null || view.visibility == View.GONE || out.size >= 4) return
+        if (view is TextView) {
+            val t = view.text?.toString().orEmpty().trim()
+            if (t.isNotEmpty()) out.add(t)
+            return
+        }
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) {
+                collectTextViews(view.getChildAt(i), out)
+                if (out.size >= 4) return
+            }
+        }
+    }
+
+    private fun parcelableArray(extras: Bundle, key: String): Array<Parcelable>? = try {
+        BundleCompat.getParcelableArray(extras, key, Parcelable::class.java)
+    } catch (_: RuntimeException) {
+        null
     }
 
     private fun describe(
@@ -535,17 +793,22 @@ object CapsuleMirror {
         nm.createNotificationChannel(channel)
     }
 
-    private fun openIntent(context: Context, item: Item, id: Int): PendingIntent {
+    fun openAppPendingIntent(
+        context: Context,
+        pkg: String,
+        contentIntent: PendingIntent?,
+        requestCode: Int,
+    ): PendingIntent {
         val extras = Bundle().apply {
-            putString(CapsuleOpenActivity.EXTRA_PACKAGE, item.pkg)
-            if (item.contentIntent != null) putParcelable(CapsuleOpenActivity.EXTRA_INTENT, item.contentIntent)
+            putString(CapsuleOpenActivity.EXTRA_PACKAGE, pkg)
+            if (contentIntent != null) putParcelable(CapsuleOpenActivity.EXTRA_INTENT, contentIntent)
         }
         val intent = Intent(context, CapsuleOpenActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             .putExtras(extras)
         return PendingIntent.getActivity(
             context,
-            id,
+            requestCode,
             intent,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
@@ -564,45 +827,87 @@ object CapsuleMirror {
     private fun stamp(text: String): String =
         SimpleDateFormat("HH:mm:ss", Locale.US).format(Date()) + "\n" + text
 
-    private fun appLabel(context: Context, pkg: String): String = try {
+    fun resolveAppLabel(context: Context, pkg: String, n: Notification? = null): String {
         val pm = context.packageManager
-        pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
-    } catch (_: Exception) {
-        ""
+        val embedded = NotifListener.extractAppInfo(n) ?: NotifListener.cachedAppInfo(pkg)
+        if (embedded != null) {
+            try {
+                val label = embedded.loadLabel(pm).toString().trim()
+                if (label.isNotEmpty()) return label
+            } catch (_: Exception) {
+            }
+        }
+        return try {
+            pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString().trim()
+        } catch (_: Exception) {
+            ""
+        }
     }
 
-    /** Guarantees a non-null 96x96 ARGB_8888 Bitmap so HONOR `image_text` capsules always have an icon. */
-    private fun resolveIcon(
+    /**
+     * Resolves the source app's full-color launcher logo as a 96x96 ARGB_8888 Bitmap, using the
+     * Notification's embedded `ApplicationInfo` first so even non-launcher and App Twin packages
+     * render their real logo without `QUERY_ALL_PACKAGES`.
+     */
+    fun resolveAppLogo(
         context: Context,
         pkg: String,
-        n: Notification?,
-        preferLargeIcon: Boolean,
+        n: Notification? = null,
+        user: UserHandle? = null,
     ): Bitmap {
-        val candidates = if (preferLargeIcon) {
-            listOf(
-                { iconToBitmap(context, n?.getLargeIcon()) },
-                { pkgIconBitmap(context, pkg) },
-                { iconToBitmap(context, n?.smallIcon) },
-            )
-        } else {
-            listOf(
-                { pkgIconBitmap(context, pkg) },
-                { iconToBitmap(context, n?.getLargeIcon()) },
-                { iconToBitmap(context, n?.smallIcon) },
-            )
-        }
+        val pm = context.packageManager
+        val embedded = NotifListener.extractAppInfo(n) ?: NotifListener.cachedAppInfo(pkg)
+        val candidates = listOf<() -> Bitmap?>(
+            { drawableToLogoBitmap(pm, embedded?.let { safeLoadIcon(pm, it) }, user) },
+            { drawableToLogoBitmap(pm, safePkgIcon(pm, pkg), user) },
+            { iconToBitmap(context, n?.getLargeIcon())?.let(::roundIfOpaqueSquare) },
+            { iconToBitmap(context, n?.smallIcon) },
+        )
         for (attempt in candidates) {
             val bmp = attempt()
             if (bmp != null) return bmp
         }
-        return pkgIconBitmap(context, context.packageName)
+        return drawableToLogoBitmap(pm, safePkgIcon(pm, context.packageName), null)
             ?: Bitmap.createBitmap(ICON_PX, ICON_PX, Bitmap.Config.ARGB_8888)
     }
 
-    private fun pkgIconBitmap(context: Context, pkg: String): Bitmap? = try {
-        context.packageManager.getApplicationIcon(pkg).toBitmap(ICON_PX, ICON_PX, Bitmap.Config.ARGB_8888)
+    private fun resolveLargeBitmap(context: Context, appLogo: Bitmap, n: Notification?): Bitmap =
+        iconToBitmap(context, n?.getLargeIcon())?.let(::roundIfOpaqueSquare) ?: appLogo
+
+    private fun safeLoadIcon(pm: android.content.pm.PackageManager, info: android.content.pm.ApplicationInfo): Drawable? =
+        try {
+            info.loadIcon(pm)
+        } catch (_: Exception) {
+            null
+        }
+
+    private fun safePkgIcon(pm: android.content.pm.PackageManager, pkg: String): Drawable? = try {
+        pm.getApplicationIcon(pkg)
     } catch (_: Exception) {
         null
+    }
+
+    private fun drawableToLogoBitmap(
+        pm: android.content.pm.PackageManager,
+        raw: Drawable?,
+        user: UserHandle?,
+    ): Bitmap? {
+        if (raw == null) return null
+        return try {
+            val badged = if (user != null) {
+                try {
+                    pm.getUserBadgedIcon(raw, user)
+                } catch (_: Exception) {
+                    raw
+                }
+            } else {
+                raw
+            }
+            val bmp = badged.toBitmap(ICON_PX, ICON_PX, Bitmap.Config.ARGB_8888)
+            roundIfOpaqueSquare(bmp)
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun iconToBitmap(context: Context, icon: Icon?): Bitmap? = try {
@@ -611,13 +916,36 @@ object CapsuleMirror {
         null
     }
 
-    private fun scaleBitmapSafe(src: Bitmap?): Bitmap? {
+    /** Rounds sharp opaque corners (22% squircle) while leaving shaped adaptive icons untouched. */
+    private fun roundIfOpaqueSquare(src: Bitmap): Bitmap {
+        if (src.width < 8 || src.height < 8) return src
+        val cornerAlpha = (src.getPixel(1, 1) ushr 24) and 0xFF
+        if (cornerAlpha < 200) return src
+        val out = Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = BitmapShader(src, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+        }
+        val r = src.width * 0.22f
+        canvas.drawRoundRect(RectF(0f, 0f, src.width.toFloat(), src.height.toFloat()), r, r, paint)
+        return out
+    }
+
+    fun scaleBitmapSafe(src: Bitmap?, targetPx: Int = ICON_PX): Bitmap? {
         if (src == null || src.isRecycled || src.width <= 0 || src.height <= 0) return null
         return try {
             val argb = if (src.config == Bitmap.Config.ARGB_8888) src else src.copy(Bitmap.Config.ARGB_8888, false)
-            if (argb == null) null else Bitmap.createScaledBitmap(argb, ICON_PX, ICON_PX, true)
+            if (argb == null) null else Bitmap.createScaledBitmap(argb, targetPx, targetPx, true)
         } catch (_: Exception) {
             null
+        }
+    }
+
+    private inline fun runOnMain(crossinline block: () -> Unit) {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            block()
+        } else {
+            main.post { block() }
         }
     }
 

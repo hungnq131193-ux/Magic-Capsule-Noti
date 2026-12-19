@@ -14,9 +14,6 @@ import java.lang.reflect.InvocationTargetException
  * everything is looked up by reflection and is simply absent on other phones. The class, method
  * and key names are facts about the HONOR system that HONOR SystemUI reads; this file is written
  * from those facts only, not copied from another app.
- *
- * Whether the capsule really shows is decided by HONOR SystemUI (firmware, whitelist). A notification
- * that was accepted by the system does not prove the capsule is visible.
  */
 @SuppressLint("PrivateApi", "DiscouragedPrivateApi")
 object HonorCapsule {
@@ -33,6 +30,18 @@ object HonorCapsule {
 
     /** Capsule layout: app icon + one line of text. */
     private const val TEMPLATE_ICON_TEXT = "image_text"
+
+    /** Primary/left icon setter names across MagicOS versions on CapsuleData and StatusBarData. */
+    private val PRIMARY_ICON_SETTERS = listOf(
+        "setFirstIcon",
+        "setIcon",
+        "setSmallIcon",
+        "setHeadIcon",
+        "setAppIcon",
+        "setBusinessIcon",
+        "setStatusBarIcon",
+        "setLeftIcon",
+    )
 
     private class Api(
         val data: Class<*>,
@@ -75,14 +84,17 @@ object HonorCapsule {
         icon: Bitmap?,
         color: Int,
         holdMs: Long?,
+        degreeLevel: Int = 2,
     ): Result {
         val a = api ?: return Result.NotAvailable
         return try {
+            val iconObj = icon?.let { Icon.createWithBitmap(it) }
             val status = a.status.getDeclaredConstructor().newInstance()
             optional(status, "setBusinessName", String::class.java, appName.take(16))
-            optional(status, "setDegreeLevel", Int::class.javaPrimitiveType!!, 1)
+            optional(status, "setDegreeLevel", Int::class.javaPrimitiveType!!, degreeLevel)
             if (subText.isNotBlank()) optional(status, "setSubText", CharSequence::class.java, subText)
             if (holdMs != null) optional(status, "setDisplayDuration", Long::class.javaPrimitiveType!!, holdMs)
+            if (icon != null && iconObj != null) attachPrimaryIcon(status, iconObj, icon)
 
             val extra = a.extra.getDeclaredConstructor().newInstance()
             a.extra.getMethod("setStatusBarData", a.status).invoke(extra, status)
@@ -90,7 +102,7 @@ object HonorCapsule {
             val data = a.data.getDeclaredConstructor().newInstance()
             a.data.getMethod("setStatusBarTemplate", String::class.java).invoke(data, TEMPLATE_ICON_TEXT)
             optional(data, "setBrandColor", Int::class.javaPrimitiveType!!, color)
-            if (icon != null) optional(data, "setFirstIcon", Icon::class.java, Icon.createWithBitmap(icon))
+            if (icon != null && iconObj != null) attachPrimaryIcon(data, iconObj, icon)
             val lines: Array<Any?> = arrayOf(arrayOf(mainText))
             a.data.getMethod("setMainContent", Array<String>::class.java).invoke(data, *lines)
             optional(data, "setMainText", CharSequence::class.java, mainText)
@@ -112,6 +124,14 @@ object HonorCapsule {
         } catch (e: Throwable) {
             val cause = (e as? InvocationTargetException)?.targetException ?: e
             Result.Failed(cause.javaClass.simpleName)
+        }
+    }
+
+    private fun attachPrimaryIcon(target: Any, iconObj: Icon, bitmap: Bitmap) {
+        for (setter in PRIMARY_ICON_SETTERS) {
+            if (!optional(target, setter, Icon::class.java, iconObj)) {
+                optional(target, setter, Bitmap::class.java, bitmap)
+            }
         }
     }
 

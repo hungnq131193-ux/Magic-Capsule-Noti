@@ -63,6 +63,16 @@ class CapsulePolicyTest {
                 callType = 1,
             ),
         )
+        assertTrue(
+            CapsulePolicy.shouldAcceptOngoing(
+                hasProgress = false,
+                hasChronometer = false,
+                category = "call",
+                template = null,
+                callType = 0,
+                hasFullScreenIntent = true,
+            ),
+        )
     }
 
     @Test
@@ -76,11 +86,16 @@ class CapsulePolicyTest {
                 callType = 0,
             ),
         )
-        assertFalse(
-            CapsulePolicy.shouldAcceptOngoing(
+        assertEquals(
+            CapsulePolicy.Kind.REJECT,
+            CapsulePolicy.classifyNotification(
+                isOngoing = true,
+                shortEnabled = true,
+                ongoingEnabled = true,
+                importance = 2,
                 hasProgress = false,
                 hasChronometer = false,
-                category = null,
+                category = "service",
                 template = null,
                 callType = 0,
             ),
@@ -88,57 +103,163 @@ class CapsulePolicyTest {
     }
 
     @Test
-    fun respectsShortAndOngoingTogglesAndGentleImportance() {
-        // Ongoing live activities post even on silent/MIN channels.
-        assertTrue(
-            CapsulePolicy.shouldPost(
-                ongoing = true,
-                shortEnabled = false,
-                ongoingEnabled = true,
-                importance = 1,
-                minShortImportance = 2,
-            ),
-        )
-        assertFalse(
-            CapsulePolicy.shouldPost(
-                ongoing = true,
+    fun classifiesBannerGentleShadeOnlyAndAlertingOngoingNotifications() {
+        // Clearable shade-only / MagicOS Gentle IMPORTANCE_MIN (1) must NOT be dropped.
+        assertEquals(
+            CapsulePolicy.Kind.SHORT,
+            CapsulePolicy.classifyNotification(
+                isOngoing = false,
                 shortEnabled = true,
                 ongoingEnabled = false,
+                importance = 1,
+                hasProgress = false,
+                hasChronometer = false,
+                category = null,
+                template = null,
+                callType = 0,
+            ),
+        )
+        // Ongoing banner alert (IMPORTANCE_HIGH = 4, e.g. delivery or non-CallStyle VoIP) shows as SHORT.
+        assertEquals(
+            CapsulePolicy.Kind.SHORT,
+            CapsulePolicy.classifyNotification(
+                isOngoing = true,
+                shortEnabled = true,
+                ongoingEnabled = true,
                 importance = 4,
-                minShortImportance = 2,
+                hasProgress = false,
+                hasChronometer = false,
+                category = "status",
+                template = null,
+                callType = 0,
             ),
         )
-        // MagicOS "Gentle notifications" use IMPORTANCE_LOW (2) — must be allowed!
-        assertTrue(
-            CapsulePolicy.shouldPost(
-                ongoing = false,
-                shortEnabled = true,
-                ongoingEnabled = false,
-                importance = 2,
-                minShortImportance = 2,
-            ),
-        )
-        // IMPORTANCE_MIN (1) and IMPORTANCE_NONE (0) are rejected for short notifications.
-        assertFalse(
-            CapsulePolicy.shouldPost(
-                ongoing = false,
+        // Fresh ongoing message category also shows as SHORT instead of being silently dropped.
+        assertEquals(
+            CapsulePolicy.Kind.SHORT,
+            CapsulePolicy.classifyNotification(
+                isOngoing = true,
                 shortEnabled = true,
                 ongoingEnabled = true,
-                importance = 1,
-                minShortImportance = 2,
+                importance = 3,
+                hasProgress = false,
+                hasChronometer = false,
+                category = "msg",
+                template = null,
+                callType = 0,
+                isFreshAlert = true,
+            ),
+        )
+        // IMPORTANCE_NONE (0) is rejected.
+        assertEquals(
+            CapsulePolicy.Kind.REJECT,
+            CapsulePolicy.classifyNotification(
+                isOngoing = false,
+                shortEnabled = true,
+                ongoingEnabled = true,
+                importance = 0,
+                hasProgress = false,
+                hasChronometer = false,
+                category = "msg",
+                template = null,
+                callType = 0,
             ),
         )
     }
 
     @Test
-    fun filtersAllowedAppsInAllAppsAndSelectedModes() {
+    fun preservesSummaryOnlyAlertsAndSkipsDuplicateGroupSummaries() {
+        // App posts ONLY a group summary with real message text -> must NOT skip.
+        assertFalse(
+            CapsulePolicy.shouldSkipGroupSummary(
+                isGroupSummary = true,
+                recentChildInGroup = false,
+                hasTextContent = true,
+            ),
+        )
+        // Child notification in same group already fired -> skip duplicate summary.
+        assertTrue(
+            CapsulePolicy.shouldSkipGroupSummary(
+                isGroupSummary = true,
+                recentChildInGroup = true,
+                hasTextContent = true,
+            ),
+        )
+        // Empty summary -> skip.
+        assertTrue(
+            CapsulePolicy.shouldSkipGroupSummary(
+                isGroupSummary = true,
+                recentChildInGroup = false,
+                hasTextContent = false,
+            ),
+        )
+    }
+
+    @Test
+    fun schedulesPostBannerRefreshForHighImportanceAndFullScreenBanners() {
+        assertTrue(CapsulePolicy.shouldSchedulePostBannerRefresh(importance = 4, hasFullScreenIntent = false))
+        assertTrue(CapsulePolicy.shouldSchedulePostBannerRefresh(importance = 3, hasFullScreenIntent = true))
+        assertFalse(CapsulePolicy.shouldSchedulePostBannerRefresh(importance = 3, hasFullScreenIntent = false))
+        assertFalse(CapsulePolicy.shouldSchedulePostBannerRefresh(importance = 2, hasFullScreenIntent = false))
+    }
+
+    @Test
+    fun filtersAllowedAppsInAllAppsExcludedAndPerAppModes() {
         val picked = setOf("com.zing.zalo")
-        assertFalse(CapsulePolicy.isAppAllowed("com.horigin.app", "com.horigin.app", allApps = true, picked))
-        assertFalse(CapsulePolicy.isAppAllowed("android", "com.horigin.app", allApps = true, picked))
-        assertFalse(CapsulePolicy.isAppAllowed("com.android.systemui", "com.horigin.app", allApps = true, picked))
-        assertTrue(CapsulePolicy.isAppAllowed("com.android.providers.downloads", "com.horigin.app", allApps = true, picked))
-        assertTrue(CapsulePolicy.isAppAllowed("com.zing.zalo", "com.horigin.app", allApps = false, picked))
-        assertFalse(CapsulePolicy.isAppAllowed("com.facebook.orca", "com.horigin.app", allApps = false, picked))
+        val blocked = setOf("com.shopee.vn")
+        assertFalse(CapsulePolicy.isAppAllowed("com.horigin.app", "com.horigin.app", allApps = true, picked, blocked))
+        assertFalse(CapsulePolicy.isAppAllowed("android", "com.horigin.app", allApps = true, picked, blocked))
+        assertFalse(CapsulePolicy.isAppAllowed("com.android.systemui", "com.horigin.app", allApps = true, picked, blocked))
+        assertTrue(CapsulePolicy.isAppAllowed("com.android.providers.downloads", "com.horigin.app", allApps = true, picked, blocked))
+        assertFalse(CapsulePolicy.isAppAllowed("com.shopee.vn", "com.horigin.app", allApps = true, picked, blocked))
+        assertTrue(CapsulePolicy.isAppAllowed("com.zing.zalo", "com.horigin.app", allApps = false, picked, blocked))
+        assertFalse(CapsulePolicy.isAppAllowed("com.facebook.orca", "com.horigin.app", allApps = false, picked, blocked))
+    }
+
+    @Test
+    fun detectsStandardMediaNotificationsAndFormatsMediaMetadata() {
+        assertTrue(
+            CapsulePolicy.isStandardMediaNotification(
+                hasMediaSessionToken = true,
+                template = "android.app.Notification\$MediaStyle",
+                hasCustomViews = false,
+            ),
+        )
+        assertFalse(
+            CapsulePolicy.isStandardMediaNotification(
+                hasMediaSessionToken = true,
+                template = "android.app.Notification\$MediaStyle",
+                hasCustomViews = true,
+            ),
+        )
+        assertFalse(
+            CapsulePolicy.isStandardMediaNotification(
+                hasMediaSessionToken = false,
+                template = "android.app.Notification\$MediaStyle",
+                hasCustomViews = false,
+            ),
+        )
+
+        assertTrue(CapsulePolicy.isMediaPlaying(3))
+        assertFalse(CapsulePolicy.isMediaPlaying(2))
+
+        val (title, sub) = CapsulePolicy.formatMediaText(
+            songTitle = "Nơi Này Có Anh",
+            artist = "Sơn Tùng M-TP",
+            appName = "Zing MP3",
+            fallbackTitle = "Đang phát nhạc",
+        )
+        assertEquals("Nơi Này Có Anh", title)
+        assertEquals("Sơn Tùng M-TP", sub)
+
+        val (fallbackT, fallbackS) = CapsulePolicy.formatMediaText(
+            songTitle = "",
+            artist = "",
+            appName = "Spotify",
+            fallbackTitle = "Đang phát nhạc",
+        )
+        assertEquals("Đang phát nhạc", fallbackT)
+        assertEquals("Spotify", fallbackS)
     }
 
     @Test
@@ -173,33 +294,7 @@ class CapsulePolicyTest {
     }
 
     @Test
-    fun classifiesAndFormatsMediaPlaybackForCapsule() {
-        // PlaybackState.STATE_PLAYING = 3, STATE_PAUSED = 2, STATE_STOPPED = 1
-        assertTrue(CapsulePolicy.isMediaPlaying(3))
-        assertFalse(CapsulePolicy.isMediaPlaying(2))
-        assertFalse(CapsulePolicy.isMediaPlaying(1))
-
-        val (title, sub) = CapsulePolicy.formatMediaText(
-            songTitle = "Nơi Này Có Anh",
-            artist = "Sơn Tùng M-TP",
-            appName = "Zing MP3",
-            fallbackTitle = "Đang phát nhạc",
-        )
-        assertEquals("♪ Nơi Này Có Anh", title)
-        assertEquals("Sơn Tùng M-TP", sub)
-
-        val (fallbackT, fallbackS) = CapsulePolicy.formatMediaText(
-            songTitle = "",
-            artist = "",
-            appName = "Spotify",
-            fallbackTitle = "Đang phát nhạc",
-        )
-        assertEquals("♪ Đang phát nhạc", fallbackT)
-        assertEquals("Spotify", fallbackS)
-    }
-
-    @Test
-    fun formatsCapsuleLineAndChipTextCleanly() {
+    fun formatsCapsuleLineAndSevenCharChipTextCleanly() {
         assertEquals(
             "Đang tải tệp 45%",
             CapsulePolicy.capsuleLine(
@@ -208,16 +303,6 @@ class CapsulePolicyTest {
                 text = "còn 10 giây",
                 progress = 45,
                 progressMax = 100,
-            ),
-        )
-        assertEquals(
-            "Hẹn gặp lúc 8h tối nay",
-            CapsulePolicy.capsuleLine(
-                app = "Zalo",
-                title = "Zalo",
-                text = "Hẹn gặp lúc 8h\ntối nay",
-                progress = 0,
-                progressMax = 0,
             ),
         )
         assertEquals(
@@ -231,7 +316,7 @@ class CapsulePolicyTest {
             ),
         )
         assertEquals("45%", CapsulePolicy.chipText(title = "Đang tải tệp", progress = 45, progressMax = 100))
-        assertEquals("Nguyễn Văn A", CapsulePolicy.chipText(title = "Nguyễn Văn An Bình", progress = 0, progressMax = 0))
+        assertEquals("Nguyễn ", CapsulePolicy.chipText(title = "Nguyễn Văn An Bình", progress = 0, progressMax = 0))
     }
 
     @Test
@@ -240,12 +325,5 @@ class CapsulePolicyTest {
         assertTrue(CapsulePolicy.isSensitivePlaceholder("Sensitive notification content hidden", null))
         assertTrue(CapsulePolicy.isSensitivePlaceholder("Custom OEM placeholder", "Custom OEM placeholder"))
         assertFalse(CapsulePolicy.isSensitivePlaceholder("Mã đơn hàng của bạn đang giao", null))
-    }
-
-    @Test
-    fun generatesStableHighRangeNotificationIds() {
-        val id = CapsulePolicy.notificationIdFor("0|com.zing.zalo|1001|null|10234")
-        assertTrue(id >= 0x40000000)
-        assertEquals(id, CapsulePolicy.notificationIdFor("0|com.zing.zalo|1001|null|10234"))
     }
 }

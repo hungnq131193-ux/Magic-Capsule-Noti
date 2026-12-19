@@ -423,3 +423,4 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
   - Ô Control Center `H Origin` chuyển sang bật/tắt trực tiếp tính năng Magic Capsule; hỗ trợ mở thẳng trang Tự khởi chạy
     của HONOR (`com.hihonor.systemmanager`).
 - Giao diện gộp gọn thành 3 mục (`Trang chủ`, `Quyền`, `Giới thiệu`), giữ nguyên các khóa cài đặt DataStore từ 0.8.0 để nâng cấp liền mạch.
+- Kiểm chứng: `RESULT: ALL PASS` (`H-Origin-v0.8.1-73.apk`, SHA-256 `95fdb67a…cd99c`, 2.5 MB). Đã gửi qua Telegram (tin nhắn 3448).

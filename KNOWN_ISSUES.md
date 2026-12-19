@@ -51,3 +51,11 @@
   không vượt kích thước cửa sổ. Chờ người dùng xác nhận độ mượt trên máy thật (máy ảo không đánh giá được).
 - Người dùng khẳng định trên máy họ chạm vào viên thuốc quanh camera vẫn ăn → trả hình học mặc định về như 0.2.0
   (`extendPill` mặc định tắt, khóa lưu mới `extend_pill_v2`). Trên máy ảo AOSP thì vùng thanh trạng thái vẫn nuốt chạm.
+
+## 0.8.0 — Capsule thật (chưa thử trên máy)
+- Chưa biết trên HONOR BRT-AN00 / Android 17 cách nào hiện viên nang: dữ liệu capsule HONOR, Live Update, cả hai hay không cách
+  nào. Dùng "Gửi capsule thử" lần lượt ở 3 chế độ và gửi lại dòng chẩn đoán + nhật ký.
+- Có tin báo MagicOS 10 (Android 16) chặn dữ liệu capsule HONOR của app ngoài danh sách trắng; Live Update từng có báo cáo
+  chạy trên HONOR Android 17 nhưng chưa xác minh ở đây.
+- Mỗi thông báo được đăng lại nên khay thông báo có thêm một dòng của H Origin.
+- Google xếp tin nhắn chat vào loại không nên dùng Live Update; chỉ ảnh hưởng nếu đưa lên Play.

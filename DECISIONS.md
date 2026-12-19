@@ -383,3 +383,26 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
   charge, weather, RAM and lunar.
 - The old callGlass and the old panel glass were removed. The black style is unchanged.
 - Verified: RESULT ALL PASS, SHA-256 23a7ca59…86d9. Sent via Telegram. Not run on an emulator.
+
+## 0.8.0 — 2026-12-19 (capsule thật cho HONOR, làm bởi Claude theo yêu cầu người dùng)
+- Tính năng mới "Capsule thật của hệ thống" (package `capsule/`, mặc định tắt): NotifListener chuyển thông báo của các
+  app được chọn cho `CapsuleMirror`, và nó đăng lại thành một thông báo ongoing của H Origin. Viên nang do HONOR
+  SystemUI vẽ, app không vẽ lớp phủ, không dùng Trợ năng (R1 giữ nguyên), không dùng mạng.
+- Hai cách gắn, chọn được trong Tính năng (mặc định dùng cả hai):
+  - Dữ liệu capsule HONOR (`HonorCapsule.kt`): tạo `com.hihonor.android.app.CapsuleData` (+ `ExtraData`,
+    `StatusBarData`) bằng reflection, gắn vào thông báo qua `NotificationEx.setHnFeature(n, "smart_island_capsule_data", data)`
+    và `setHnFeature(n, "is_capsule_business_key_step", "true")`. Tên lớp/khóa là dữ kiện của hệ thống HONOR, tham khảo
+    từ mã nguồn mở MagicCapsule để hiểu cơ chế; mã viết mới, không chép.
+  - Live Update của Android 16+ (`LiveUpdate.kt`): quyền `POST_PROMOTED_NOTIFICATIONS`, `setRequestPromotedOngoing(true)`
+    và `setShortCriticalText` gọi bằng reflection (phòng firmware thiếu hàm), dự phòng extra `android.requestPromotedOngoing`.
+    Thông báo thỏa điều kiện của Google: ongoing, có tiêu đề, không colorized, không RemoteViews, kênh không phải MIN.
+  MagicOS 11 / Android 17 không root; README không công bố cách làm. Cần thử trên máy để biết cách nào ăn.
+- Lọc: bỏ media, group summary, thông báo im lặng (dưới DEFAULT); thông báo ongoing chỉ lấy khi có tiến trình hoặc category
+  navigation/call/stopwatch/alarm/progress/location_sharing. Tin ngắn tự đóng sau `capsuleSeconds` (setTimeoutAfter).
+  Nội dung không đổi thì không đăng lại. Nội dung nhạy cảm bị Android ẩn thì hiện "Thông báo mới".
+- Chạm viên nang mở `CapsuleOpenActivity` (trong suốt) rồi gửi contentIntent gốc với BAL ALLOW_ALWAYS (SDK ≥ 36), dự phòng
+  mở launcher của app.
+- Kênh `capsule_mirror` IMPORTANCE_DEFAULT, tắt âm/rung. Nút "Gửi capsule thử" + dòng chẩn đoán (đã gắn HONOR? hệ thống có
+  nâng Live Update không, đọc `FLAG_PROMOTED_ONGOING`). DebugLog chỉ ghi trạng thái, không ghi nội dung/tên app.
+- Chưa build, chưa chạy lint/test: môi trường của Claude không tải được Android SDK. Cần build trên VPS bằng
+  `scripts/build_release.sh` + `scripts/verify_apk.sh` như các bản trước.

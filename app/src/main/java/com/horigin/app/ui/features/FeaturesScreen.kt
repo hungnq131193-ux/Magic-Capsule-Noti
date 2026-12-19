@@ -31,6 +31,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.horigin.app.R
+import com.horigin.app.capsule.CapsuleMirror
+import com.horigin.app.capsule.HonorCapsule
+import com.horigin.app.capsule.LiveUpdate
 import com.horigin.app.core.AppSettings
 import com.horigin.app.core.PermissionChecker
 import com.horigin.app.core.SettingsData
@@ -47,6 +50,7 @@ private const val DIALOG_POPUP_WARNING = 1
 private const val DIALOG_POPUP_APPS = 2
 private const val DIALOG_BLOCKED_APPS = 3
 private const val DIALOG_WEATHER_PLACE = 4
+private const val DIALOG_CAPSULE_APPS = 5
 
 @Composable
 fun FeaturesScreen(settings: SettingsData, resumeTick: Int, openPermissions: () -> Unit) {
@@ -54,6 +58,9 @@ fun FeaturesScreen(settings: SettingsData, resumeTick: Int, openPermissions: () 
     val notifAccess = remember(resumeTick) { PermissionChecker.hasNotificationAccess(context) }
     val running by OverlayService.running.collectAsState()
     val micActive by OverlayService.micActive.collectAsState()
+    val capsuleStatus by CapsuleMirror.status.collectAsState()
+    val honorApi = remember { HonorCapsule.available() }
+    val liveAllowed = remember(resumeTick) { LiveUpdate.canPost(context) }
     var dialog by remember { mutableIntStateOf(DIALOG_NONE) }
 
     // The microphone permission is requested only at the moment the noise meter is switched on.
@@ -181,6 +188,72 @@ fun FeaturesScreen(settings: SettingsData, resumeTick: Int, openPermissions: () 
     }
 
     SectionCard {
+        Text(stringResource(R.string.capsule_section), style = MaterialTheme.typography.labelLarge)
+        SettingSwitch(
+            stringResource(R.string.capsule_enable),
+            accessDesc(R.string.capsule_enable_desc),
+            settings.capsuleEnabled,
+        ) { on ->
+            AppSettings.edit { copy(capsuleEnabled = on) }
+            if (!on) CapsuleMirror.clearAll(context)
+            needsAccess(on)
+            if (on && notifAccess && settings.capsuleApps.isEmpty()) dialog = DIALOG_CAPSULE_APPS
+        }
+        ChooseRow(
+            stringResource(R.string.capsule_apps, settings.capsuleApps.size),
+            stringResource(R.string.capsule_apps_desc),
+        ) { dialog = DIALOG_CAPSULE_APPS }
+        HorizontalDivider()
+        Text(stringResource(R.string.capsule_mode), style = MaterialTheme.typography.bodyMedium)
+        CapsuleModeRow(R.string.capsule_mode_auto, settings.capsuleMode == CapsuleMirror.MODE_AUTO) {
+            AppSettings.edit { copy(capsuleMode = CapsuleMirror.MODE_AUTO) }
+        }
+        CapsuleModeRow(R.string.capsule_mode_honor, settings.capsuleMode == CapsuleMirror.MODE_HONOR) {
+            AppSettings.edit { copy(capsuleMode = CapsuleMirror.MODE_HONOR) }
+        }
+        CapsuleModeRow(R.string.capsule_mode_live, settings.capsuleMode == CapsuleMirror.MODE_LIVE) {
+            AppSettings.edit { copy(capsuleMode = CapsuleMirror.MODE_LIVE) }
+        }
+        SettingSlider(
+            stringResource(R.string.capsule_seconds, settings.capsuleSeconds),
+            settings.capsuleSeconds,
+            3..30,
+        ) { AppSettings.edit { copy(capsuleSeconds = it) } }
+        SettingSwitch(
+            stringResource(R.string.capsule_hide_text),
+            stringResource(R.string.capsule_hide_text_desc),
+            settings.capsuleHideText,
+        ) { AppSettings.edit { copy(capsuleHideText = it) } }
+        HorizontalDivider()
+        Text(
+            stringResource(
+                R.string.capsule_device,
+                stringResource(if (honorApi) R.string.capsule_yes else R.string.capsule_no),
+                stringResource(
+                    when (liveAllowed) {
+                        true -> R.string.capsule_live_allowed
+                        false -> R.string.capsule_live_blocked
+                        null -> R.string.capsule_live_unsupported
+                    },
+                ),
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        OutlinedButton(onClick = { CapsuleMirror.sendTest(context) }) {
+            Text(stringResource(R.string.capsule_test))
+        }
+        if (LiveUpdate.supported()) {
+            OutlinedButton(onClick = { LiveUpdate.openSettings(context) }) {
+                Text(stringResource(R.string.capsule_live_settings))
+            }
+        }
+        if (capsuleStatus.isNotEmpty()) {
+            Text(capsuleStatus, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+
+    SectionCard {
         SettingSwitch(stringResource(R.string.lock_title), stringResource(R.string.lock_desc), settings.touchLock) {
             AppSettings.edit { copy(touchLock = it) }
         }
@@ -287,6 +360,12 @@ fun FeaturesScreen(settings: SettingsData, resumeTick: Int, openPermissions: () 
             },
             onClose = { dialog = DIALOG_NONE },
         )
+        DIALOG_CAPSULE_APPS -> AppPickerDialog(
+            title = stringResource(R.string.capsule_apps_title),
+            selected = settings.capsuleApps,
+            onChange = { AppSettings.edit { copy(capsuleApps = it) } },
+            onClose = { dialog = DIALOG_NONE },
+        )
         DIALOG_BLOCKED_APPS -> AppPickerDialog(
             title = stringResource(R.string.feat_blocked_apps),
             selected = settings.notifBlockedApps,
@@ -310,6 +389,17 @@ private fun ChooseRow(title: String, description: String, button: Int = R.string
             }
         }
         OutlinedButton(onClick = onClick) { Text(stringResource(button)) }
+    }
+}
+
+@Composable
+private fun CapsuleModeRow(title: Int, selected: Boolean, onSelect: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onSelect),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        androidx.compose.material3.RadioButton(selected = selected, onClick = onSelect)
+        Text(stringResource(title), style = MaterialTheme.typography.bodyMedium)
     }
 }
 

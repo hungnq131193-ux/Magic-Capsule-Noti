@@ -75,6 +75,15 @@ data class SettingsData(
      */
     val textOverrides: Set<String> = emptySet(),
     val notifBlockedApps: Set<String> = emptySet(),
+    /** Real capsule: re-post picked apps' notifications for HONOR Magic Capsule / Android Live Update. */
+    val capsuleEnabled: Boolean = false,
+    val capsuleApps: Set<String> = emptySet(),
+    /** 0 = automatic (HONOR capsule data + Live Update), 1 = HONOR data only, 2 = Live Update only. */
+    val capsuleMode: Int = 0,
+    /** Seconds a short message stays in the capsule (3–60); ongoing events stay until they end. */
+    val capsuleSeconds: Int = 8,
+    /** Show "new notification" in the capsule instead of the message text. */
+    val capsuleHideText: Boolean = false,
     // Appearance
     val bgColor: Int = 0xFF000000.toInt(),
     /** 0 = no border. */
@@ -145,6 +154,11 @@ object AppSettings {
     private val k2PopupApps = stringSetPreferencesKey("popup_apps")
     private val k2TextOverrides = stringSetPreferencesKey("text_overrides")
     private val k2NotifBlockedApps = stringSetPreferencesKey("notif_blocked_apps")
+    private val k3CapsuleEnabled = booleanPreferencesKey("capsule_enabled")
+    private val k3CapsuleApps = stringSetPreferencesKey("capsule_apps")
+    private val k3CapsuleMode = intPreferencesKey("capsule_mode")
+    private val k3CapsuleSeconds = intPreferencesKey("capsule_seconds")
+    private val k3CapsuleHideText = booleanPreferencesKey("capsule_hide_text")
 
     // Single-threaded so edits are applied in the order they were requested.
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
@@ -231,6 +245,11 @@ object AppSettings {
             popupApps = p[k2PopupApps] ?: d.popupApps,
             textOverrides = p[k2TextOverrides] ?: d.textOverrides,
             notifBlockedApps = p[k2NotifBlockedApps] ?: d.notifBlockedApps,
+            capsuleEnabled = p[k3CapsuleEnabled] ?: d.capsuleEnabled,
+            capsuleApps = p[k3CapsuleApps] ?: d.capsuleApps,
+            capsuleMode = (p[k3CapsuleMode] ?: d.capsuleMode).coerceIn(0, 2),
+            capsuleSeconds = (p[k3CapsuleSeconds] ?: d.capsuleSeconds).coerceIn(3, 60),
+            capsuleHideText = p[k3CapsuleHideText] ?: d.capsuleHideText,
         )
     }
 
@@ -284,5 +303,10 @@ object AppSettings {
         p[k2PopupApps] = s.popupApps
         p[k2TextOverrides] = s.textOverrides
         p[k2NotifBlockedApps] = s.notifBlockedApps
+        p[k3CapsuleEnabled] = s.capsuleEnabled
+        p[k3CapsuleApps] = s.capsuleApps
+        p[k3CapsuleMode] = s.capsuleMode
+        p[k3CapsuleSeconds] = s.capsuleSeconds
+        p[k3CapsuleHideText] = s.capsuleHideText
     }
 }

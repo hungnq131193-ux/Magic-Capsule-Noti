@@ -9,6 +9,7 @@ import android.service.notification.StatusBarNotification
 import androidx.core.graphics.drawable.toBitmap
 import androidx.core.os.BundleCompat
 import com.horigin.app.R
+import com.horigin.app.capsule.CapsuleMirror
 import com.horigin.app.core.AppSettings
 import com.horigin.app.core.DebugLog
 import com.horigin.app.core.IslandContent
@@ -44,6 +45,8 @@ class NotifListener : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification, rankingMap: RankingMap?) {
+        // The real capsule works on its own, even while the overlay island is switched off.
+        if (sbn.packageName != packageName) CapsuleMirror.onPosted(this, sbn, rankingMap)
         if (!OverlayService.running.value) return
         if (sbn.packageName == packageName) return
         val n = sbn.notification ?: return
@@ -160,6 +163,7 @@ class NotifListener : NotificationListenerService() {
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
         val key = sbn.key
         if (selfCancelled.remove(key)) return
+        CapsuleMirror.onRemoved(this, sbn)
         IslandManager.hideNotif(key)
         IslandManager.hideIfKey(IslandKind.CALL, key)
         completed.remove(key)

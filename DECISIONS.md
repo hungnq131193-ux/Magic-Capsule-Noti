@@ -443,3 +443,4 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
   5. Mở rộng trích xuất tin nhắn cho `MessagingStyle` (`EXTRA_MESSAGES` lấy tin mới nhất trong hội thoại), `InboxStyle`
      (`EXTRA_TEXT_LINES`), `tickerText`, custom `RemoteViews`, và chấp nhận cả kênh `IMPORTANCE_LOW` ("Thông báo nhẹ nhàng"
      trên MagicOS).
+- Kiểm chứng: `RESULT: ALL PASS` (`H-Origin-v0.8.2-75.apk`, SHA-256 `4d32a6aa…19752`, 2.5 MB). Đã gửi qua Telegram (tin nhắn 3449).

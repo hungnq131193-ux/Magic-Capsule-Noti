@@ -462,3 +462,4 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
   Mức 500 ms do agent chọn vì yêu cầu bị cụt ở mục này.
 - Giới hạn: `onlyAlertOnce` chỉ chặn báo lại khi cập nhật; lần đăng đầu khi capsule đang trống vẫn có thể bung nếu Biểu ngữ của
   H Origin đang bật. Biểu ngữ của app gốc do app đó đăng, người dùng tự tắt trong Cài đặt.
+- Kiểm chứng: `RESULT: ALL PASS` (`H-Origin-v0.8.4-79.apk`, SHA-256 `53e4fa6f…4abec7`, 2.5 MB). Đã gửi qua Telegram (tin nhắn 3455).

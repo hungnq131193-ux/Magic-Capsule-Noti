@@ -453,3 +453,12 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
   4. **Hiện đúng logo màu của ứng dụng gốc trên Magic Capsule**: trích `ApplicationInfo` nhúng sẵn trong `Notification.extras` (`android.appInfo`, hỗ trợ cả app không có launcher và app nhân bản kèm huy hiệu `getUserBadgedIcon`), bo góc squircle cho icon vuông cũ, gắn vào cả `Notification.Builder.setSmallIcon(Icon)` (nguồn icon của chip Live Update / Magic Capsule trên Android 16/17), `setLargeIcon` và toàn bộ các hàm gắn icon chính của `CapsuleData` + `StatusBarData`.
   5. **Không sót thông báo biểu ngữ & thông báo gom nhóm**: tái kích hoạt viên nang một nhịp sau `4,2 giây` đối với thông báo có biểu ngữ (`IMPORTANCE_HIGH` / `fullScreenIntent`) để không bị `HeadsUpManager` của MagicOS che/nuốt lúc biểu ngữ đang bung ở đỉnh màn hình; nhận cả thông báo `FLAG_ONGOING_EVENT` dạng cảnh báo biểu ngữ (giao hàng, gọi VoIP không dùng `CallStyle`, nhắc việc), kênh `IMPORTANCE_MIN`, thông báo `FLAG_GROUP_SUMMARY` đơn lẻ, đính kèm ảnh/âm thanh/video trong `MessagingStyle` và trích văn bản trực tiếp từ `RemoteViews` (`headsUpContentView`, `bigContentView`, `contentView`).
 - Kiểm chứng: `RESULT: ALL PASS` (`H-Origin-v0.8.3-77.apk`, SHA-256 `609128db…3908a1`, 2.5 MB). Đã gửi qua Telegram (tin nhắn 3451).
+
+## 0.8.4 — 2026-12-20 (chỉ hiện trên Magic Capsule, không tự bung, không mất capsule)
+- Nguyên nhân dưới đây suy luận từ đọc mã, CHƯA kiểm chứng trên máy thật.
+- Mất capsule: bỏ `cancel` trước `notify`, luôn cập nhật tại chỗ cùng `CAPSULE_NOTIFICATION_ID`.
+- Tự bung: luôn `setOnlyAlertOnce(true)`, `degreeLevel = 1` cho mọi loại, thêm `setClickOpenActivity(false)` nếu MagicOS có hàm này.
+- Gộp tin dồn: tin ngắn (trừ nút thử) đến trong vòng 500 ms sau lần đăng trước thì chờ đủ 500 ms rồi chỉ đăng tin mới nhất.
+  Mức 500 ms do agent chọn vì yêu cầu bị cụt ở mục này.
+- Giới hạn: `onlyAlertOnce` chỉ chặn báo lại khi cập nhật; lần đăng đầu khi capsule đang trống vẫn có thể bung nếu Biểu ngữ của
+  H Origin đang bật. Biểu ngữ của app gốc do app đó đăng, người dùng tự tắt trong Cài đặt.

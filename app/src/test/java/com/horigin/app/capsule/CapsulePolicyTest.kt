@@ -8,6 +8,16 @@ import org.junit.Test
 class CapsulePolicyTest {
 
     @Test
+    fun spacesBurstPostsWithoutStarvingTheLatestMessage() {
+        assertEquals(0L, burstDelayMs(nowMs = 10_000, lastNotifyAtMs = 0))
+        assertEquals(0L, burstDelayMs(nowMs = 10_500, lastNotifyAtMs = 10_000))
+        assertEquals(500L, burstDelayMs(nowMs = 10_000, lastNotifyAtMs = 10_000))
+        // Later arrivals in one burst keep the same deadline instead of pushing it back.
+        assertEquals(10_500L, 10_100 + burstDelayMs(nowMs = 10_100, lastNotifyAtMs = 10_000))
+        assertEquals(10_500L, 10_400 + burstDelayMs(nowMs = 10_400, lastNotifyAtMs = 10_000))
+    }
+
+    @Test
     fun acceptsOngoingWithProgressChronometerCallOrProgressStyle() {
         assertTrue(
             CapsulePolicy.shouldAcceptOngoing(

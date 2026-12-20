@@ -84,7 +84,7 @@ object HonorCapsule {
         icon: Bitmap?,
         color: Int,
         holdMs: Long?,
-        degreeLevel: Int = 2,
+        degreeLevel: Int = 1,
     ): Result {
         val a = api ?: return Result.NotAvailable
         return try {
@@ -92,6 +92,8 @@ object HonorCapsule {
             val status = a.status.getDeclaredConstructor().newInstance()
             optional(status, "setBusinessName", String::class.java, appName.take(16))
             optional(status, "setDegreeLevel", Int::class.javaPrimitiveType!!, degreeLevel)
+            // Tapping the capsule should expand its card instead of opening the app (inferred from the name).
+            optional(status, "setClickOpenActivity", Boolean::class.javaPrimitiveType!!, false)
             if (subText.isNotBlank()) optional(status, "setSubText", CharSequence::class.java, subText)
             if (holdMs != null) optional(status, "setDisplayDuration", Long::class.javaPrimitiveType!!, holdMs)
             if (icon != null && iconObj != null) attachPrimaryIcon(status, iconObj, icon)

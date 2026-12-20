@@ -19,6 +19,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.Parcelable
+import android.os.SystemClock
 import android.os.UserHandle
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
@@ -38,6 +39,13 @@ import com.horigin.app.sources.NotifListener
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+
+/** Minimum gap between short-message posts; keeps bursts below Android's ~5 updates/s per-app limit. */
+internal const val BURST_GAP_MS = 500L
+
+/** How long a short message must wait so posts stay at least [BURST_GAP_MS] apart (0 = post now). */
+internal fun burstDelayMs(nowMs: Long, lastNotifyAtMs: Long): Long =
+    (BURST_GAP_MS - (nowMs - lastNotifyAtMs)).coerceIn(0L, BURST_GAP_MS)
 
 /**
  * Re-posts notifications of allowed apps into a single active ongoing notification slot of H Origin
@@ -112,6 +120,12 @@ object CapsuleMirror {
 
     private var shortExpireRunnable: Runnable? = null
     private var bannerRefreshRunnable: Runnable? = null
+
+    /** Delayed post of [currentShort] while a burst of messages is being merged. */
+    private var pendingShortRunnable: Runnable? = null
+
+    /** `SystemClock.uptimeMillis()` of the last successful capsule notify. */
+    private var lastNotifyAt = 0L
 
     private val _status = kotlinx.coroutines.flow.MutableStateFlow("")
     val status: kotlinx.coroutines.flow.StateFlow<String> = _status
@@ -401,7 +415,6 @@ object CapsuleMirror {
         forcedHoldMs: Long? = null,
     ) {
         if (item.kind == CapsulePolicy.Kind.ONGOING) {
-            val isNewOngoing = item.key !in ongoingByKey
             ongoingByKey[item.key] = item
             if (currentShort != null) return
             MediaCapsuleTracker.setPreempted(context, true)
@@ -410,8 +423,6 @@ object CapsuleMirror {
                 item = item,
                 s = s,
                 holdMs = null,
-                freshEntrance = isNewOngoing && displayedKey != item.key,
-                alertOnUpdate = isNewOngoing,
             )
             return
         }
@@ -420,6 +431,21 @@ object CapsuleMirror {
         cancelShortTimers()
         currentShort = item
         MediaCapsuleTracker.setPreempted(context, true)
+        val waitMs = if (item.key == TEST_KEY) 0L else burstDelayMs(SystemClock.uptimeMillis(), lastNotifyAt)
+        if (waitMs > 0L) {
+            // A newer message cancels this task through cancelShortTimers(), so only the latest one is posted.
+            val task = Runnable {
+                pendingShortRunnable = null
+                if (currentShort === item) postShort(context, item, AppSettings.state.value, forcedHoldMs)
+            }
+            pendingShortRunnable = task
+            main.postDelayed(task, waitMs)
+        } else {
+            postShort(context, item, s, forcedHoldMs)
+        }
+    }
+
+    private fun postShort(context: Context, item: Item, s: SettingsData, forcedHoldMs: Long?) {
         val baseHoldMs = forcedHoldMs ?: (s.capsuleSeconds.coerceIn(3, 60) * 1000L)
         val initialTimeoutMs = if (item.couldPopBanner && forcedHoldMs == null) {
             baseHoldMs + BANNER_REFRESH_DELAY_MS
@@ -431,8 +457,6 @@ object CapsuleMirror {
             item = item,
             s = s,
             holdMs = initialTimeoutMs,
-            freshEntrance = true,
-            alertOnUpdate = true,
         )
         if (!posted) {
             currentShort = null
@@ -452,8 +476,6 @@ object CapsuleMirror {
                         item = item,
                         s = latestSettings,
                         holdMs = holdAfterBanner,
-                        freshEntrance = false,
-                        alertOnUpdate = true,
                         countAsNewPost = false,
                     )
                     scheduleShortExpiry(context, item.key, holdAfterBanner)
@@ -485,6 +507,8 @@ object CapsuleMirror {
         shortExpireRunnable = null
         bannerRefreshRunnable?.let { main.removeCallbacks(it) }
         bannerRefreshRunnable = null
+        pendingShortRunnable?.let { main.removeCallbacks(it) }
+        pendingShortRunnable = null
     }
 
     private fun restoreNextOrClear(context: Context) {
@@ -501,8 +525,6 @@ object CapsuleMirror {
                 item = nextOngoing,
                 s = s,
                 holdMs = null,
-                freshEntrance = displayedKey != nextOngoing.key,
-                alertOnUpdate = displayedKey != nextOngoing.key,
                 countAsNewPost = false,
             )
         } else {
@@ -517,8 +539,6 @@ object CapsuleMirror {
         item: Item,
         s: SettingsData,
         holdMs: Long?,
-        freshEntrance: Boolean,
-        alertOnUpdate: Boolean,
         countAsNewPost: Boolean = true,
     ): Boolean {
         if (!PermissionChecker.canPostNotifications(context)) {
@@ -538,7 +558,7 @@ object CapsuleMirror {
                 .setContentText(item.text)
                 .setSubText(item.app)
                 .setOngoing(true)
-                .setOnlyAlertOnce(!alertOnUpdate)
+                .setOnlyAlertOnce(true)
                 .setLocalOnly(true)
                 .setShowWhen(true)
                 .setWhen(effectiveWhen)
@@ -592,16 +612,14 @@ object CapsuleMirror {
                 icon = item.appLogo,
                 color = BRAND_COLOR,
                 holdMs = holdMs,
-                degreeLevel = if (item.kind == CapsulePolicy.Kind.SHORT) 2 else 1,
+                degreeLevel = 1,
             )
         } else {
             null
         }
 
         try {
-            if (freshEntrance && displayedKey != null) {
-                nm.cancel(CAPSULE_NOTIFICATION_ID)
-            }
+            // Always update in place: cancel + notify on the same ID can make SystemUI lose the new post.
             nm.notify(CAPSULE_NOTIFICATION_ID, notification)
         } catch (e: RuntimeException) {
             DebugLog.log("Capsule", "notify failed: ${e.javaClass.simpleName}")
@@ -609,8 +627,9 @@ object CapsuleMirror {
             return false
         }
         displayedKey = item.key
+        lastNotifyAt = SystemClock.uptimeMillis()
         if (countAsNewPost && item.key != TEST_KEY) _postedCount.value += 1
-        DebugLog.log("Capsule", "posted kind=${item.kind} mode=$mode honor=${honorTag(honor)} fresh=$freshEntrance")
+        DebugLog.log("Capsule", "posted kind=${item.kind} mode=$mode honor=${honorTag(honor)}")
         main.postDelayed({ _status.value = describe(context, nm, CAPSULE_NOTIFICATION_ID, mode, honor) }, CHECK_DELAY_MS)
         return true
     }

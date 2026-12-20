@@ -39,6 +39,18 @@ data class SettingsData(
     val capsuleSeconds: Int = 10,
     /** Show "new notification" in the capsule instead of the message text. */
     val capsuleHideText: Boolean = false,
+    /** New look: app colours, avatars, progress ring and system clock. Off = plain 0.8.4 capsule. */
+    val capsuleRich: Boolean = true,
+    /** Messages play as short lines (name, then text) instead of one cut-off line. */
+    val capsuleSubtitles: Boolean = true,
+    /** HONOR extras not yet confirmed on a phone: system clock, show in full screen, tinted card. */
+    val capsuleExperimental: Boolean = false,
+    /** Turn off duplicate banners by itself (needs a companion-device link). */
+    val bannerAuto: Boolean = false,
+    /** Channels whose banner this app turned off (`pkg|user|channel`), so it can be given back. */
+    val loweredChannels: Set<String> = emptySet(),
+    /** Channels that carried a call or alarm; their banner is never touched. */
+    val urgentChannels: Set<String> = emptySet(),
     /** 0 follow system, 1 light, 2 dark. */
     val theme: Int = 0,
 )
@@ -57,6 +69,12 @@ object AppSettings {
     private val kCapsuleMode = intPreferencesKey("capsule_mode")
     private val kCapsuleSeconds = intPreferencesKey("capsule_seconds")
     private val kCapsuleHideText = booleanPreferencesKey("capsule_hide_text")
+    private val kCapsuleRich = booleanPreferencesKey("capsule_rich")
+    private val kCapsuleSubtitles = booleanPreferencesKey("capsule_subtitles")
+    private val kCapsuleExperimental = booleanPreferencesKey("capsule_experimental")
+    private val kBannerAuto = booleanPreferencesKey("banner_auto")
+    private val kLoweredChannels = stringSetPreferencesKey("lowered_channels")
+    private val kUrgentChannels = stringSetPreferencesKey("urgent_channels")
     private val kTheme = intPreferencesKey("theme")
 
     // Single-threaded so edits are applied in the order they were requested.
@@ -86,12 +104,14 @@ object AppSettings {
         return _state.value
     }
 
-    fun edit(transform: SettingsData.() -> SettingsData) {
+    /** [onSaved] runs (on a background thread) once the new values are on disk. */
+    fun edit(onSaved: () -> Unit = {}, transform: SettingsData.() -> SettingsData) {
         scope.launch {
             loaded.await()
             val next = _state.value.transform()
             _state.value = next
             store.edit { write(it, next) }
+            onSaved()
         }
     }
 
@@ -112,6 +132,12 @@ object AppSettings {
             capsuleMode = (p[kCapsuleMode] ?: d.capsuleMode).coerceIn(0, 2),
             capsuleSeconds = (p[kCapsuleSeconds] ?: d.capsuleSeconds).coerceIn(3, 60),
             capsuleHideText = p[kCapsuleHideText] ?: d.capsuleHideText,
+            capsuleRich = p[kCapsuleRich] ?: d.capsuleRich,
+            capsuleSubtitles = p[kCapsuleSubtitles] ?: d.capsuleSubtitles,
+            capsuleExperimental = p[kCapsuleExperimental] ?: d.capsuleExperimental,
+            bannerAuto = p[kBannerAuto] ?: d.bannerAuto,
+            loweredChannels = p[kLoweredChannels] ?: d.loweredChannels,
+            urgentChannels = p[kUrgentChannels] ?: d.urgentChannels,
             theme = (p[kTheme] ?: d.theme).coerceIn(0, 2),
         )
     }
@@ -127,6 +153,12 @@ object AppSettings {
         p[kCapsuleMode] = s.capsuleMode
         p[kCapsuleSeconds] = s.capsuleSeconds
         p[kCapsuleHideText] = s.capsuleHideText
+        p[kCapsuleRich] = s.capsuleRich
+        p[kCapsuleSubtitles] = s.capsuleSubtitles
+        p[kCapsuleExperimental] = s.capsuleExperimental
+        p[kBannerAuto] = s.bannerAuto
+        p[kLoweredChannels] = s.loweredChannels
+        p[kUrgentChannels] = s.urgentChannels
         p[kTheme] = s.theme
     }
 }

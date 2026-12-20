@@ -47,6 +47,12 @@ object CapsulePolicy {
     private const val IMPORTANCE_MIN = 1
     private const val IMPORTANCE_HIGH = 4
     private const val IMPORTANCE_UNSPECIFIED = -1000
+    private const val REPOST_GRACE_MS = 1_200L
+    private const val MIN_VISIBLE_MS = 4_000L
+    private const val REPLAY_WINDOW_MS = 60_000L
+
+    /** NotificationListenerService REASON_APP_CANCEL, REASON_APP_CANCEL_ALL. */
+    private val APP_REMOVAL_REASONS = 8..9
 
     private val REDACTED_FALLBACKS = listOf(
         "Sensitive notification content hidden",
@@ -125,19 +131,6 @@ object CapsulePolicy {
         }
         val allowedShort = importance == IMPORTANCE_UNSPECIFIED || importance >= IMPORTANCE_MIN
         return if (shortEnabled && allowedShort) Kind.SHORT else Kind.REJECT
-    }
-
-    /** Backwards-compatible helper checking per-kind switches and channel importance. */
-    fun shouldPost(
-        ongoing: Boolean,
-        shortEnabled: Boolean,
-        ongoingEnabled: Boolean,
-        importance: Int,
-        minShortImportance: Int = IMPORTANCE_MIN,
-    ): Boolean = if (ongoing) {
-        ongoingEnabled
-    } else {
-        shortEnabled && (importance == IMPORTANCE_UNSPECIFIED || importance >= minShortImportance)
     }
 
     /**
@@ -227,14 +220,39 @@ object CapsulePolicy {
         return line.take(80)
     }
 
-    /**
-     * Short critical text for Android 16+ status-bar Live Update chip.
-     * Kept <= 7 chars for titles so Android 16/17's 96dp chip renders both app logo and text.
-     */
+    /** Short critical text for the Android 16+ status-bar chip (at most 96dp wide). */
     fun chipText(title: String, progress: Int, progressMax: Int): String = when {
         progressMax > 0 -> "${(progress.coerceIn(0, progressMax) * 100) / progressMax}%"
-        else -> collapse(title).take(7)
+        else -> CapsuleLook.shortName(title)
     }
+
+    /**
+     * How long the capsule outlives its source notification. An app that cancels its own
+     * notification often posts it again straight away, and a message should stay long enough to be
+     * read. Every other reason (tap, swipe, group dismissed, app removed) ends it now.
+     */
+    fun removalDelayMs(reason: Int, shownMs: Long, isShort: Boolean): Long = when {
+        reason !in APP_REMOVAL_REASONS -> 0L
+        isShort -> maxOf(REPOST_GRACE_MS, MIN_VISIBLE_MS - shownMs)
+        else -> REPOST_GRACE_MS
+    }
+
+    /** True for a message that arrived while the listener was disconnected and is still recent. */
+    fun shouldReplayShort(nowMs: Long, postedMs: Long, lastConnectedMs: Long): Boolean =
+        nowMs - postedMs in 0..REPLAY_WINDOW_MS && postedMs > lastConnectedMs
+
+    /** True when a channel's banner only repeats the capsule. Calls and alarms keep theirs. */
+    fun mayHideBanner(
+        importance: Int,
+        category: String?,
+        callType: Int,
+        hasFullScreenIntent: Boolean,
+        sawCallOrAlarm: Boolean,
+    ): Boolean = importance >= IMPORTANCE_HIGH &&
+        !sawCallOrAlarm && !isUrgent(category, callType, hasFullScreenIntent)
+
+    fun isUrgent(category: String?, callType: Int, hasFullScreenIntent: Boolean): Boolean =
+        category == "call" || category == "alarm" || callType in 1..3 || hasFullScreenIntent
 
     /** Detects Android 15+ system placeholders replacing OTP / sensitive notification text. */
     fun isSensitivePlaceholder(value: String, systemRedacted: String?): Boolean {
@@ -243,9 +261,6 @@ object CapsulePolicy {
         if (!systemRedacted.isNullOrEmpty() && v == systemRedacted.trim()) return true
         return REDACTED_FALLBACKS.any { v.equals(it, ignoreCase = true) }
     }
-
-    /** Stable positive ID in 0x40000000..0x7FFFFFFF per source notification key. */
-    fun notificationIdFor(key: String): Int = (key.hashCode() and 0x3FFFFFFF) or 0x40000000
 
     private fun collapse(raw: String): String =
         raw.replace('\n', ' ').replace(Regex("\\s+"), " ").trim()

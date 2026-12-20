@@ -112,12 +112,43 @@
     <string name="capsule_live_allowed">được phép</string>
     <string name="capsule_live_blocked">đang tắt trong Cài đặt</string>
     <string name="capsule_live_unsupported">không hỗ trợ</string>
-    <string name="capsule_test">Gửi capsule thử</string>
     <string name="capsule_live_settings">Cài đặt Live Update</string>
     <string name="capsule_channel">Magic Capsule</string>
     <string name="capsule_media_channel">Trình phát media Magic Capsule</string>
-    <string name="capsule_test_title">Magic Capsule thử nghiệm</string>
-    <string name="capsule_test_text">Nếu thấy dòng này trên viên nang là H Origin đang hoạt động tốt.</string>
+    <string name="capsule_test_title">Minh Anh</string>
+    <string name="capsule_test_text">Tối nay ăn gì? Em đang ở siêu thị nè</string>
+    <string name="capsule_test_call_title">Mẹ</string>
+    <string name="capsule_test_call_text">Đang gọi</string>
+    <string name="capsule_test_progress_title">Đang tải</string>
+    <string name="capsule_test_progress_text">Tệp thử của H Origin</string>
+    <string name="capsule_missed_title">%1$d tin mới</string>
+    <string name="capsule_call_answer">Trả lời</string>
+    <string name="capsule_call_decline">Từ chối</string>
+    <string name="capsule_call_hang_up">Kết thúc</string>
+
+    <string name="look_section">Kiểu viên nang</string>
+    <string name="look_rich">Giao diện mới</string>
+    <string name="look_rich_desc">Màu theo từng app, ảnh người gửi kèm logo và vòng tiến trình. Nếu viên nang không lên, hãy tắt mục này để về kiểu cơ bản.</string>
+    <string name="look_subtitles">Tin nhắn chạy như phụ đề</string>
+    <string name="look_subtitles_desc">Hiện tên rồi từng cụm nội dung để đọc hết tin ngay trên viên nang.</string>
+    <string name="look_experimental">Hiệu ứng HONOR thử nghiệm</string>
+    <string name="look_experimental_desc">Đồng hồ cuộc gọi chạy trên viên nang, hiện cả khi toàn màn hình, nền ánh màu app. Nếu viên nang biến mất, hãy tắt mục này.</string>
+    <string name="look_try">Xem thử (hiện sau 3 giây):</string>
+    <string name="look_try_hint">Về màn hình chính để xem viên nang</string>
+    <string name="look_try_message">Tin nhắn</string>
+    <string name="look_try_call">Cuộc gọi</string>
+    <string name="look_try_progress">Tải xuống</string>
+
+    <string name="banner_section">Bỏ biểu ngữ trùng</string>
+    <string name="banner_desc">Khi tin đã lên viên nang, biểu ngữ chỉ lặp lại. Cuộc gọi và báo thức luôn giữ biểu ngữ để còn nút trả lời.</string>
+    <string name="banner_none">Chưa thấy kênh nào bật biểu ngữ. Danh sách tự thêm khi có tin mới.</string>
+    <string name="banner_turn_off">Tắt biểu ngữ</string>
+    <string name="banner_auto">Tự động tắt</string>
+    <string name="banner_auto_desc">H Origin tự tắt biểu ngữ của kênh tin nhắn, vẫn giữ mức có chuông. Tắt mục này để trả lại như cũ, nhất là trước khi gỡ ứng dụng.</string>
+    <string name="banner_auto_need_link">Android yêu cầu liên kết một lần với tai nghe hoặc đồng hồ Bluetooth. Bật công tắc để chọn thiết bị.</string>
+    <string name="banner_restore">Trả lại %1$d biểu ngữ đã tắt</string>
+    <string name="banner_restore_failed">Chưa trả lại được hết. Kiểm tra trình nghe đã kết nối rồi thử lại.</string>
+    <string name="banner_link_failed">Không liên kết được thiết bị. Hãy bật Bluetooth, để thiết bị ở gần rồi thử lại, hoặc tắt từng kênh ở trên.</string>
 
     <string name="capsule_diag_no_post">Chưa cấp quyền đăng thông báo cho H Origin.</string>
     <string name="capsule_diag_notify_failed">Hệ thống từ chối đăng thông báo (%1$s).</string>

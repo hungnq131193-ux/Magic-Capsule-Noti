@@ -1,0 +1,153 @@
+package com.horigin.app.capsule
+
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.pow
+
+/**
+ * Pure rules for what the capsule looks like: which style an event gets, how names are shortened,
+ * how a message is cut into subtitle frames and which colour an app gets. No Android classes, so
+ * unit tests run the real code.
+ */
+object CapsuleLook {
+    enum class Style { MESSAGE, CALL, NAVIGATION, PROGRESS, TIMER, PLAIN }
+
+    /** Longest subtitle line; short enough to stay readable beside the camera. */
+    const val FRAME_CHARS = 18
+    const val MAX_TEXT_FRAMES = 6
+    const val NAME_FRAME_MS = 1_500L
+    const val TEXT_FRAME_MS = 2_200L
+    const val MIN_LUMINANCE = 0.18
+
+    private const val CHIP_CHARS = 8
+
+    fun styleFor(
+        isShort: Boolean,
+        category: String?,
+        hasProgress: Boolean,
+        hasChronometer: Boolean,
+        callType: Int,
+    ): Style = when {
+        isShort -> Style.MESSAGE
+        category == "call" || callType in 1..3 -> Style.CALL
+        category == "navigation" -> Style.NAVIGATION
+        hasProgress -> Style.PROGRESS
+        hasChronometer -> Style.TIMER
+        else -> Style.PLAIN
+    }
+
+    /**
+     * Name for the small status-bar chip: whole words only, keeping the end of the name because
+     * Vietnamese given names come last ("Nguyễn Minh Anh" -> "Minh Anh").
+     */
+    fun shortName(raw: String): String {
+        val name = collapse(raw).substringAfterLast(" · ")
+        if (name.length <= CHIP_CHARS) return name
+        val words = name.split(' ')
+        var tail = ""
+        for (word in words.asReversed()) {
+            val next = if (tail.isEmpty()) word else "$word $tail"
+            if (next.length > CHIP_CHARS) break
+            tail = next
+        }
+        return tail.ifEmpty { safeTake(words.last(), CHIP_CHARS - 1) + "…" }
+    }
+
+    /** The name, then the message in whole-word pieces, like film subtitles. */
+    fun subtitleFrames(title: String, body: String): List<String> {
+        val name = collapse(title)
+        val text = collapse(body)
+        if (text.isEmpty() || text == name) return listOf(name)
+        val pieces = ArrayList<String>()
+        var rest = text
+        while (rest.isNotEmpty() && pieces.size < MAX_TEXT_FRAMES) {
+            if (rest.length <= FRAME_CHARS) {
+                pieces += rest
+                rest = ""
+                break
+            }
+            val space = rest.lastIndexOf(' ', FRAME_CHARS)
+            val piece = if (space > 0) rest.substring(0, space) else safeTake(rest, FRAME_CHARS)
+            pieces += piece
+            rest = rest.substring(piece.length).trimStart()
+        }
+        if (rest.isNotEmpty()) pieces[pieces.lastIndex] = safeTake(pieces.last(), FRAME_CHARS - 1).trimEnd() + "…"
+        return if (name.isEmpty()) pieces else listOf(name) + pieces
+    }
+
+    fun frameDurationMs(index: Int): Long = if (index == 0) NAME_FRAME_MS else TEXT_FRAME_MS
+
+    fun subtitleDurationMs(frames: List<String>): Long = frames.indices.sumOf { frameDurationMs(it) }
+
+    /** Most common vivid hue of a logo, lightened until it reads well on black. */
+    fun accentFrom(pixels: IntArray, fallback: Int): Int {
+        val weight = DoubleArray(HUE_BUCKETS)
+        val r = DoubleArray(HUE_BUCKETS)
+        val g = DoubleArray(HUE_BUCKETS)
+        val b = DoubleArray(HUE_BUCKETS)
+        for (p in pixels) {
+            if ((p ushr 24) < 128) continue
+            val pr = (p ushr 16) and 0xFF
+            val pg = (p ushr 8) and 0xFF
+            val pb = p and 0xFF
+            val hi = max(pr, max(pg, pb))
+            val lo = min(pr, min(pg, pb))
+            val chroma = hi - lo
+            if (chroma < 48) continue
+            val hue = when (hi) {
+                pr -> ((pg - pb).toDouble() / chroma + 6) % 6
+                pg -> (pb - pr).toDouble() / chroma + 2
+                else -> (pr - pg).toDouble() / chroma + 4
+            }
+            val bucket = (hue / 6 * HUE_BUCKETS).toInt().coerceIn(0, HUE_BUCKETS - 1)
+            val w = chroma / 255.0
+            weight[bucket] += w
+            r[bucket] += pr * w
+            g[bucket] += pg * w
+            b[bucket] += pb * w
+        }
+        val best = weight.indices.maxByOrNull { weight[it] } ?: return fallback
+        val w = weight[best]
+        if (w <= 0.0) return fallback
+        var color = argb((r[best] / w).toInt(), (g[best] / w).toInt(), (b[best] / w).toInt())
+        var guard = 0
+        while (luminance(color) < MIN_LUMINANCE && guard++ < 20) color = mix(color, 0xFFFFFFFF.toInt(), 0.1)
+        return color
+    }
+
+    /** Near-black card colour that keeps a hint of [accent]. */
+    fun tintedBlack(accent: Int): Int = mix(0xFF07080B.toInt(), accent, 0.12)
+
+    /** WCAG relative luminance, 0 (black) to 1 (white). */
+    fun luminance(color: Int): Double {
+        fun channel(v: Int): Double {
+            val c = v / 255.0
+            return if (c <= 0.03928) c / 12.92 else ((c + 0.055) / 1.055).pow(2.4)
+        }
+        return 0.2126 * channel((color ushr 16) and 0xFF) +
+            0.7152 * channel((color ushr 8) and 0xFF) +
+            0.0722 * channel(color and 0xFF)
+    }
+
+    private fun mix(from: Int, to: Int, t: Double): Int {
+        fun ch(shift: Int): Int {
+            val a = (from ushr shift) and 0xFF
+            val b = (to ushr shift) and 0xFF
+            return (a + (b - a) * t).toInt()
+        }
+        return argb(ch(16), ch(8), ch(0))
+    }
+
+    private fun argb(r: Int, g: Int, b: Int): Int =
+        (0xFF shl 24) or (r.coerceIn(0, 255) shl 16) or (g.coerceIn(0, 255) shl 8) or b.coerceIn(0, 255)
+
+    /** `take` that never cuts an emoji in half. */
+    private fun safeTake(s: String, n: Int): String {
+        if (s.length <= n) return s
+        return s.substring(0, if (Character.isHighSurrogate(s[n - 1])) n - 1 else n)
+    }
+
+    private fun collapse(raw: String): String = raw.replace(Regex("\\s+"), " ").trim()
+
+    private const val HUE_BUCKETS = 24
+}

@@ -16,6 +16,7 @@ import com.horigin.app.core.DebugLog
 class CapsuleOpenActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        CapsuleMirror.onOpened(this)
         val source = IntentCompat.getParcelableExtra(intent, EXTRA_INTENT, PendingIntent::class.java)
         val pkg = intent.getStringExtra(EXTRA_PACKAGE)
         if (source == null || !send(source)) openApp(pkg)

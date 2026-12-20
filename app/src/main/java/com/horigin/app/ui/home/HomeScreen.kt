@@ -2,6 +2,7 @@ package com.horigin.app.ui.home
 
 import android.content.Intent
 import android.provider.Settings
+import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -28,6 +29,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.horigin.app.R
+import com.horigin.app.capsule.CapsuleLook
 import com.horigin.app.capsule.CapsuleMirror
 import com.horigin.app.capsule.HonorCapsule
 import com.horigin.app.capsule.LiveUpdate
@@ -42,6 +44,14 @@ import com.horigin.app.ui.common.SectionCard
 import com.horigin.app.ui.common.SettingSlider
 import com.horigin.app.ui.common.SettingSwitch
 import com.horigin.app.ui.common.WarningCard
+
+private const val TEST_DELAY_MS = 3_000L
+
+private val testStyles = listOf(
+    R.string.look_try_message to CapsuleLook.Style.MESSAGE,
+    R.string.look_try_call to CapsuleLook.Style.CALL,
+    R.string.look_try_progress to CapsuleLook.Style.PROGRESS,
+)
 
 @Composable
 fun HomeScreen(
@@ -224,6 +234,44 @@ fun HomeScreen(
     }
 
     SectionCard {
+        Text(stringResource(R.string.look_section), style = MaterialTheme.typography.labelLarge)
+        SettingSwitch(
+            title = stringResource(R.string.look_rich),
+            description = stringResource(R.string.look_rich_desc),
+            checked = settings.capsuleRich,
+        ) { AppSettings.edit { copy(capsuleRich = it) } }
+        if (settings.capsuleRich) {
+            SettingSwitch(
+                title = stringResource(R.string.look_subtitles),
+                description = stringResource(R.string.look_subtitles_desc),
+                checked = settings.capsuleSubtitles,
+            ) { AppSettings.edit { copy(capsuleSubtitles = it) } }
+            SettingSwitch(
+                title = stringResource(R.string.look_experimental),
+                description = stringResource(R.string.look_experimental_desc),
+                checked = settings.capsuleExperimental,
+            ) { AppSettings.edit { copy(capsuleExperimental = it) } }
+        }
+        Text(
+            stringResource(R.string.look_try),
+            Modifier.padding(top = 4.dp),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for ((label, style) in testStyles) {
+                TextButton(onClick = {
+                    CapsuleMirror.sendTest(context, style, TEST_DELAY_MS)
+                    Toast.makeText(context, R.string.look_try_hint, Toast.LENGTH_SHORT).show()
+                }) { Text(stringResource(label)) }
+            }
+        }
+        if (capsuleStatus.isNotEmpty()) Text(capsuleStatus, style = MaterialTheme.typography.bodySmall)
+    }
+
+    BannerCard(settings, resumeTick)
+
+    SectionCard {
         Text(stringResource(R.string.capsule_mode), style = MaterialTheme.typography.labelLarge)
         Spacer(Modifier.height(4.dp))
         CapsuleModeRow(R.string.capsule_mode_auto, settings.capsuleMode == CapsuleMirror.MODE_AUTO) {
@@ -263,19 +311,10 @@ fun HomeScreen(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { CapsuleMirror.sendTest(context) }) {
-                Text(stringResource(R.string.capsule_test))
+        if (LiveUpdate.supported()) {
+            OutlinedButton(onClick = { LiveUpdate.openSettings(context) }) {
+                Text(stringResource(R.string.capsule_live_settings))
             }
-            if (LiveUpdate.supported()) {
-                OutlinedButton(onClick = { LiveUpdate.openSettings(context) }) {
-                    Text(stringResource(R.string.capsule_live_settings))
-                }
-            }
-        }
-        if (capsuleStatus.isNotEmpty()) {
-            Spacer(Modifier.height(8.dp))
-            Text(capsuleStatus, style = MaterialTheme.typography.bodySmall)
         }
     }
 

@@ -1,16 +1,22 @@
 package com.horigin.app.sources
 
+import android.app.KeyguardManager
 import android.app.Notification
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.os.SystemClock
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import androidx.core.content.ContextCompat
 import androidx.core.os.BundleCompat
 import com.horigin.app.capsule.CapsuleMirror
 import com.horigin.app.capsule.CapsulePolicy
+import com.horigin.app.capsule.HonorCapsule
 import com.horigin.app.capsule.MediaCapsuleTracker
 import com.horigin.app.core.AppSettings
 import com.horigin.app.core.DebugLog
@@ -33,12 +39,32 @@ class NotifListener : NotificationListenerService() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
+    private val screenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            when (intent.action) {
+                Intent.ACTION_SCREEN_OFF -> CapsuleMirror.onScreenOff(context)
+                Intent.ACTION_USER_PRESENT -> CapsuleMirror.onScreenUsable(context)
+                Intent.ACTION_SCREEN_ON ->
+                    if (!context.getSystemService(KeyguardManager::class.java).isKeyguardLocked) {
+                        CapsuleMirror.onScreenUsable(context)
+                    }
+            }
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         AppSettings.init(applicationContext)
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_USER_PRESENT)
+        }
+        ContextCompat.registerReceiver(this, screenReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
     }
 
     override fun onDestroy() {
+        unregisterReceiver(screenReceiver)
         MediaCapsuleTracker.stop()
         if (instance === this) instance = null
         _connected.value = false
@@ -54,11 +80,13 @@ class NotifListener : NotificationListenerService() {
         scope.launch {
             AppSettings.awaitLoaded()
             MediaCapsuleTracker.start(this@NotifListener)
-            reconcileActive()
+            HonorCapsule.capabilities().forEach { DebugLog.log("Honor", it) }
+            reconcileActive(missedSinceMs = lastConnectedMs)
         }
     }
 
     override fun onListenerDisconnected() {
+        lastConnectedMs = System.currentTimeMillis()
         MediaCapsuleTracker.stop()
         if (instance === this) instance = null
         _connected.value = false
@@ -70,6 +98,7 @@ class NotifListener : NotificationListenerService() {
         if (sbn.packageName == packageName) return
         rememberSeenApp(sbn)
         if (AppSettings.isLoaded) {
+            BannerGuard.onPosted(this, sbn, rankingMap)
             CapsuleMirror.onPosted(this, sbn, rankingMap)
         } else {
             scope.launch {
@@ -79,11 +108,11 @@ class NotifListener : NotificationListenerService() {
         }
     }
 
-    override fun onNotificationRemoved(sbn: StatusBarNotification) {
-        CapsuleMirror.onRemoved(this, sbn)
+    override fun onNotificationRemoved(sbn: StatusBarNotification, rankingMap: RankingMap?, reason: Int) {
+        CapsuleMirror.onRemoved(this, sbn, reason)
     }
 
-    private fun reconcileActive() {
+    private fun reconcileActive(missedSinceMs: Long? = null) {
         val list = try {
             activeNotifications
         } catch (_: RuntimeException) {
@@ -96,7 +125,7 @@ class NotifListener : NotificationListenerService() {
         }
         MediaCapsuleTracker.refresh(this)
         if (list != null) {
-            CapsuleMirror.reconcileOngoing(this, list, currentRankingSafe())
+            CapsuleMirror.reconcileOngoing(this, list, currentRankingSafe(), missedSinceMs)
         }
     }
 
@@ -127,6 +156,10 @@ class NotifListener : NotificationListenerService() {
         @Volatile
         private var lastRebindElapsedMs: Long = 0L
 
+        /** Wall-clock time the listener was last connected; 0 after a process start. */
+        @Volatile
+        private var lastConnectedMs: Long = 0L
+
         private val seenAppInfos = ConcurrentHashMap<String, ApplicationInfo>()
         private val seenPackagesSet = ConcurrentHashMap.newKeySet<String>()
 
@@ -154,6 +187,8 @@ class NotifListener : NotificationListenerService() {
         } catch (_: RuntimeException) {
             null
         }
+
+        fun restoreBanners(): Boolean = BannerGuard.restoreAll(instance)
 
         /** Replays active ongoing notifications and playing media sessions if bound. */
         fun reconcileNow() {

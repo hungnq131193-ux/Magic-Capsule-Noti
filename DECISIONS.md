@@ -463,3 +463,17 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
 - Giới hạn: `onlyAlertOnce` chỉ chặn báo lại khi cập nhật; lần đăng đầu khi capsule đang trống vẫn có thể bung nếu Biểu ngữ của
   H Origin đang bật. Biểu ngữ của app gốc do app đó đăng, người dùng tự tắt trong Cài đặt.
 - Kiểm chứng: `RESULT: ALL PASS` (`H-Origin-v0.8.4-79.apk`, SHA-256 `53e4fa6f…4abec7`, 2.5 MB). Đã gửi qua Telegram (tin nhắn 3455).
+
+## 2026-12-20 — 0.8.5
+- Vòng đời viên nang: app nguồn tự hủy tin (lý do 8/9) thì chờ 1,2 giây và giữ tin tối thiểu 4 giây; cùng tin đăng lại
+  thì hủy việc chờ. Chạm, vuốt hoặc lý do khác thì ẩn ngay. Vuốt viên nang thì không hiện lại sự kiện đó.
+- Tin đến lúc tắt màn hình / màn hình khóa: giữ trong bộ nhớ tối đa 10 phút, mở khóa mới đăng với đủ thời gian; nhiều tin
+  thì gộp thành một viên tóm tắt. Không đăng lúc khóa để cuộc gọi và nhạc vẫn dùng được viên nang.
+- Giao diện mới chỉ dùng mẫu `image_text` đã chạy trên máy người dùng: ảnh người gửi kèm logo, vòng tiến trình, màu lấy từ
+  logo, tin chạy thành từng cụm. Đồng hồ hệ thống, nền ánh màu, hiện khi toàn màn hình chưa xác nhận trên máy thật nên nằm
+  sau công tắc "Hiệu ứng HONOR thử nghiệm", mặc định tắt. Tắt "Giao diện mới" để về dữ liệu như 0.8.4.
+- Biểu ngữ: không tắt biểu ngữ toàn máy vì cuộc gọi sẽ mất nút trả lời. Mặc định chỉ liệt kê kênh và mở trang cài đặt kênh.
+  Tự động tắt là tùy chọn, cần liên kết thiết bị Bluetooth (điều kiện của Android); lưu trạng thái trước khi đổi, không
+  động vào kênh từng có cuộc gọi / báo thức / toàn màn hình.
+- Antigravity xem lại kế hoạch: nhận góp ý về lý do hủy, hàng đợi khi khóa, nút cuộc gọi, cập nhật tiến trình cuối và để mục
+  HONOR chưa xác nhận sau công tắc. Không nhận đề nghị bỏ phụ đề: lịch phụ đề chạy sau mốc 4,2 giây nên không đè nhau.

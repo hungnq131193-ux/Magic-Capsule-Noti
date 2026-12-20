@@ -304,7 +304,7 @@ class CapsulePolicyTest {
     }
 
     @Test
-    fun formatsCapsuleLineAndSevenCharChipTextCleanly() {
+    fun formatsCapsuleLineAndWholeWordChipText() {
         assertEquals(
             "Đang tải tệp 45%",
             CapsulePolicy.capsuleLine(
@@ -326,7 +326,7 @@ class CapsulePolicyTest {
             ),
         )
         assertEquals("45%", CapsulePolicy.chipText(title = "Đang tải tệp", progress = 45, progressMax = 100))
-        assertEquals("Nguyễn ", CapsulePolicy.chipText(title = "Nguyễn Văn An Bình", progress = 0, progressMax = 0))
+        assertEquals("An Bình", CapsulePolicy.chipText(title = "Nguyễn Văn An Bình", progress = 0, progressMax = 0))
     }
 
     @Test

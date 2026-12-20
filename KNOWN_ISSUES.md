@@ -64,3 +64,10 @@
 ## 0.8.1 — Thuần Magic Capsule hệ thống
 - Toàn bộ giới hạn của lớp phủ `TYPE_APPLICATION_OVERLAY` và micro nền từ các bản ≤ 0.7.2 không còn áp dụng vì ứng dụng đã bỏ hẳn cơ chế vẽ lớp phủ.
 - Hiển thị thực tế của viên nang phụ thuộc vào SystemUI / MagicOS và cấu hình Magic Capsule / Live Update trên máy.
+
+## 0.8.5
+- Máy ảo Android 17 AOSP không có API capsule HONOR nên chỉ kiểm tra được vòng đời và Live Update. Hình dáng viên nang thật,
+  phụ đề và "Hiệu ứng HONOR thử nghiệm" trên BRT-AN00 chưa được xác nhận.
+- Viên nang không hiện khi đang mở chính H Origin (hệ thống ẩn), nên nút xem thử chờ 3 giây để về màn hình chính.
+- Nếu gỡ H Origin khi "Tự động tắt" biểu ngữ đang bật, các kênh đã đổi không tự trở lại: tắt công tắc trước khi gỡ.
+- Danh sách kênh có biểu ngữ chỉ gồm kênh đã có tin từ lúc tiến trình ứng dụng chạy.

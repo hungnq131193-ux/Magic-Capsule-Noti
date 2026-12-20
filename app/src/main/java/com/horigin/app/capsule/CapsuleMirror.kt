@@ -77,6 +77,7 @@ object CapsuleMirror {
     private const val BANNER_REFRESH_DELAY_MS = 4_200L
     const val ICON_PX = 96
     private const val SUMMARY_KEY = "horigin:missed"
+    private const val MEDIA_KEY = "horigin:media"
 
     /** Messages that arrive while the screen is off or locked wait this long at most. */
     private const val UNSEEN_TTL_MS = 10 * 60_000L
@@ -348,6 +349,56 @@ object CapsuleMirror {
         }
         lastHash[sbn.key] = StampHash(hash, now)
         presentItem(context, item, s)
+    }
+
+    /**
+     * Music from an app whose own media card MagicOS keeps off the capsule (0.8.5-log1 on HONOR:
+     * vn.io.nhacquan). It is the least important live item, so messages, calls and timers go first.
+     */
+    fun showMedia(
+        context: Context,
+        pkg: String,
+        app: String,
+        title: String,
+        text: String,
+        logo: Bitmap,
+        cover: Bitmap?,
+        contentIntent: PendingIntent?,
+        actions: List<Notification.Action>,
+    ) = runOnMain {
+        val s = AppSettings.state.value
+        if (!s.capsuleEnabled || MEDIA_KEY in dismissedOngoing) return@runOnMain
+        val accent = CapsuleArt.accent(logo, BRAND_COLOR)
+        val item = Item(
+            key = MEDIA_KEY,
+            pkg = pkg,
+            app = app,
+            title = title,
+            text = text,
+            appLogo = logo,
+            largeIcon = cover ?: logo,
+            contentIntent = contentIntent,
+            kind = CapsulePolicy.Kind.ONGOING,
+            progress = 0,
+            progressMax = 0,
+            indeterminate = false,
+            hasChronometer = false,
+            countDown = false,
+            whenMs = 0L,
+            couldPopBanner = false,
+            style = CapsuleLook.Style.PLAIN,
+            accent = accent,
+            art = cover?.let { CapsuleArt.avatarWithBadge(it, logo) } ?: logo,
+            actions = actions,
+        )
+        presentItem(context, item, s)
+    }
+
+    /** Playback stopped: the music capsule goes, and a swipe-away no longer blocks the next song. */
+    fun hideMedia(context: Context) = runOnMain {
+        if (MEDIA_KEY in ongoingByKey || MEDIA_KEY in dismissedOngoing || displayedKey == MEDIA_KEY) {
+            finishRemoval(context, MEDIA_KEY)
+        }
     }
 
     /** True while a short alert or ongoing live activity currently owns the Magic Capsule slot. */
@@ -768,7 +819,7 @@ object CapsuleMirror {
             CapsuleLook.Style.CALL -> 4
             CapsuleLook.Style.NAVIGATION -> 3
             CapsuleLook.Style.TIMER -> 2
-            else -> 1
+            else -> if (it.key == MEDIA_KEY) 0 else 1
         }
     }
 

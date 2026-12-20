@@ -20,11 +20,16 @@ object Diag {
     private const val TICK_MS = 2_000L
     private const val LATE_MS = 1_500L
     private val main = Handler(Looper.getMainLooper())
+    /** A stop this long makes a capsule visibly late (0.8.5-log1: up to 217 s). */
+    private const val WORRY_MS = 3_000L
+    private const val DAY_MS = 24 * 3_600_000L
     private var dueAt = 0L
+    private var app: Context? = null
     private val tick = object : Runnable {
         override fun run() {
             val late = SystemClock.elapsedRealtime() - dueAt
             if (late > LATE_MS) DebugLog.log("Freeze", "app was stopped or stuck for ${late}ms")
+            if (late > WORRY_MS) app?.let { noteFreeze(it, late) }
             schedule()
         }
 
@@ -35,9 +40,36 @@ object Diag {
     }
 
     /** Runs only while the screen is on, where a frozen app means a late capsule. */
-    fun watchFreezes(on: Boolean) {
+    fun watchFreezes(context: Context, on: Boolean) {
+        app = context.applicationContext
         main.removeCallbacks(tick)
         if (on) tick.schedule()
+    }
+
+    private fun prefs(context: Context) = context.getSharedPreferences("diag", Context.MODE_PRIVATE)
+
+    private fun noteFreeze(context: Context, ms: Long) {
+        val p = prefs(context)
+        val now = System.currentTimeMillis()
+        val fresh = now - p.getLong("freeze_since", 0L) < DAY_MS
+        p.edit()
+            .putLong("freeze_since", if (fresh) p.getLong("freeze_since", now) else now)
+            .putInt("freeze_count", if (fresh) p.getInt("freeze_count", 0) + 1 else 1)
+            .putLong("freeze_worst", if (fresh) maxOf(ms, p.getLong("freeze_worst", 0L)) else ms)
+            .apply()
+    }
+
+    /** Count and worst length of the stops in the last day, for the warning on Home. */
+    fun freezes(context: Context): Pair<Int, Long> {
+        val p = prefs(context)
+        if (System.currentTimeMillis() - p.getLong("freeze_since", 0L) >= DAY_MS) return 0 to 0L
+        return p.getInt("freeze_count", 0) to p.getLong("freeze_worst", 0L)
+    }
+
+    /** The user says the launch settings are changed: count again from zero. */
+    fun resetFreezes(context: Context) {
+        prefs(context).edit().clear().apply()
+        DebugLog.log("USER", "app launch settings changed, freeze count reset")
     }
 
     /** Short stable id that links the log lines of one notification. */

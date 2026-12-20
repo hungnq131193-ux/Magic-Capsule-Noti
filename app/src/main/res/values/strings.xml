@@ -131,6 +131,9 @@
     <string name="testlog_missing">Có tin mà không thấy viên nang</string>
     <string name="testlog_ok">Viên nang lên đúng</string>
     <string name="testlog_marked">Đã ghi vào nhật ký</string>
+    <string name="freeze_warning">MagicOS đã đóng băng H Origin %1$d lần trong 24 giờ qua (lâu nhất %2$d giây). Lúc đó H Origin không nhận được tin nên viên nang chỉ lên khi bạn vuốt thanh thông báo. Cách sửa: 1) Bấm Mở Khởi chạy ứng dụng, tắt Quản lý tự động của H Origin rồi bật đủ 3 mục Tự khởi chạy, Khởi chạy phụ, Chạy ngầm. 2) Mở đa nhiệm, kéo thẻ H Origin xuống để khóa.</string>
+    <string name="freeze_open">Mở Khởi chạy ứng dụng</string>
+    <string name="freeze_done">Đã chỉnh xong</string>
     <string name="testlog_send">Gửi nhật ký</string>
 
     <string name="look_section">Kiểu viên nang</string>

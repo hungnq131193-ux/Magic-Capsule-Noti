@@ -34,6 +34,7 @@ import com.horigin.app.capsule.CapsuleMirror
 import com.horigin.app.capsule.HonorCapsule
 import com.horigin.app.capsule.LiveUpdate
 import com.horigin.app.core.AppSettings
+import com.horigin.app.core.Diag
 import com.horigin.app.core.PermissionChecker
 import com.horigin.app.core.SettingsData
 import com.horigin.app.oem.OemIntents
@@ -90,6 +91,22 @@ fun HomeScreen(
     if (!postGranted) {
         WarningCard(stringResource(R.string.home_no_post_notif)) {
             TextButton(onClick = openPermissions) { Text(stringResource(R.string.home_open_perms)) }
+        }
+    }
+
+    // MagicOS freezes the app in the background; frozen, it gets notifications late (0.8.5-log1).
+    var freezes by remember(resumeTick) { mutableStateOf(Diag.freezes(context)) }
+    if (freezes.first > 0) {
+        WarningCard(stringResource(R.string.freeze_warning, freezes.first, (freezes.second + 500) / 1000)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = { OemIntents.openAutoStart(context) }) {
+                    Text(stringResource(R.string.freeze_open))
+                }
+                TextButton(onClick = {
+                    Diag.resetFreezes(context)
+                    freezes = 0 to 0L
+                }) { Text(stringResource(R.string.freeze_done)) }
+            }
         }
     }
 

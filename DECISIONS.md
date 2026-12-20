@@ -485,3 +485,16 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
   hệ thống xác nhận; lúc app bị đóng băng; mọi quyết định về nhạc; nút để người dùng đánh dấu điều nhìn thấy.
 - Nhật ký có tên gói ứng dụng, không có nội dung tin, tên người gửi hay tên bài hát.
 - Kiểm chứng: `RESULT: ALL PASS` (`H-Origin-v0.8.5-log1-83.apk`, SHA-256 `837e74c7…6e776e`, 2.6 MB), máy ảo 20/20 mục lõi, 19/19 mục nhật ký. Đã gửi qua Telegram (tin nhắn 3458).
+
+## 2026-12-21 — 0.8.6 (sửa theo nhật ký 0.8.5-log1 của người dùng)
+- Nhật ký HONOR BRT-AN00 cho thấy 2 nguyên nhân:
+  1. Nhạc: `vn.io.nhacquan` có thẻ MediaStyle riêng nên 0.8.5 đứng yên ("left to the phone"), nhưng MagicOS không đưa thẻ đó
+     lên viên nang. Từ 0.8.6, app có thẻ riêng thì bài hát lên viên nang của H Origin (mục trực tiếp ưu tiên thấp nhất:
+     tin nhắn, cuộc gọi, hẹn giờ vẫn đè lên; hết tin thì nhạc quay lại; dừng phát thì gỡ; vuốt bỏ thì ẩn tới lần phát sau).
+     App không có thẻ riêng vẫn dùng trình phát MediaSession proxy như cũ.
+  2. Tin đến muộn: H Origin đăng viên nang trong 5 ms sau khi nhận, nhưng MagicOS (iAware) đóng băng app ~3 giây sau khi rời
+     app (Freeze 10 s) và tắt tiến trình vì LowMem; thông báo Telegram tới tay H Origin trễ tới 217 giây (147/212 lần trễ >2 s),
+     tức là chỉ tới khi máy rã đông app (vuốt thanh thông báo, mở màn hình). Không có quyền FGS (đã bỏ từ 0.8.1) thì app
+     không tự chống được; 0.8.6 đếm số lần bị đóng băng >3 giây trong 24 giờ, hiện thẻ cảnh báo ở Trang chủ với nút mở
+     Khởi chạy ứng dụng (tắt Quản lý tự động, bật 3 mục) và hướng dẫn khóa thẻ trong đa nhiệm; nút "Đã chỉnh xong" đếm lại.
+- Vẫn giữ nhật ký thử và nhịp 2 giây đo đóng băng (chỉ khi màn hình bật) để người dùng gửi lại log kiểm chứng.

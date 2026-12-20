@@ -498,3 +498,4 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
      không tự chống được; 0.8.6 đếm số lần bị đóng băng >3 giây trong 24 giờ, hiện thẻ cảnh báo ở Trang chủ với nút mở
      Khởi chạy ứng dụng (tắt Quản lý tự động, bật 3 mục) và hướng dẫn khóa thẻ trong đa nhiệm; nút "Đã chỉnh xong" đếm lại.
 - Vẫn giữ nhật ký thử và nhịp 2 giây đo đóng băng (chỉ khi màn hình bật) để người dùng gửi lại log kiểm chứng.
+- Kiểm chứng: `RESULT: ALL PASS` (`H-Origin-v0.8.6-85.apk`, SHA-256 `c64f117c…3dc0`, 2.6 MB), máy ảo 20/20 mục lõi, 26/26 mục nhạc/nhật ký/cảnh báo đóng băng. Đã gửi qua Telegram (tin nhắn 3460).

@@ -484,3 +484,4 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
 - Bản này không đổi cách hiện viên nang, chỉ ghi nhật ký ra tệp riêng (còn lại sau khi tiến trình bị tắt): độ trễ nhận, đăng,
   hệ thống xác nhận; lúc app bị đóng băng; mọi quyết định về nhạc; nút để người dùng đánh dấu điều nhìn thấy.
 - Nhật ký có tên gói ứng dụng, không có nội dung tin, tên người gửi hay tên bài hát.
+- Kiểm chứng: `RESULT: ALL PASS` (`H-Origin-v0.8.5-log1-83.apk`, SHA-256 `837e74c7…6e776e`, 2.6 MB), máy ảo 20/20 mục lõi, 19/19 mục nhật ký. Đã gửi qua Telegram (tin nhắn 3458).

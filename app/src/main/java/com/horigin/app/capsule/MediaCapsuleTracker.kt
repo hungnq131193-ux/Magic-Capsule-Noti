@@ -23,6 +23,7 @@ import androidx.core.os.BundleCompat
 import com.horigin.app.R
 import com.horigin.app.core.AppSettings
 import com.horigin.app.core.DebugLog
+import com.horigin.app.core.Diag
 import com.horigin.app.core.PermissionChecker
 import com.horigin.app.sources.NotifListener
 
@@ -73,6 +74,42 @@ object MediaCapsuleTracker {
     private var activeController: MediaController? = null
     private var activeProxyPkg: String? = null
     private var lastProxyHash: Int = 0
+
+    private var lastDecision = ""
+
+    /** Logs each change of mind once; playback callbacks repeat the same answer many times. */
+    private fun decide(text: String) {
+        if (text == lastDecision) return
+        lastDecision = text
+        DebugLog.log("Media", text)
+    }
+
+    private fun stateOf(c: MediaController): String =
+        "${c.packageName} state=${c.playbackState?.state ?: "none"} hasTitle=${metaText(c.metadata, MediaMetadata.METADATA_KEY_TITLE).isNotEmpty()}"
+
+    /** Everything known about players right now. No song names. */
+    fun logState(context: Context) {
+        val sessions = try {
+            context.getSystemService(MediaSessionManager::class.java)
+                .getActiveSessions(ComponentName(context, NotifListener::class.java)).map(::stateOf)
+        } catch (e: RuntimeException) {
+            listOf(e.javaClass.simpleName)
+        }
+        DebugLog.log("Media", "sessions=$sessions tracked=${tracked.values.map { stateOf(it.controller) }} " +
+            "preempted=$preempted proxyFor=$activeProxyPkg last=[$lastDecision]")
+        NotifListener.activeNotificationsSnapshot().orEmpty().filter {
+            it.notification.category == Notification.CATEGORY_TRANSPORT ||
+                it.notification.extras.containsKey(Notification.EXTRA_MEDIA_SESSION)
+        }.forEach { DebugLog.log("Media", "card ${cardOf(it)}") }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun cardOf(sbn: StatusBarNotification): String {
+        val n = sbn.notification
+        return "${sbn.packageName} style=${Diag.style(n)} token=${n.extras.containsKey(Notification.EXTRA_MEDIA_SESSION)} " +
+            "customViews=${n.contentView != null || n.bigContentView != null} flags=0x${Integer.toHexString(n.flags)} " +
+            "cat=${n.category} vendor=${Diag.vendorKeys(n)}"
+    }
 
     private class TrackedController(
         val controller: MediaController,
@@ -237,6 +274,7 @@ object MediaCapsuleTracker {
         if (sbn.packageName == app.packageName) return
         val n = sbn.notification ?: return
         latestMediaNotifByPkg[sbn.packageName] = sbn
+        DebugLog.log("Media", "card ${cardOf(sbn)}")
         val token = try {
             BundleCompat.getParcelable(n.extras, Notification.EXTRA_MEDIA_SESSION, MediaSession.Token::class.java)
         } catch (_: RuntimeException) {
@@ -311,6 +349,7 @@ object MediaCapsuleTracker {
     private fun reconcileBestSession(context: Context) {
         val s = AppSettings.state.value
         if (!s.capsuleEnabled || !s.capsuleMusicEnabled || preempted) {
+            decide("nothing: enabled=${s.capsuleEnabled} music=${s.capsuleMusicEnabled} messageShowing=$preempted")
             hideProxy(context, releaseSession = false)
             return
         }
@@ -322,6 +361,7 @@ object MediaCapsuleTracker {
         }
 
         if (playing == null) {
+            decide("nothing: no allowed app is playing, seen=${tracked.values.map { stateOf(it.controller) }}")
             // Keep an already-visible proxy during brief track-switch buffering.
             val bufferingActive = activeProxyPkg?.let { activePkg ->
                 tracked.values.any {
@@ -338,11 +378,13 @@ object MediaCapsuleTracker {
         activeController = playing
         val pkg = playing.packageName
         if (hasNativeStandardMediaNotif(pkg)) {
+            decide("left to the phone: $pkg has its own media card")
             // Source app already posts a standard MediaStyle notification -> let MagicOS render its native player.
             hideProxy(context, releaseSession = false)
             return
         }
 
+        decide("own player for $pkg: it has no standard media card")
         postProxyMediaPlayer(context, playing, latestMediaNotifByPkg[pkg])
     }
 

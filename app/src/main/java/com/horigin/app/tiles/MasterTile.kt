@@ -19,6 +19,7 @@ import com.horigin.app.ui.MainActivity
 class MasterTile : TileService() {
 
     override fun onStartListening() {
+        DebugLog.log("Panel", "tile visible: control panel opened, or a tile refresh was requested")
         AppSettings.init(applicationContext)
         val ready = PermissionChecker.hasNotificationAccess(this) && PermissionChecker.canPostNotifications(this)
         render(AppSettings.state.value.capsuleEnabled && ready)

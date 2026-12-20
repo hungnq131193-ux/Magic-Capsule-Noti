@@ -20,6 +20,7 @@ import com.horigin.app.capsule.HonorCapsule
 import com.horigin.app.capsule.MediaCapsuleTracker
 import com.horigin.app.core.AppSettings
 import com.horigin.app.core.DebugLog
+import com.horigin.app.core.Diag
 import com.horigin.app.core.PermissionChecker
 import com.horigin.app.tiles.MasterTile
 import java.util.concurrent.ConcurrentHashMap
@@ -41,6 +42,8 @@ class NotifListener : NotificationListenerService() {
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
+            DebugLog.log("Screen", "${intent.action?.substringAfterLast('.')} ${Diag.screen(context)}")
+            Diag.watchFreezes(intent.action != Intent.ACTION_SCREEN_OFF)
             when (intent.action) {
                 Intent.ACTION_SCREEN_OFF -> CapsuleMirror.onScreenOff(context)
                 Intent.ACTION_USER_PRESENT -> CapsuleMirror.onScreenUsable(context)
@@ -64,6 +67,7 @@ class NotifListener : NotificationListenerService() {
     }
 
     override fun onDestroy() {
+        Diag.watchFreezes(false)
         unregisterReceiver(screenReceiver)
         MediaCapsuleTracker.stop()
         if (instance === this) instance = null
@@ -80,6 +84,8 @@ class NotifListener : NotificationListenerService() {
         scope.launch {
             AppSettings.awaitLoaded()
             MediaCapsuleTracker.start(this@NotifListener)
+            Diag.state(this@NotifListener)
+            Diag.watchFreezes(true)
             HonorCapsule.capabilities().forEach { DebugLog.log("Honor", it) }
             reconcileActive(missedSinceMs = lastConnectedMs)
         }
@@ -95,6 +101,7 @@ class NotifListener : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification, rankingMap: RankingMap?) {
+        Diag.posted(this, sbn, rankingMap)
         if (sbn.packageName == packageName) return
         rememberSeenApp(sbn)
         if (AppSettings.isLoaded) {

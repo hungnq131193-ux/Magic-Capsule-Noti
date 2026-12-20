@@ -1,9 +1,5 @@
 package com.horigin.app.ui.about
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.os.Build
-import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -69,11 +65,5 @@ fun AboutScreen(settings: SettingsData) {
         Text(stringResource(R.string.about_note_privacy), style = MaterialTheme.typography.bodySmall)
     }
 
-    OutlinedButton(onClick = {
-        val header = "H Origin ${info.versionName} (${info.longVersionCode}) | ${Build.MANUFACTURER} ${Build.MODEL} | " +
-            "Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT}) | ${Build.DISPLAY}"
-        val clipboard = context.getSystemService(ClipboardManager::class.java)
-        clipboard.setPrimaryClip(ClipData.newPlainText("H Origin log", header + "\n" + DebugLog.dump()))
-        Toast.makeText(context, R.string.about_log_copied, Toast.LENGTH_SHORT).show()
-    }) { Text(stringResource(R.string.about_copy_log)) }
+    OutlinedButton(onClick = { DebugLog.share(context) }) { Text(stringResource(R.string.testlog_send)) }
 }

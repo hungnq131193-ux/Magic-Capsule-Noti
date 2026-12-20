@@ -35,6 +35,7 @@ import androidx.core.os.BundleCompat
 import com.horigin.app.R
 import com.horigin.app.core.AppSettings
 import com.horigin.app.core.DebugLog
+import com.horigin.app.core.Diag
 import com.horigin.app.core.PermissionChecker
 import com.horigin.app.core.SettingsData
 import com.horigin.app.sources.NotifListener
@@ -180,7 +181,10 @@ object CapsuleMirror {
         rankingMap: NotificationListenerService.RankingMap?,
     ) = runOnMain {
         val s = AppSettings.state.value
-        if (!s.capsuleEnabled) return@runOnMain
+        if (!s.capsuleEnabled) {
+            skip("capsule switched off")
+            return@runOnMain
+        }
         val n = sbn.notification ?: return@runOnMain
         val extras = n.extras
 
@@ -377,6 +381,7 @@ object CapsuleMirror {
 
     fun onRemoved(context: Context, sbn: StatusBarNotification, reason: Int) = runOnMain {
         if (sbn.packageName == context.packageName) {
+            DebugLog.log("Gone", "own id=${sbn.id} reason=$reason showing=${displayedKey?.let(Diag::id)}")
             // REASON_CLICK / REASON_CANCEL / REASON_CANCEL_ALL: the user is done with this capsule.
             if (sbn.id == CAPSULE_NOTIFICATION_ID && reason in 1..3) dismissShown(context)
             return@runOnMain
@@ -395,7 +400,7 @@ object CapsuleMirror {
         }
         val shownMs = if (currentShort?.key == key) SystemClock.uptimeMillis() - shortShownAt else Long.MAX_VALUE / 2
         val delayMs = CapsulePolicy.removalDelayMs(reason, shownMs, isShort)
-        DebugLog.log("Capsule", "source removed reason=$reason wait=${delayMs}ms")
+        DebugLog.log("Capsule", "${Diag.id(key)} source removed reason=$reason wait=${delayMs}ms")
         pendingRemovals.remove(key)?.let { main.removeCallbacks(it) }
         if (delayMs == 0L) {
             finishRemoval(context, key)
@@ -648,7 +653,7 @@ object CapsuleMirror {
             // Nobody is looking: wait for the unlock and leave the capsule to calls and music.
             missed.remove(item.key)
             missed[item.key] = item
-            DebugLog.log("Capsule", "screen not in use, waiting=${missed.size}")
+            DebugLog.log("Capsule", "${Diag.id(item.key)} screen not in use, waiting=${missed.size}")
             return
         }
 
@@ -791,6 +796,7 @@ object CapsuleMirror {
                 countAsNewPost = false,
             )
         } else {
+            if (displayedKey != null) DebugLog.log("Capsule", "${Diag.id(displayedKey.orEmpty())} cleared")
             displayedKey = null
             context.getSystemService(NotificationManager::class.java).cancel(CAPSULE_NOTIFICATION_ID)
             MediaCapsuleTracker.setPreempted(context, false)
@@ -910,7 +916,9 @@ object CapsuleMirror {
         displayedKey = item.key
         lastNotifyAt = SystemClock.uptimeMillis()
         if (countAsNewPost && item.key != TEST_KEY) _postedCount.value += 1
-        DebugLog.log("Capsule", "posted kind=${item.kind} mode=$mode honor=${honorTag(honor)}")
+        DebugLog.log("Capsule", "${Diag.id(item.key)} posted kind=${item.kind} style=${item.style} mode=$mode honor=${honorTag(honor)} " +
+            "sinceRecv=${System.currentTimeMillis() - item.postedAtMs}ms first=$countAsNewPost subtitle=${line != null} " +
+            "hold=$holdMs mayBanner=${item.couldPopBanner} ${Diag.screen(context)}")
         if (countAsNewPost) main.postDelayed({ _status.value = describe(context, nm, CAPSULE_NOTIFICATION_ID, mode, honor) }, CHECK_DELAY_MS)
         return true
     }

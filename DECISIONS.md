@@ -478,3 +478,9 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
 - Antigravity xem lại kế hoạch: nhận góp ý về lý do hủy, hàng đợi khi khóa, nút cuộc gọi, cập nhật tiến trình cuối và để mục
   HONOR chưa xác nhận sau công tắc. Không nhận đề nghị bỏ phụ đề: lịch phụ đề chạy sau mốc 4,2 giây nên không đè nhau.
 - Kiểm chứng: `RESULT: ALL PASS` (`H-Origin-v0.8.5-81.apk`, SHA-256 `97e3f578…5d08b2d`, 2.5 MB), máy ảo Android 17 20/20 mục lõi. Đã gửi qua Telegram (tin nhắn 3457).
+
+## 2026-12-20 — 0.8.5-log1 (bản chẩn đoán)
+- Người dùng báo trên HONOR: mở nhạc không có viên nang; tin đến phải vuốt thanh thông báo xuống mới thấy viên nang.
+- Bản này không đổi cách hiện viên nang, chỉ ghi nhật ký ra tệp riêng (còn lại sau khi tiến trình bị tắt): độ trễ nhận, đăng,
+  hệ thống xác nhận; lúc app bị đóng băng; mọi quyết định về nhạc; nút để người dùng đánh dấu điều nhìn thấy.
+- Nhật ký có tên gói ứng dụng, không có nội dung tin, tên người gửi hay tên bài hát.

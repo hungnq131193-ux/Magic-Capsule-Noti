@@ -93,6 +93,8 @@ fun HomeScreen(
         }
     }
 
+    TestLogCard()
+
     SectionCard {
         Text(stringResource(R.string.capsule_section), style = MaterialTheme.typography.labelLarge)
         SettingSwitch(

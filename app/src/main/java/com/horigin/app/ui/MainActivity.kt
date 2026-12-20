@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
 import com.horigin.app.R
 import com.horigin.app.core.AppSettings
+import com.horigin.app.core.DebugLog
 import com.horigin.app.core.PermissionChecker
 import com.horigin.app.sources.NotifListener
 import com.horigin.app.tiles.MasterTile
@@ -91,6 +92,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         resumeTick.intValue++
+        DebugLog.log("App", "H Origin opened")
         val ctx = this
         lifecycleScope.launch {
             val s = AppSettings.awaitLoaded()
@@ -99,6 +101,11 @@ class MainActivity : ComponentActivity() {
             }
             MasterTile.requestUpdate(ctx)
         }
+    }
+
+    override fun onPause() {
+        DebugLog.log("App", "H Origin left")
+        super.onPause()
     }
 }
 

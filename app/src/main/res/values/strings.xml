@@ -58,8 +58,6 @@
     <string name="about_note_native">• Viên nang do chính hệ thống HONOR SystemUI (hoặc Live Update của Android 16+) hiển thị; ứng dụng không vẽ lớp phủ lên màn hình và không dùng dịch vụ Trợ năng.</string>
     <string name="about_note_tray">• Mỗi thời điểm chỉ giữ tối đa một thông báo viên nang im lặng trong khay và tự gỡ ngay khi hết giờ, khi tạm dừng nhạc hoặc khi thông báo gốc đóng.</string>
     <string name="about_note_privacy">• Ứng dụng hoạt động hoàn toàn ngoại tuyến (không có quyền Internet, không thu thập dữ liệu). Nội dung thông báo không bao giờ được ghi xuống bộ nhớ hay nhật ký gỡ lỗi.</string>
-    <string name="about_copy_log">Sao chép nhật ký gỡ lỗi</string>
-    <string name="about_log_copied">Đã sao chép nhật ký (không chứa nội dung thông báo)</string>
 
     <string name="capsule_section">Magic Capsule</string>
     <string name="capsule_enable">Đưa thông báo lên Magic Capsule</string>
@@ -125,6 +123,15 @@
     <string name="capsule_call_answer">Trả lời</string>
     <string name="capsule_call_decline">Từ chối</string>
     <string name="capsule_call_hang_up">Kết thúc</string>
+
+    <string name="testlog_title">Bản thử: ghi nhật ký</string>
+    <string name="testlog_desc">Khi gặp lỗi, mở lại đây và bấm đúng dòng mô tả trong vòng 1 phút. Xong thì bấm Gửi nhật ký. Nhật ký có tên app và thời gian, không có nội dung tin hay tên bài hát.</string>
+    <string name="testlog_music_missing">Đang mở nhạc mà không có viên nang</string>
+    <string name="testlog_after_shade">Vuốt thanh thông báo xuống mới thấy viên nang</string>
+    <string name="testlog_missing">Có tin mà không thấy viên nang</string>
+    <string name="testlog_ok">Viên nang lên đúng</string>
+    <string name="testlog_marked">Đã ghi vào nhật ký</string>
+    <string name="testlog_send">Gửi nhật ký</string>
 
     <string name="look_section">Kiểu viên nang</string>
     <string name="look_rich">Giao diện mới</string>

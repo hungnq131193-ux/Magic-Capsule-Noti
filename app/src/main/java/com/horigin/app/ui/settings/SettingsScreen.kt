@@ -168,7 +168,7 @@ private fun AboutCard() {
     SectionCard {
         CardTitle(stringResource(R.string.about_notes_title))
         Text(
-            stringResource(R.string.about_version, info.versionName.orEmpty(), info.longVersionCode.toInt()),
+            stringResource(R.string.about_version, info.versionName.orEmpty()),
             Modifier.padding(vertical = 6.dp),
             style = MaterialTheme.typography.bodyMedium,
         )
@@ -176,9 +176,8 @@ private fun AboutCard() {
             is OtaUpdater.UiState.Checking -> Hint(stringResource(R.string.ota_checking))
             is OtaUpdater.UiState.UpToDate -> Hint(stringResource(R.string.ota_up_to_date, st.currentVersion))
             is OtaUpdater.UiState.Available -> {
-                val verLabel = if (st.info.buildCode > 0) "${st.info.version} (build ${st.info.buildCode})" else st.info.version
                 Text(
-                    stringResource(R.string.ota_available_badge, verLabel),
+                    stringResource(R.string.ota_available_badge, st.info.version),
                     Modifier.padding(vertical = 2.dp),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.primary,

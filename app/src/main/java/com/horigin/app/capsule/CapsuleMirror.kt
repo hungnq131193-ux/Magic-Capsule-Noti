@@ -85,6 +85,7 @@ object CapsuleMirror {
     private const val FRESH_POST_WINDOW_MS = 5_000L
     private const val BANNER_REFRESH_DELAY_MS = 4_200L
     private const val LIVE_FRAME_STEP_MS = 1_150L
+    private const val HALO_IDLE_TICK_MS = 1_800L
     const val ICON_PX = 192
     private const val SUMMARY_KEY = "horigin:missed"
 
@@ -118,6 +119,8 @@ object CapsuleMirror {
         val whenMs: Long,
         val couldPopBanner: Boolean,
         val style: CapsuleLook.Style = CapsuleLook.Style.MESSAGE,
+        val stamp: CapsuleLook.Stamp = CapsuleLook.Stamp.NONE,
+        val combo: Int = 1,
         val accent: Int = BRAND_COLOR,
         /** Picture drawn for the new look: avatar with badge, progress ring or turn arrow. */
         val art: Bitmap = appLogo,
@@ -127,8 +130,25 @@ object CapsuleMirror {
         val textHidden: Boolean = false,
         val postedAtMs: Long = System.currentTimeMillis(),
     ) {
-        /** The chip slot is only ~35 px, so a message gives all of it to the app logo; the sender's picture stays in the card. */
-        val chipIcon: Bitmap get() = if (style == CapsuleLook.Style.MESSAGE) appLogo else art
+        /** Dynamic left-slot artwork: smart stamp, pulsing voice ring, or brand countdown halo + shimmer. */
+        fun chipIconAt(frameIndex: Int = 0, fractionLeft: Float = 1f): Bitmap {
+            if (style != CapsuleLook.Style.MESSAGE) return art
+            val shimmer = if (frameIndex in 0..2) frameIndex * 0.45f else -1f
+            return when {
+                stamp == CapsuleLook.Stamp.MONEY_IN && frameIndex == 0 ->
+                    CapsuleArt.moneyStamp(appLogo, inflow = true, fraction = fractionLeft)
+                stamp == CapsuleLook.Stamp.MONEY_OUT && frameIndex == 0 ->
+                    CapsuleArt.moneyStamp(appLogo, inflow = false, fraction = fractionLeft)
+                stamp == CapsuleLook.Stamp.VOICE ->
+                    CapsuleArt.voiceWaveIcon(appLogo, accent, step = frameIndex, fraction = fractionLeft)
+                stamp == CapsuleLook.Stamp.DELIVERY && progressMax > 0 ->
+                    CapsuleArt.progressRing(appLogo, progress.toFloat() / progressMax, accent)
+                else -> {
+                    val ringColor = if (stamp == CapsuleLook.Stamp.OTP) 0xFFFFD166.toInt() else accent
+                    CapsuleArt.countdownHaloIcon(appLogo, ringColor, fractionLeft, shimmer, combo)
+                }
+            }
+        }
     }
 
     private data class ExtractedText(
@@ -149,6 +169,9 @@ object CapsuleMirror {
 
     /** Cached full-bleed 192x192 app logo + dominant accent colour per `pkg|user`. */
     private val logoCache = LruCache<String, Pair<Bitmap, Int>>(32)
+
+    /** Tracks consecutive burst messages per `pkg|sender` within 30s for A2 Combo ×N badges. */
+    private val comboTracker = CapsuleLook.ComboTracker()
 
     /** Active ongoing live activities (calls, timers, navigation, downloads) in arrival order. */
     private val ongoingByKey = LinkedHashMap<String, Item>()
@@ -315,47 +338,30 @@ object CapsuleMirror {
             hasChronometer = hasChronometer,
             callType = callType,
         )
-        val progress = extras.getInt(Notification.EXTRA_PROGRESS, 0).coerceIn(0, maxOf(max, 0))
-        val item = Item(
-            key = sbn.key,
-            pkg = sbn.packageName,
-            app = app.ifEmpty { resolvedTitle },
-            title = resolvedTitle,
-            text = resolvedBody,
-            appLogo = appLogo,
-            largeIcon = largeIcon,
-            contentIntent = n.contentIntent,
-            kind = kind,
-            progress = progress,
-            progressMax = maxOf(max, 0),
-            indeterminate = indeterminate,
-            hasChronometer = hasChronometer,
-            countDown = countDown,
-            whenMs = n.`when`,
-            couldPopBanner = kind == CapsulePolicy.Kind.SHORT &&
-                CapsulePolicy.shouldSchedulePostBannerRefresh(importance, hasFullScreenIntent),
-            style = style,
-            accent = accent,
-            art = drawArt(style, appLogo, sourceLarge.takeIf { !hide }, accent, progress, max, indeterminate),
-            monoIcon = iconToBitmap(context, n.smallIcon),
-            chips = if (hide) {
-                CapsuleLook.messageFrames(resolvedTitle, "", person = false) + kindChip
-            } else {
-                CapsuleLook.messageFrames(resolvedTitle, resolvedBody, person = isMessage)
-            },
-            textHidden = hide,
-        )
+        val stamp = if (hide || kind != CapsulePolicy.Kind.SHORT) {
+            CapsuleLook.Stamp.NONE
+        } else {
+            CapsuleLook.detectStamp(extracted.title, extracted.body)
+        }
+        val rawProgress = extras.getInt(Notification.EXTRA_PROGRESS, 0).coerceIn(0, maxOf(max, 0))
+        val synthDeliveryPct = if (stamp == CapsuleLook.Stamp.DELIVERY && max <= 0) {
+            CapsuleLook.deliveryProgress(extracted.title, extracted.body)
+        } else {
+            0
+        }
+        val progress = if (synthDeliveryPct > 0) synthDeliveryPct else rawProgress
+        val effMax = if (synthDeliveryPct > 0) 100 else maxOf(max, 0)
 
         val hash = listOf(
-            item.title,
-            item.text,
+            resolvedTitle,
+            resolvedBody,
             extracted.messageCount,
-            item.progress,
-            item.progressMax,
-            item.indeterminate,
-            item.hasChronometer,
+            progress,
+            effMax,
+            indeterminate,
+            hasChronometer,
             callType,
-            if (kind == CapsulePolicy.Kind.ONGOING) item.whenMs else 0L,
+            if (kind == CapsulePolicy.Kind.ONGOING) n.`when` else 0L,
         ).hashCode()
         // The same notification is back, so the removal it was waiting for is void.
         pendingRemovals.remove(sbn.key)?.let { main.removeCallbacks(it) }
@@ -367,6 +373,46 @@ object CapsuleMirror {
             }
         }
         lastHash[sbn.key] = StampHash(hash, now)
+
+        val comboKey = "${sbn.packageName}|${if (isMessage) CapsuleLook.shortName(resolvedTitle) else resolvedTitle.take(16)}"
+        val combo = if (kind == CapsulePolicy.Kind.SHORT) comboTracker.record(comboKey, now) else 1
+        val comboHead = if (combo >= 2) {
+            listOf(CapsuleLook.comboChip(combo, resolvedTitle, person = isMessage, hidden = hide))
+        } else {
+            emptyList()
+        }
+        val baseChips = if (hide) {
+            CapsuleLook.messageFrames(resolvedTitle, "", person = false) + kindChip
+        } else {
+            CapsuleLook.messageFrames(resolvedTitle, resolvedBody, person = isMessage)
+        }
+        val item = Item(
+            key = sbn.key,
+            pkg = sbn.packageName,
+            app = app.ifEmpty { resolvedTitle },
+            title = resolvedTitle,
+            text = resolvedBody,
+            appLogo = appLogo,
+            largeIcon = largeIcon,
+            contentIntent = n.contentIntent,
+            kind = kind,
+            progress = progress,
+            progressMax = effMax,
+            indeterminate = indeterminate,
+            hasChronometer = hasChronometer,
+            countDown = countDown,
+            whenMs = n.`when`,
+            couldPopBanner = kind == CapsulePolicy.Kind.SHORT &&
+                CapsulePolicy.shouldSchedulePostBannerRefresh(importance, hasFullScreenIntent),
+            style = style,
+            stamp = stamp,
+            combo = combo,
+            accent = accent,
+            art = drawArt(style, appLogo, sourceLarge.takeIf { !hide }, accent, progress, effMax, indeterminate),
+            monoIcon = iconToBitmap(context, n.smallIcon),
+            chips = (comboHead + baseChips).filter { it.isNotEmpty() },
+            textHidden = hide,
+        )
         presentItem(context, item, s)
     }
 
@@ -544,6 +590,7 @@ object CapsuleMirror {
         displayedKey = null
         lastHash.clear()
         recentGroupChildAt.clear()
+        comboTracker.clear()
         context.getSystemService(NotificationManager::class.java).cancel(CAPSULE_NOTIFICATION_ID)
     }
 
@@ -718,48 +765,82 @@ object CapsuleMirror {
         val animated = frames.size > 1
         val bannerPadMs = if (item.couldPopBanner && forcedHoldMs == null && !replay) BANNER_REFRESH_DELAY_MS else 0L
         val chosenMs = forcedHoldMs ?: (s.capsuleSeconds.coerceIn(3, 60) * 1000L)
-        val readMs = if (animated) frames.sumOf(CapsuleLook::chipFrameMs) + LIVE_FRAME_STEP_MS else 0L
-        val endAt = SystemClock.uptimeMillis() + bannerPadMs + maxOf(chosenMs, readMs)
+        val readMs = if (animated) {
+            frames.indices.sumOf { idx -> CapsuleLook.chipFrameMs(frames[idx], idx, frames.size) } + LIVE_FRAME_STEP_MS
+        } else {
+            0L
+        }
+        val totalMs = bannerPadMs + maxOf(chosenMs, readMs)
+        val endAt = SystemClock.uptimeMillis() + totalMs
         shortShownAt = SystemClock.uptimeMillis()
 
         val firstLine = frames.firstOrNull()
-        if (!notifyCapsule(context, item, s, endAt - SystemClock.uptimeMillis(), line = firstLine)) {
+        if (!notifyCapsule(context, item, s, totalMs, line = firstLine, frameIndex = 0, haloFraction = 1f)) {
             currentShort = null
             restoreNextOrClear(context)
             return
         }
         scheduleShortExpiry(context, item.key, endAt - SystemClock.uptimeMillis())
         when {
-            animated -> scheduleFrame(context, item, frames, index = 1, endAt = endAt, delayMs = CapsuleLook.chipFrameMs(frames[0]))
-            bannerPadMs > 0L -> scheduleFrame(context, item, frames, index = 0, endAt = endAt, delayMs = BANNER_REFRESH_DELAY_MS)
+            animated -> scheduleFrame(
+                context = context,
+                item = item,
+                frames = frames,
+                index = 1,
+                endAt = endAt,
+                totalMs = totalMs,
+                delayMs = CapsuleLook.chipFrameMs(frames[0], 0, frames.size),
+            )
+            s.capsuleRich || bannerPadMs > 0L -> scheduleFrame(
+                context = context,
+                item = item,
+                frames = frames,
+                index = 1,
+                endAt = endAt,
+                totalMs = totalMs,
+                delayMs = if (bannerPadMs in 1 until HALO_IDLE_TICK_MS) bannerPadMs else HALO_IDLE_TICK_MS,
+            )
         }
     }
 
-    /** Steps through message content chunks on the native island and loops them while time remains. */
+    /** Steps through B2 ribbon / A4 waveform frames and updates the A3 countdown halo cleanly. */
     private fun scheduleFrame(
         context: Context,
         item: Item,
         frames: List<String>,
         index: Int,
         endAt: Long,
+        totalMs: Long,
         delayMs: Long,
     ) {
         val task = Runnable {
             frameRunnable = null
             val leftMs = endAt - SystemClock.uptimeMillis()
-            if (currentShort !== item || leftMs < BURST_GAP_MS) return@Runnable
+            if (currentShort !== item || leftMs < CapsuleLook.RIBBON_FRAME_MS) return@Runnable
+            val s = AppSettings.state.value
+            val frac = CapsuleLook.haloFraction(leftMs, totalMs)
             if (frames.size <= 1) {
-                notifyCapsule(context, item, AppSettings.state.value, leftMs, countAsNewPost = false, line = frames.firstOrNull())
+                notifyCapsule(context, item, s, leftMs, countAsNewPost = false, line = frames.firstOrNull(), frameIndex = index, haloFraction = frac)
+                if (s.capsuleRich && leftMs >= HALO_IDLE_TICK_MS + CapsuleLook.RIBBON_FRAME_MS) {
+                    scheduleFrame(context, item, frames, index + 1, endAt, totalMs, HALO_IDLE_TICK_MS)
+                }
                 return@Runnable
             }
             val safeIdx = index.coerceIn(0, frames.lastIndex)
             val line = frames[safeIdx]
-            notifyCapsule(context, item, AppSettings.state.value, leftMs, countAsNewPost = false, line = line)
+            notifyCapsule(context, item, s, leftMs, countAsNewPost = false, line = line, frameIndex = safeIdx, haloFraction = frac)
+            val stepMs = CapsuleLook.chipFrameMs(line, safeIdx, frames.size)
             when {
                 safeIdx + 1 < frames.size ->
-                    scheduleFrame(context, item, frames, safeIdx + 1, endAt, CapsuleLook.chipFrameMs(line))
+                    scheduleFrame(context, item, frames, safeIdx + 1, endAt, totalMs, stepMs)
+                item.stamp == CapsuleLook.Stamp.VOICE && leftMs >= 2 * CapsuleLook.RIBBON_FRAME_MS -> {
+                    val waveStart = frames.indexOfFirst { it.startsWith("ılılı ") }.coerceAtLeast(0)
+                    scheduleFrame(context, item, frames, waveStart, endAt, totalMs, stepMs)
+                }
                 leftMs >= 2 * LIVE_FRAME_STEP_MS ->
-                    scheduleFrame(context, item, frames, 0, endAt, CapsuleLook.chipFrameMs(line))
+                    scheduleFrame(context, item, frames, 0, endAt, totalMs, stepMs)
+                s.capsuleRich && leftMs >= HALO_IDLE_TICK_MS ->
+                    scheduleFrame(context, item, frames.takeLast(1), safeIdx + 1, endAt, totalMs, HALO_IDLE_TICK_MS)
             }
         }
         frameRunnable = task
@@ -841,6 +922,8 @@ object CapsuleMirror {
         holdMs: Long?,
         countAsNewPost: Boolean = true,
         line: String? = null,
+        frameIndex: Int = 0,
+        haloFraction: Float = 1f,
     ): Boolean {
         if (!PermissionChecker.canPostNotifications(context)) {
             _status.value = stamp(context.getString(R.string.capsule_diag_no_post))
@@ -851,8 +934,11 @@ object CapsuleMirror {
         val useChrono = item.hasChronometer && item.whenMs > 0L
         val effectiveWhen = if (useChrono) item.whenMs else System.currentTimeMillis()
         val mode = s.capsuleMode
+        val dynamicChipIcon = if (s.capsuleRich) item.chipIconAt(frameIndex, haloFraction) else item.appLogo
+        val hasProgressBar = item.progressMax > 0 || item.indeterminate
+        val isDelivery = item.stamp == CapsuleLook.Stamp.DELIVERY
 
-        fun buildCandidate(useCustomSmallIcon: Boolean): Notification {
+        fun buildCandidate(useCustomSmallIcon: Boolean, useProgressStyle: Boolean): Notification {
             val builder = Notification.Builder(context, CHANNEL_ID)
                 .setContentTitle(item.title)
                 .setContentText(item.text)
@@ -871,12 +957,12 @@ object CapsuleMirror {
                 .setLargeIcon(Icon.createWithBitmap(if (s.capsuleRich) item.art else item.largeIcon))
             if (s.capsuleRich) builder.setColor(item.accent)
             // On MagicOS / Android 17 Live Updates, smallIcon IS the left-side picture of the native capsule:
-            // the enlarged app logo for messages, caller picture or progress ring for live events.
+            // smart context stamp, pulsing voice ring, countdown halo logo, or live-event progress ring.
             val mono = item.monoIcon.takeIf { !HonorCapsule.available() && !s.capsuleRich }
             if (mono != null) {
                 builder.setSmallIcon(Icon.createWithBitmap(mono))
             } else if (useCustomSmallIcon) {
-                builder.setSmallIcon(Icon.createWithBitmap(if (s.capsuleRich) item.chipIcon else item.appLogo))
+                builder.setSmallIcon(Icon.createWithBitmap(dynamicChipIcon))
             } else {
                 builder.setSmallIcon(R.drawable.ic_stat_island)
             }
@@ -884,8 +970,24 @@ object CapsuleMirror {
                 builder.setUsesChronometer(true)
                 builder.setChronometerCountDown(item.countDown)
             }
-            if (item.progressMax > 0 || item.indeterminate) {
-                builder.setProgress(item.progressMax, item.progress, item.indeterminate)
+            if (hasProgressBar) {
+                val tracker = if (useProgressStyle && isDelivery && !item.indeterminate) {
+                    CapsuleArt.progressTrackerBitmap(item.accent)
+                } else {
+                    null
+                }
+                val styled = useProgressStyle && s.capsuleRich && LiveUpdate.applyProgressStyle(
+                    builder = builder,
+                    progress = item.progress,
+                    max = item.progressMax,
+                    indeterminate = item.indeterminate,
+                    accent = item.accent,
+                    isDelivery = isDelivery,
+                    trackerBitmap = tracker,
+                )
+                if (!styled) {
+                    builder.setProgress(item.progressMax, item.progress, item.indeterminate)
+                }
             }
             if (holdMs != null) builder.setTimeoutAfter(holdMs + TIMEOUT_MARGIN_MS)
             val chip = if (!line.isNullOrBlank()) {
@@ -901,11 +1003,16 @@ object CapsuleMirror {
             return builder.build()
         }
 
-        var notification = buildCandidate(useCustomSmallIcon = true)
+        var notification = buildCandidate(useCustomSmallIcon = true, useProgressStyle = hasProgressBar)
         if (mode != MODE_HONOR && LiveUpdate.supported() &&
             LiveUpdate.hasPromotableCharacteristics(notification) == false
         ) {
-            notification = buildCandidate(useCustomSmallIcon = false)
+            if (hasProgressBar) {
+                notification = buildCandidate(useCustomSmallIcon = true, useProgressStyle = false)
+            }
+            if (LiveUpdate.hasPromotableCharacteristics(notification) == false) {
+                notification = buildCandidate(useCustomSmallIcon = false, useProgressStyle = false)
+            }
         }
 
         val mainLine = line ?: CapsulePolicy.capsuleLine(
@@ -930,7 +1037,7 @@ object CapsuleMirror {
                 appName = item.app.ifEmpty { item.title },
                 mainText = if (rich?.clock != null) item.title else mainLine,
                 subText = item.app,
-                icon = if (s.capsuleRich) item.chipIcon else item.appLogo,
+                icon = dynamicChipIcon,
                 color = if (s.capsuleRich) item.accent else BRAND_COLOR,
                 holdMs = holdMs,
                 rich = rich,

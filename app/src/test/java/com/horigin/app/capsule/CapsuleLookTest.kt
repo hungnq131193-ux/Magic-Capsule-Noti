@@ -41,6 +41,9 @@ class CapsuleLookTest {
         CapsuleLook.subtitleFrames("A", "😀".repeat(40)).forEach {
             assertFalse(it, Character.isHighSurrogate(it.last()) || Character.isLowSurrogate(it.first()))
         }
+        CapsuleLook.messageFrames("A", "😀".repeat(40), person = false).forEach {
+            assertFalse(it, Character.isHighSurrogate(it.last()) || Character.isLowSurrogate(it.first()))
+        }
     }
 
     @Test
@@ -86,11 +89,14 @@ class CapsuleLookTest {
     }
 
     @Test
-    fun liveChipFramesRunThroughFullNotificationContentOnNativeIsland() {
+    fun liveChipFramesSlideSmoothlyAcrossFullNotificationContent() {
         val chipFrames = CapsuleLook.messageFrames("Minh Anh", "Tối nay ăn gì? Em đang ở siêu thị nè", person = true)
-        assertEquals("Minh Anh", chipFrames.first())
-        assertEquals("Tối nay ăn gì? Em đang ở siêu thị nè", chipFrames.drop(1).joinToString(" "))
-        assertTrue(chipFrames.drop(1).all { it.length <= CapsuleLook.LIVE_CHIP_FRAME_CHARS })
+        assertEquals("✦ Minh Anh", chipFrames.first())
+        // Ribbon carries lookahead words into the native right-edge fade and finishes on the tail words.
+        assertTrue(chipFrames.any { it.startsWith("Tối nay") })
+        assertTrue(chipFrames.last().endsWith("thị nè"))
+        assertTrue(chipFrames.size in 4..CapsuleLook.MAX_RIBBON_FRAMES)
+        assertTrue(chipFrames.all { it.length <= CapsuleLook.RIBBON_WINDOW_CHARS })
     }
 
     @Test
@@ -151,23 +157,27 @@ class CapsuleLookTest {
     }
 
     @Test
-    fun headlinesKeepTheirBeginningInsteadOfOnlyTheirLastWords() {
-        // Build 98 showed only "báo mới" for this title.
-        assertEquals(listOf("Thông", "báo mới"), CapsuleLook.messageFrames("Thông báo mới", "", person = false))
-        assertEquals("Đơn hàng", CapsuleLook.messageFrames("Đơn hàng đã giao", "Mở xem", person = false).first())
+    fun headlinesKeepTheirBeginningAndSlideIntoTheBody() {
+        // Build 98 showed only "báo mới" for this title; ribbon starts right from the beginning.
+        assertEquals("Thông báo", CapsuleLook.messageFrames("Thông báo mới", "", person = false).first().take(9))
+        assertTrue(CapsuleLook.messageFrames("Đơn hàng đã giao", "Mở xem", person = false).first().startsWith("📦 Đã giao"))
         assertEquals(listOf("Messenger"), CapsuleLook.messageFrames("Messenger", "", person = false))
-        assertEquals(
-            listOf("💰 +500K", "VietinBank", "TK 1234", "+500.000đ"),
-            CapsuleLook.messageFrames("VietinBank", "TK 1234 +500.000đ", person = false),
-        )
-        assertEquals("Minh Anh", CapsuleLook.messageFrames("Nguyễn Minh Anh", "Alo", person = true).first())
+        val bank = CapsuleLook.messageFrames("VietinBank", "TK 1234 +500.000đ", person = false)
+        assertEquals("ılı +500K", bank.first())
+        assertTrue(bank[1].startsWith("VietinBank"))
+        assertEquals("✦ Minh Anh", CapsuleLook.messageFrames("Nguyễn Minh Anh", "Alo", person = true).first())
     }
 
     @Test
-    fun loginCodesAndMoneyComeFirst() {
-        assertEquals(listOf("🔑 OTP", "482913"), CapsuleLook.highlight("Ma OTP cua ban la 482913. Het han sau 5 phut"))
-        assertEquals(listOf("🔑 OTP", "5521"), CapsuleLook.highlight("Mã xác nhận: 5521"))
-        assertEquals(listOf("💰 +500K"), CapsuleLook.highlight("TK 1234 +500.000đ. SD 2.000.000đ"))
+    fun loginCodesAreGroupedWithMiddleDotAndMoneyShowsScaleBars() {
+        assertEquals("482·913", CapsuleLook.formatOtp("482913"))
+        assertEquals("55·21", CapsuleLook.formatOtp("5521"))
+        assertEquals("1234·5678", CapsuleLook.formatOtp("12345678"))
+        assertEquals(listOf("🔑 OTP", "482·913"), CapsuleLook.highlight("Ma OTP cua ban la 482913. Het han sau 5 phut"))
+        assertEquals(listOf("🔑 OTP", "55·21"), CapsuleLook.highlight("Mã xác nhận: 5521"))
+        assertEquals(listOf("ıı +50K"), CapsuleLook.highlight("TK 1234 +50.000đ"))
+        assertEquals(listOf("ılı +500K"), CapsuleLook.highlight("TK 1234 +500.000đ. SD 2.000.000đ"))
+        assertEquals(listOf("ılıl +5Tr"), CapsuleLook.highlight("TK 1234 +5.000.000đ"))
         assertEquals(listOf("-12,5Tr"), CapsuleLook.highlight("GD: -12,500,000VND"))
         assertEquals(listOf("+1,05Tr"), CapsuleLook.highlight("+1.050.000 VND"))
         assertEquals(listOf("+1.234.567"), CapsuleLook.highlight("+1.234.567đ"))
@@ -190,8 +200,46 @@ class CapsuleLookTest {
     }
 
     @Test
-    fun codesStayOnScreenLongerThanWords() {
-        assertTrue(CapsuleLook.chipFrameMs("482913") > CapsuleLook.chipFrameMs("Minh Anh"))
+    fun codesStayOnScreenLongerThanWordsAndRibbonGlidesAtSafeFps() {
+        assertTrue(CapsuleLook.chipFrameMs("482·913", index = 1, total = 5) >= 2_300L)
+        assertTrue(CapsuleLook.chipFrameMs("ılı +500K", index = 0, total = 4) >= 2_300L)
+        assertEquals(CapsuleLook.RIBBON_FRAME_MS, CapsuleLook.chipFrameMs("Tối nay ăn", index = 2, total = 6))
+        // Never exceed Android 17's 5 updates/sec notification rate limit (200 ms minimum).
+        assertTrue(CapsuleLook.RIBBON_FRAME_MS >= 280L)
+    }
+
+    @Test
+    fun detectsSmartStampsVoiceWaveformsComboBurstsAndCountdownHalo() {
+        // A2: Money in/out & delivery stamps
+        assertEquals(CapsuleLook.Stamp.MONEY_IN, CapsuleLook.detectStamp("VietinBank", "SD +500.000đ"))
+        assertEquals(CapsuleLook.Stamp.MONEY_OUT, CapsuleLook.detectStamp("VCB", "GD -250.000 VND"))
+        assertEquals(CapsuleLook.Stamp.OTP, CapsuleLook.detectStamp("Google", "Mã xác nhận: 482913"))
+        assertEquals(CapsuleLook.Stamp.DELIVERY, CapsuleLook.detectStamp("Shopee", "Tài xế đang giao tới bạn, còn 4 phút"))
+        assertEquals(68, CapsuleLook.deliveryProgress("Shopee", "Tài xế đang giao tới bạn, còn 4 phút"))
+        assertEquals(100, CapsuleLook.deliveryProgress("Shopee", "Đơn hàng đã giao thành công"))
+
+        // A2: Burst combo counter within 30s window
+        val tracker = CapsuleLook.ComboTracker(windowMs = 30_000L)
+        assertEquals(1, tracker.record("com.zing.zalo|Minh Anh", nowMs = 1_000L))
+        assertEquals(2, tracker.record("com.zing.zalo|Minh Anh", nowMs = 8_000L))
+        assertEquals(3, tracker.record("com.zing.zalo|Minh Anh", nowMs = 20_000L))
+        assertEquals(1, tracker.record("com.zing.zalo|Minh Anh", nowMs = 60_000L))
+        assertEquals("🔥 ×3 Minh", CapsuleLook.comboChip(count = 3, title = "Nguyễn Minh Anh", person = true, hidden = false))
+        assertEquals("⚡ ×5 Minh", CapsuleLook.comboChip(count = 5, title = "Nguyễn Minh Anh", person = true, hidden = false))
+        assertEquals("🔥 ×3 tin", CapsuleLook.comboChip(count = 3, title = "Zalo", person = false, hidden = true))
+
+        // A4: Live voice waveform frames
+        assertEquals(CapsuleLook.Stamp.VOICE, CapsuleLook.detectStamp("Minh Anh", "🎤 Thoại"))
+        assertEquals(CapsuleLook.Stamp.VOICE, CapsuleLook.detectStamp("Minh Anh", "Tin nhắn thoại (0:12)"))
+        val wave = CapsuleLook.messageFrames("Minh Anh", "Tin nhắn thoại (0:12)", person = true)
+        assertEquals("✦ Minh Anh", wave.first())
+        assertTrue(wave.drop(1).any { it.contains("ılılı") && it.contains("0:12") })
+        assertTrue(wave.drop(1).any { it.contains("lılıl") && it.contains("0:12") })
+
+        // A3: Countdown halo winds smoothly from full circle down to minimum visible arc
+        assertEquals(1.0f, CapsuleLook.haloFraction(leftMs = 10_000L, totalMs = 10_000L), 0.001f)
+        assertEquals(0.5f, CapsuleLook.haloFraction(leftMs = 5_000L, totalMs = 10_000L), 0.001f)
+        assertEquals(0.08f, CapsuleLook.haloFraction(leftMs = 0L, totalMs = 10_000L), 0.001f)
     }
 
     @Test

@@ -561,3 +561,10 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
 - **Bên phải ưu tiên điều có ích** (`messageFrames`): mã OTP, số tiền cộng/trừ, rồi người gửi, rồi nội dung. Mã và số tiền đứng 2,3 giây. Bật ẩn nội dung thì không hiện mã, số tiền.
 - Chưa xác nhận trên BRT-AN00.
 - Kiểm chứng: 35 test PASS, lint, `RESULT: ALL PASS` (`Magic-Capsule-Noti-v1.0.0-100.apk`, SHA-256 `9756945e…6cd345`). Đã gửi qua Telegram (ảnh 3468–3469, báo cáo 3470, APK 3471).
+
+## 2026-12-21 — 1.0.0 (con dấu thông minh A2, hào quang đếm ngược A3, sóng âm thoại & hành trình A4, băng chuyền mép mờ B2, bỏ số thứ tự bản dựng)
+- **A2 — Con dấu thông minh & Combo dồn tin**: tự nhận diện biến động số dư để vẽ huy hiệu mũi tên `↗` xanh ngọc (tiền vào) / `↘` đỏ hồng (tiền ra) kèm logo ngân hàng ở góc và cột mức tiền (`ıı` / `ılı` / `ılıl`); tự đếm chuỗi tin nhắn dồn trong 30 giây (`🔥 ×2..×4`, `⚡ ×5+`) kèm viền nhiệt độ cam/đỏ và nhãn góc `×N`; nhận diện trạng thái giao hàng / đặt xe (`📦 Đã giao`, `🛵 ~4 phút`, `🛵 Đang tới`).
+- **A3 — Vòng hào quang đếm ngược & OTP tách nhịp**: bao quanh logo ứng dụng bằng vành sáng màu thương hiệu riêng (`accent`) rút dần theo thời gian hiển thị còn lại kèm vệt ánh kim khi tin mới tới; tách nhịp mã OTP (`482·913`, `55·21`) dễ liếc đọc trong 1 giây.
+- **A4 — Sóng âm tin nhắn thoại & thanh hành trình `Notification.ProgressStyle`**: tin nhắn thoại chạy 4 nhịp sóng âm nhấp nhô (`ılılı` ↔ `lılıl`) đồng bộ vòng xung âm thanh bên trái; đơn giao hàng và tiến trình tải gắn `Notification.ProgressStyle` gốc của Android 16/17 (3 chặng màu + biểu tượng tiến trình, tự dự phòng an toàn nếu firmware không hỗ trợ).
+- **B2 — Băng chuyền trượt mép mờ (`ribbonWindows`)**: trượt cửa sổ 11 ký tự theo ranh giới từ tiếng Việt mỗi `320 ms` (~3.1 FPS, an toàn dưới trần 5 lần/giây của Android 17) để chữ trồi mượt từ lớp mờ mép phải gốc của MagicOS và dừng gọn ở cụm từ cuối.
+- **Bỏ hiển thị số thứ tự bản dựng**: bỏ hậu tố số thứ tự khỏi tên tệp xuất ra (`Magic-Capsule-Noti-v1.0.0.apk`), giao diện Giới thiệu / hộp thoại OTA (`Phiên bản 1.0.0`) và cấu hình CI; `versionCode` nội bộ vẫn tự tăng để cài đè liền mạch.

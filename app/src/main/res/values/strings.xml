@@ -52,7 +52,7 @@
     <string name="app_theme_light">Sáng</string>
     <string name="app_theme_dark">Tối</string>
 
-    <string name="about_version">Phiên bản %1$s (build %2$d)</string>
+    <string name="about_version">Phiên bản %1$s</string>
     <string name="about_notes_title">Giới thiệu &amp; Cập nhật</string>
     <string name="about_note_native">Thuần viên nang gốc của hệ thống (Magic Capsule / Live Update), không cần quyền vẽ đè hay Trợ năng.</string>
     <string name="about_note_tray">Phần phát nhạc và trình phát dùng hoàn toàn cơ chế media gốc của máy, không tạo trình phát trùng lặp.</string>
@@ -121,9 +121,9 @@
 
     <string name="look_section">Giao diện viên nang</string>
     <string name="look_rich">Giao diện mới</string>
-    <string name="look_rich_desc">Màu theo từng app, ảnh người gửi kèm logo nhỏ ở góc và vòng tiến trình.</string>
-    <string name="look_subtitles">Chạy nội dung thông báo trên đảo</string>
-    <string name="look_subtitles_desc">Hiện tên người gửi rồi chạy lần lượt từng cụm nội dung tin nhắn trên viên nang.</string>
+    <string name="look_rich_desc">Vòng hào quang đếm ngược theo màu từng app, con dấu tiền vào/ra, huy hiệu dồn tin, sóng âm thoại và hành trình đơn hàng.</string>
+    <string name="look_subtitles">Băng chuyền trượt nội dung trên đảo</string>
+    <string name="look_subtitles_desc">Ưu tiên mã OTP tách nhịp, số tiền rồi trượt mượt toàn bộ nội dung tin nhắn từ mép mờ bên phải.</string>
     <string name="look_experimental">Hiệu ứng HONOR thử nghiệm</string>
     <string name="look_experimental_desc">Đồng hồ cuộc gọi chạy trên viên nang hệ thống. Nếu viên nang biến mất, hãy tắt mục này.</string>
     <string name="look_try">Xem thử (hiện sau 3 giây):</string>
@@ -146,6 +146,6 @@
     <string name="capsule_diag_live_unknown">Live Update: không kiểm tra được</string>
 
     <string name="settings_messages">Thông báo ngắn</string>
-    <string name="demo_message_hint">Thông báo hiện icon ứng dụng lớn bên trái và chạy nội dung tin nhắn bên phải camera.</string>
+    <string name="demo_message_hint">Vòng hào quang màu app rút dần bên trái và băng chuyền chữ trượt mượt bên phải camera.</string>
     <string name="demo_live_hint">Cuộc gọi, hẹn giờ và tiến trình tải bám trên đảo tới khi kết thúc.</string>
 </resources>

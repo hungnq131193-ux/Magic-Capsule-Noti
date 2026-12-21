@@ -62,7 +62,8 @@ fun CapsuleDemo() {
     LaunchedEffect(kind, frames) {
         frameIdx = 0
         while (kind == 0 && frames.size > 1) {
-            delay(1_150)
+            val line = frames.getOrElse(frameIdx) { title }
+            delay(CapsuleLook.chipFrameMs(line, frameIdx, frames.size))
             frameIdx = (frameIdx + 1) % frames.size
         }
     }
@@ -108,8 +109,14 @@ fun CapsuleDemo() {
                 1 -> CapsulePolicy.clockText(callSec)
                 else -> "64%"
             }
+            val haloFraction = if (kind == 0 && frames.isNotEmpty()) {
+                val left = (frames.size - frameIdx).toLong()
+                CapsuleLook.haloFraction(left, frames.size.toLong())
+            } else {
+                1f
+            }
             AnimatedContent(kind, label = "demo_pill") { k ->
-                DemoPill(k, rightText)
+                DemoPill(k, rightText, haloFraction)
             }
         }
         Text(
@@ -131,7 +138,7 @@ fun CapsuleDemo() {
 }
 
 @Composable
-private fun DemoPill(kind: Int, rightText: String) {
+private fun DemoPill(kind: Int, rightText: String, haloFraction: Float = 1f) {
     Row(
         Modifier
             .width(214.dp)
@@ -143,18 +150,31 @@ private fun DemoPill(kind: Int, rightText: String) {
     ) {
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
             when (kind) {
-                0 -> Box(
-                    Modifier
-                        .size(24.dp)
-                        .background(Brush.linearGradient(listOf(Color(0xFF4296FF), Color(0xFF1F6FEB))), CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        painterResource(R.drawable.ic_kind_message),
-                        contentDescription = null,
-                        modifier = Modifier.size(14.dp),
-                        tint = Color.White,
-                    )
+                0 -> Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+                    Canvas(Modifier.size(24.dp)) {
+                        val stroke = 2.2.dp.toPx()
+                        drawArc(Color(0x3D4DA3FF), 0f, 360f, false, style = Stroke(stroke))
+                        drawArc(
+                            Color(0xFF4DA3FF),
+                            -90f,
+                            360f * haloFraction.coerceIn(0.08f, 1f),
+                            false,
+                            style = Stroke(stroke, cap = StrokeCap.Round),
+                        )
+                    }
+                    Box(
+                        Modifier
+                            .size(18.dp)
+                            .background(Brush.linearGradient(listOf(Color(0xFF4296FF), Color(0xFF1F6FEB))), CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.ic_kind_message),
+                            contentDescription = null,
+                            modifier = Modifier.size(11.dp),
+                            tint = Color.White,
+                        )
+                    }
                 }
                 1 -> Box(
                     Modifier

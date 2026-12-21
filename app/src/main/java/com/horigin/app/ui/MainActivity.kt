@@ -171,7 +171,7 @@ private fun AppContent(activity: Activity, resumeTick: Int) {
 private fun OtaDialogs(activity: Activity, state: OtaUpdater.UiState) {
     when (state) {
         is OtaUpdater.UiState.Available -> if (state.showDialog) {
-            val verLabel = if (state.info.buildCode > 0) "${state.info.version} (build ${state.info.buildCode})" else state.info.version
+            val verLabel = state.info.version
             AlertDialog(
                 onDismissRequest = OtaUpdater::dismissDialog,
                 title = { Text(stringResource(R.string.ota_dialog_title, verLabel)) },

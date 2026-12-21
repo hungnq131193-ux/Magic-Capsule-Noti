@@ -19,7 +19,11 @@ class OtaUpdaterTest {
         assertEquals(0, OtaUpdater.compareVersions("1.0.0", "v1.0.0-93"))
         assertEquals(1, OtaUpdater.compareVersions("1.1.0", "1.0.9"))
         assertEquals(93, OtaUpdater.parseBuildCodeFromApkName("Magic-Capsule-Noti-v1.0.0-93.apk"))
+        assertEquals(0, OtaUpdater.parseBuildCodeFromApkName("Magic-Capsule-Noti-v1.0.0.apk"))
         assertEquals(0, OtaUpdater.parseBuildCodeFromApkName("app-release.apk"))
+
+        // Clean APK naming without build suffix still upgrades cleanly across versions
+        assertTrue(OtaUpdater.isNewerRelease("1.0.0", 102, "1.0.1", 0))
 
         // Semantic upgrade 1.0.0 -> 1.0.1
         assertTrue(OtaUpdater.isNewerRelease("1.0.0", 92, "1.0.1", 93))

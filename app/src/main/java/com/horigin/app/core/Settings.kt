@@ -41,12 +41,10 @@ data class SettingsData(
     val capsuleHideText: Boolean = false,
     /** New look: app colours, avatars, progress ring and system clock. Off = plain 0.8.4 capsule. */
     val capsuleRich: Boolean = true,
-    /** Messages play as short lines (name, then text) instead of one cut-off line. */
+    /** Messages play as scrolling/subtitle text instead of only the sender name. */
     val capsuleSubtitles: Boolean = true,
     /** HONOR extras not yet confirmed on a phone: system clock, tinted card. */
     val capsuleExperimental: Boolean = false,
-    /** False = hide duplicate Prev/Play/Next buttons in the shade so only the phone's own media player shows. */
-    val mediaShadeActions: Boolean = false,
     /** Channels whose banner 0.8.5/0.8.6 turned off (`pkg|user|channel`); given back on connect. */
     val loweredChannels: Set<String> = emptySet(),
     /** 0 follow system, 1 light, 2 dark. */
@@ -56,7 +54,6 @@ data class SettingsData(
 private val Context.settingsStore: DataStore<Preferences> by preferencesDataStore("settings")
 
 object AppSettings {
-    // New v2 key so users upgrading from 0.8.0/0.8.1 (where capsule_enabled defaulted to false) start enabled.
     private val kCapsuleEnabled = booleanPreferencesKey("capsule_enabled_v2")
     private val kCapsuleAllApps = booleanPreferencesKey("capsule_all_apps")
     private val kCapsuleApps = stringSetPreferencesKey("capsule_apps")
@@ -70,11 +67,9 @@ object AppSettings {
     private val kCapsuleRich = booleanPreferencesKey("capsule_rich")
     private val kCapsuleSubtitles = booleanPreferencesKey("capsule_subtitles")
     private val kCapsuleExperimental = booleanPreferencesKey("capsule_experimental")
-    private val kMediaShadeActions = booleanPreferencesKey("media_shade_actions")
     private val kLoweredChannels = stringSetPreferencesKey("lowered_channels")
     private val kTheme = intPreferencesKey("theme")
 
-    // Single-threaded so edits are applied in the order they were requested.
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
     private lateinit var store: DataStore<Preferences>
     private val loaded = CompletableDeferred<Unit>()
@@ -116,9 +111,7 @@ object AppSettings {
         val d = SettingsData()
         val apps = p[kCapsuleApps] ?: d.capsuleApps
         val blocked = p[kCapsuleBlockedApps] ?: d.capsuleBlockedApps
-        // Preserve curated app lists when explicitly configured; default to All Apps on fresh installs.
         val defaultAllApps = apps.isEmpty()
-        // MagicOS 11 blocks HONOR-only CapsuleData (mode 1) for third-party apps; migrate saved 1 -> 0.
         val rawMode = (p[kCapsuleMode] ?: d.capsuleMode).coerceIn(0, 2)
         val safeMode = if (rawMode == 1) 0 else rawMode
         return SettingsData(
@@ -135,7 +128,6 @@ object AppSettings {
             capsuleRich = p[kCapsuleRich] ?: d.capsuleRich,
             capsuleSubtitles = p[kCapsuleSubtitles] ?: d.capsuleSubtitles,
             capsuleExperimental = p[kCapsuleExperimental] ?: d.capsuleExperimental,
-            mediaShadeActions = p[kMediaShadeActions] ?: d.mediaShadeActions,
             loweredChannels = p[kLoweredChannels] ?: d.loweredChannels,
             theme = (p[kTheme] ?: d.theme).coerceIn(0, 2),
         )
@@ -155,7 +147,6 @@ object AppSettings {
         p[kCapsuleRich] = s.capsuleRich
         p[kCapsuleSubtitles] = s.capsuleSubtitles
         p[kCapsuleExperimental] = s.capsuleExperimental
-        p[kMediaShadeActions] = s.mediaShadeActions
         p[kLoweredChannels] = s.loweredChannels
         p[kTheme] = s.theme
     }

@@ -1,6 +1,7 @@
 package com.horigin.app.ui.home
 
 import android.content.Intent
+import android.net.Uri
 import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -57,8 +58,9 @@ fun HomeScreen(
     val context = LocalContext.current
     val notifAccess = remember(resumeTick, listenerConnected) { PermissionChecker.hasNotificationAccess(context) }
     val postGranted = remember(resumeTick) { PermissionChecker.canPostNotifications(context) }
+    val overlayGranted = remember(resumeTick) { PermissionChecker.canDrawOverlays(context) }
 
-    Warnings(notifAccess, postGranted, listenerConnected, resumeTick, openPermissions)
+    Warnings(notifAccess, postGranted, overlayGranted, listenerConnected, resumeTick, openPermissions)
     CapsuleDemo()
 
     SectionCard {
@@ -96,7 +98,6 @@ fun HomeScreen(
             settings.capsuleMusicEnabled,
         ) { on ->
             AppSettings.edit(onSaved = { NotifListener.reconcileNow() }) { copy(capsuleMusicEnabled = on) }
-            // The setting is applied a moment later; take the capsule away now.
             if (!on) MediaCapsuleTracker.stopShowing(context)
         }
         KindRow(
@@ -115,11 +116,22 @@ fun HomeScreen(
 private fun Warnings(
     notifAccess: Boolean,
     postGranted: Boolean,
+    overlayGranted: Boolean,
     listenerConnected: Boolean,
     resumeTick: Int,
     openPermissions: () -> Unit,
 ) {
     val context = LocalContext.current
+    if (!overlayGranted) {
+        WarningCard(stringResource(R.string.home_no_overlay)) {
+            TextButton(onClick = {
+                OemIntents.startOrDetails(
+                    context,
+                    Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.fromParts("package", context.packageName, null)),
+                )
+            }) { Text(stringResource(R.string.home_grant_overlay)) }
+        }
+    }
     if (!notifAccess) {
         WarningCard(stringResource(R.string.home_no_notif_access)) {
             TextButton(onClick = openPermissions) { Text(stringResource(R.string.home_open_perms)) }
@@ -144,7 +156,6 @@ private fun Warnings(
         }
     }
 
-    // MagicOS freezes the app in the background; frozen, it gets notifications late (0.8.5-log1).
     var freezes by remember(resumeTick) { mutableStateOf(Diag.freezes(context)) }
     if (freezes.first > 0) {
         WarningCard(stringResource(R.string.freeze_warning, freezes.first, (freezes.second + 500) / 1000)) {

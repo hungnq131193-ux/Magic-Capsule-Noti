@@ -1,21 +1,22 @@
 package com.horigin.app.capsule
 
+import android.app.ActivityOptions
 import android.app.Notification
 import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Context
-import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.drawable.Icon
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSession
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.service.notification.StatusBarNotification
+import android.view.KeyEvent
 import androidx.core.graphics.drawable.toBitmap
 import androidx.core.os.BundleCompat
 import com.horigin.app.R
@@ -29,7 +30,7 @@ import kotlinx.coroutines.flow.StateFlow
 /**
  * Follows every app that plays sound through a [MediaSession] (music, films, radio, browsers) and
  * puts the current one on the capsule through [CapsuleMirror]. [MediaPanelActivity] shows the
- * player for the same [now] value when the capsule is tapped.
+ * player for the same [now] value on 1 tap.
  */
 object MediaCapsuleTracker {
     const val ACTION_PREV = "com.horigin.app.capsule.MEDIA_PREV"
@@ -40,12 +41,7 @@ object MediaCapsuleTracker {
     private const val PAUSE_KEEP_MS = 60_000L
     private const val COVER_PX = 384
     private const val FALLBACK_COLOR = 0xFF4DA3FF.toInt()
-
-    // Pure ASCII + WGL4 non-emoji, non-Dingbats glyphs (zero yellow emoji, zero missing-glyph tofu).
-    internal const val GLYPH_PREV = "|\u25C4"
-    internal const val GLYPH_PAUSE = "||"
-    internal const val GLYPH_PLAY = "\u25BA"
-    internal const val GLYPH_NEXT = "\u25BA|"
+    private const val VERIFY_CMD_DELAY_MS = 320L
 
     /** What the capsule and the player show. */
     class NowPlaying(
@@ -101,7 +97,6 @@ object MediaCapsuleTracker {
 
     private val sessionsListener = MediaSessionManager.OnActiveSessionsChangedListener { syncControllers(it) }
 
-    /** Logs each change of mind once; playback callbacks repeat the same answer many times. */
     private fun decide(text: String) {
         if (text == lastDecision) return
         lastDecision = text
@@ -183,8 +178,9 @@ object MediaCapsuleTracker {
         if (had) CapsuleMirror.hideMedia(context)
     }
 
-    /** Buttons of the notification. After a process restart the player has to be found again first. */
+    /** Buttons of the notification/receiver. After a process restart the player has to be found again first. */
     fun onTransportAction(context: Context, action: String?) {
+        appContext = context.applicationContext
         if (current == null) refresh(context)
         when (action) {
             ACTION_PREV -> previous()
@@ -193,24 +189,105 @@ object MediaCapsuleTracker {
         }
     }
 
-    fun previous() = control { skipToPrevious() }
-
-    fun next() = control { skipToNext() }
-
-    fun playPause() {
-        val liveState = current?.playbackState?.state
-        val playing = if (liveState != null && liveState != PlaybackState.STATE_NONE) {
-            CapsulePolicy.isMediaPlaying(liveState)
+    fun previous() = runOnMain {
+        val pkg = _now.value?.pkg
+        val c = resolveLiveController(pkg)
+        if (c != null) {
+            val actions = c.playbackState?.actions ?: 0L
+            val sent = runCatching { c.transportControls.skipToPrevious(); true }.getOrDefault(false)
+            if (!sent || (actions != 0L && (actions and PlaybackState.ACTION_SKIP_TO_PREVIOUS) == 0L)) {
+                dispatchMediaKey(c, KeyEvent.KEYCODE_MEDIA_PREVIOUS)
+            }
+            schedulePostCommandRefresh()
         } else {
-            _now.value?.playing == true
+            fireNotificationAction(pkg, slot = 0)
         }
-        control { if (playing) pause() else play() }
     }
 
-    fun seekTo(positionMs: Long) {
+    fun next() = runOnMain {
+        val pkg = _now.value?.pkg
+        val c = resolveLiveController(pkg)
+        if (c != null) {
+            val actions = c.playbackState?.actions ?: 0L
+            val sent = runCatching { c.transportControls.skipToNext(); true }.getOrDefault(false)
+            if (!sent || (actions != 0L && (actions and PlaybackState.ACTION_SKIP_TO_NEXT) == 0L)) {
+                dispatchMediaKey(c, KeyEvent.KEYCODE_MEDIA_NEXT)
+            }
+            schedulePostCommandRefresh()
+        } else {
+            fireNotificationAction(pkg, slot = 2)
+        }
+    }
+
+    fun playPause() = runOnMain {
+        val curNow = _now.value
+        val pkg = curNow?.pkg
+        val c = resolveLiveController(pkg)
+        val liveState = c?.playbackState?.state
+        val wasPlaying = if (liveState != null && liveState != PlaybackState.STATE_NONE) {
+            CapsulePolicy.isMediaPlaying(liveState)
+        } else {
+            curNow?.playing == true
+        }
+        val wantPlaying = !wasPlaying
+
+        // Optimistic immediate UI feedback (<16ms) so the Pause/Play icon and wave bars respond instantly.
+        if (curNow != null) {
+            val nowElapsed = SystemClock.elapsedRealtime()
+            val pos = CapsulePolicy.mediaPositionMs(
+                curNow.positionMs, curNow.positionAtMs, nowElapsed, curNow.speed, curNow.playing, curNow.durationMs,
+            )
+            _now.value = NowPlaying(
+                pkg = curNow.pkg,
+                app = curNow.app,
+                title = curNow.title,
+                artist = curNow.artist,
+                cover = curNow.cover,
+                logo = curNow.logo,
+                accent = curNow.accent,
+                openIntent = curNow.openIntent,
+                durationMs = curNow.durationMs,
+                playing = wantPlaying,
+                positionMs = pos,
+                positionAtMs = nowElapsed,
+                speed = curNow.speed,
+                canSeek = curNow.canSeek,
+            )
+        }
+
+        if (c != null) {
+            val sent = runCatching {
+                if (wasPlaying) c.transportControls.pause() else c.transportControls.play()
+                true
+            }.getOrDefault(false)
+            val keyCode = if (wasPlaying) KeyEvent.KEYCODE_MEDIA_PAUSE else KeyEvent.KEYCODE_MEDIA_PLAY
+            if (!sent) {
+                dispatchMediaKey(c, keyCode)
+            } else {
+                // Verify transition after 320ms; if the session ignored TransportControls, send idempotent PLAY/PAUSE key.
+                main.postDelayed({
+                    val latest = resolveLiveController(pkg)
+                    val st = latest?.playbackState?.state ?: PlaybackState.STATE_NONE
+                    val stillSame = (wasPlaying && CapsulePolicy.isMediaPlaying(st)) ||
+                        (!wasPlaying && (st == PlaybackState.STATE_PAUSED || st == PlaybackState.STATE_STOPPED))
+                    if (stillSame && latest != null) {
+                        if (!dispatchMediaKey(latest, keyCode)) {
+                            fireNotificationAction(pkg, slot = 1)
+                        }
+                    }
+                    appContext?.let(::reconcile)
+                }, VERIFY_CMD_DELAY_MS)
+            }
+        } else {
+            fireNotificationAction(pkg, slot = 1)
+        }
+    }
+
+    fun seekTo(positionMs: Long) = runOnMain {
         val target = positionMs.coerceAtLeast(0L)
-        _now.value?.let { cur ->
-            val bounded = if (cur.durationMs > 0L) target.coerceAtMost(cur.durationMs) else target
+        val cur = _now.value
+        val bounded = if (cur != null && cur.durationMs > 0L) target.coerceAtMost(cur.durationMs) else target
+        if (cur != null) {
             _now.value = NowPlaying(
                 pkg = cur.pkg,
                 app = cur.app,
@@ -228,30 +305,136 @@ object MediaCapsuleTracker {
                 canSeek = cur.canSeek,
             )
         }
-        control { seekTo(target) }
+        val c = resolveLiveController(cur?.pkg)
+        runCatching { c?.transportControls?.seekTo(bounded) }
+        schedulePostCommandRefresh()
     }
 
-    private fun control(block: MediaController.TransportControls.() -> Unit) {
+    private fun schedulePostCommandRefresh() {
+        main.postDelayed({ appContext?.let(::refresh) }, 260L)
+    }
+
+    /** Resolves a guaranteed-live MediaController, refreshing sessions & notification tokens if frozen/stale. */
+    private fun resolveLiveController(preferredPkg: String?): MediaController? {
+        val app = appContext ?: return current
+        harvestNotificationTokens(app)
+        val msm = manager ?: app.getSystemService(MediaSessionManager::class.java)?.also { manager = it }
+        val active = try {
+            msm?.getActiveSessions(ComponentName(app, NotifListener::class.java))
+        } catch (_: RuntimeException) {
+            null
+        }
+        if (!active.isNullOrEmpty()) {
+            for (c in active) {
+                if (c.packageName != app.packageName && c.sessionToken !in tracked) {
+                    register(c.sessionToken, c)
+                }
+            }
+            if (preferredPkg != null) {
+                active.firstOrNull { it.packageName == preferredPkg }?.let { fresh ->
+                    current = fresh
+                    return fresh
+                }
+            }
+        }
+        current?.let { cur ->
+            if (preferredPkg == null || cur.packageName == preferredPkg) {
+                // Re-wrap token into a fresh MediaController handle in case the old wrapper stalled across freeze.
+                return runCatching { MediaController(app, cur.sessionToken) }.getOrDefault(cur).also { current = it }
+            }
+        }
+        if (preferredPkg != null) {
+            extractToken(latestMediaNotifByPkg[preferredPkg]?.notification)?.let { tok ->
+                runCatching { MediaController(app, tok) }.getOrNull()?.let { fresh ->
+                    if (tok !in tracked) register(tok, fresh)
+                    current = fresh
+                    return fresh
+                }
+            }
+        }
+        return tracked.values.firstOrNull()?.controller?.also { current = it }
+    }
+
+    private fun dispatchMediaKey(controller: MediaController, keyCode: Int): Boolean = try {
+        val now = SystemClock.uptimeMillis()
+        val down = controller.dispatchMediaButtonEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0))
+        val up = controller.dispatchMediaButtonEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0))
+        DebugLog.log("Media", "keyEvent=$keyCode sent=${down || up}")
+        down || up
+    } catch (e: RuntimeException) {
+        DebugLog.log("Media", "keyEvent failed: ${e.javaClass.simpleName}")
+        false
+    }
+
+    /** Fires Prev (`slot = 0`), Play/Pause (`slot = 1`), or Next (`slot = 2`) on the source MediaStyle notification. */
+    private fun fireNotificationAction(pkg: String?, slot: Int) {
+        val app = appContext ?: return
+        val sbn = (if (pkg != null) latestMediaNotifByPkg[pkg] else null)
+            ?: NotifListener.activeNotificationsSnapshot().orEmpty().firstOrNull {
+                (pkg == null || it.packageName == pkg) &&
+                    (it.notification.extras.containsKey(Notification.EXTRA_MEDIA_SESSION) ||
+                        it.notification.category == Notification.CATEGORY_TRANSPORT)
+            }
+            ?: return
+        val n = sbn.notification ?: return
+        val actions = n.actions?.takeIf { it.isNotEmpty() } ?: return
+        val compact = n.extras?.getIntArray(Notification.EXTRA_COMPACT_ACTIONS)
+        val picked = when {
+            compact != null && compact.size >= 3 -> actions.getOrNull(compact[slot.coerceIn(0, 2)])
+            actions.size >= 5 -> actions.getOrNull(slot + 1)
+            else -> actions.getOrNull(slot)
+        } ?: actions.firstOrNull()
+        val pi = picked?.actionIntent ?: return
         try {
-            current?.transportControls?.block()
-        } catch (e: RuntimeException) {
-            DebugLog.log("Media", "control failed: ${e.javaClass.simpleName}")
+            if (Build.VERSION.SDK_INT >= 34) {
+                val mode = if (Build.VERSION.SDK_INT >= 36) {
+                    ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_ALWAYS
+                } else {
+                    ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
+                }
+                val opts = ActivityOptions.makeBasic().setPendingIntentBackgroundActivityStartMode(mode)
+                pi.send(app, 0, null, null, null, null, opts.toBundle())
+            } else {
+                pi.send()
+            }
+            DebugLog.log("Media", "fired source notif action slot=$slot")
+            schedulePostCommandRefresh()
+        } catch (e: Exception) {
+            DebugLog.log("Media", "notif action failed: ${e.javaClass.simpleName}")
         }
     }
 
-    /** Re-reads all active media sessions (settings changed, listener connected, player opened). */
-    fun refresh(context: Context) {
+    /** Re-reads all active media sessions and active media notifications. */
+    fun refresh(context: Context) = runOnMain {
         val app = context.applicationContext
         appContext = app
-        val msm = manager ?: app.getSystemService(MediaSessionManager::class.java) ?: return
+        harvestNotificationTokens(app)
+        val msm = manager ?: app.getSystemService(MediaSessionManager::class.java)
         manager = msm
         val list = try {
-            msm.getActiveSessions(ComponentName(app, NotifListener::class.java))
+            msm?.getActiveSessions(ComponentName(app, NotifListener::class.java))
         } catch (e: RuntimeException) {
             DebugLog.log("Media", "getActiveSessions failed: ${e.javaClass.simpleName}")
             null
         }
         if (list != null) syncControllers(list) else reconcile(app)
+    }
+
+    private fun harvestNotificationTokens(app: Context) {
+        for (sbn in NotifListener.activeNotificationsSnapshot().orEmpty()) {
+            if (sbn.packageName == app.packageName) continue
+            val n = sbn.notification ?: continue
+            if (n.extras.containsKey(Notification.EXTRA_MEDIA_SESSION) || n.category == Notification.CATEGORY_TRANSPORT) {
+                latestMediaNotifByPkg[sbn.packageName] = sbn
+                val token = extractToken(n)
+                if (token != null && token !in tracked) {
+                    runCatching {
+                        val c = MediaController(app, token)
+                        if (c.packageName != app.packageName) register(token, c)
+                    }
+                }
+            }
+        }
     }
 
     /** Hook when a `MediaStyle` or `CATEGORY_TRANSPORT` notification arrives in [NotifListener]. */
@@ -262,13 +445,8 @@ object MediaCapsuleTracker {
         val n = sbn.notification ?: return
         latestMediaNotifByPkg[sbn.packageName] = sbn
         DebugLog.log("Media", "card ${cardOf(sbn)}")
-        // Some players put the picture only on their card, and only after the song has started.
         if (current?.packageName == sbn.packageName && song?.cover == null) song = null
-        val token = try {
-            BundleCompat.getParcelable(n.extras, Notification.EXTRA_MEDIA_SESSION, MediaSession.Token::class.java)
-        } catch (_: RuntimeException) {
-            null
-        }
+        val token = extractToken(n)
         if (token != null && token !in tracked) {
             try {
                 val controller = MediaController(app, token)
@@ -279,11 +457,21 @@ object MediaCapsuleTracker {
         reconcile(app)
     }
 
+    private fun extractToken(n: Notification?): MediaSession.Token? {
+        val extras = n?.extras ?: return null
+        return try {
+            BundleCompat.getParcelable(extras, Notification.EXTRA_MEDIA_SESSION, MediaSession.Token::class.java)
+        } catch (_: RuntimeException) {
+            null
+        }
+    }
+
     private fun syncControllers(controllers: List<MediaController>?) {
         val app = appContext ?: return
         val external = controllers.orEmpty().filter { it.packageName != app.packageName }
+        val notifTokens = latestMediaNotifByPkg.values.mapNotNullTo(HashSet()) { extractToken(it.notification) }
         val live = external.mapTo(HashSet()) { it.sessionToken }
-        val gone = tracked.keys.filter { it !in live }
+        val gone = tracked.keys.filter { it !in live && it !in notifTokens }
         gone.forEach { tracked.remove(it)?.let(::unregister) }
         external.forEach { if (it.sessionToken !in tracked) register(it.sessionToken, it) }
         reconcile(app)
@@ -342,7 +530,6 @@ object MediaCapsuleTracker {
             drop(context)
             return
         }
-        // A short gap (buffering, next track) keeps showing what was there before.
         val playing = when {
             pick !== mine || CapsulePolicy.isMediaPlaying(mineState) -> true
             mineState == PlaybackState.STATE_PAUSED -> false
@@ -387,44 +574,15 @@ object MediaCapsuleTracker {
         }
 
         val s = AppSettings.state.value
-        val hash = listOf(pkg, next.title, next.artist, next.accent, next.cover != null, playing, s.mediaShadeActions, s.capsuleRich).hashCode()
+        val overlayReady = com.horigin.app.overlay.BlackIsland.usable(context, s)
+        val hash = listOf(pkg, next.title, next.artist, next.accent, next.cover != null, playing, s.capsuleRich, overlayReady).hashCode()
         if (hash == capsuleHash) return
         capsuleHash = hash
-        decide("capsule for $pkg playing=$playing cover=${next.cover != null}")
-        val actions = if (s.mediaShadeActions) {
-            listOf(
-                buildAction(context, R.drawable.ic_media_prev, GLYPH_PREV, ACTION_PREV, 1, primary = false, semantic = 0),
-                if (playing) {
-                    buildAction(
-                        context,
-                        R.drawable.ic_media_pause,
-                        GLYPH_PAUSE,
-                        ACTION_PLAY_PAUSE,
-                        2,
-                        primary = true,
-                        semantic = if (android.os.Build.VERSION.SDK_INT >= 37) Notification.Action.SEMANTIC_ACTION_PAUSE else 0,
-                    )
-                } else {
-                    buildAction(
-                        context,
-                        R.drawable.ic_media_play,
-                        GLYPH_PLAY,
-                        ACTION_PLAY_PAUSE,
-                        2,
-                        primary = true,
-                        semantic = if (android.os.Build.VERSION.SDK_INT >= 37) Notification.Action.SEMANTIC_ACTION_PLAY else 0,
-                    )
-                },
-                buildAction(context, R.drawable.ic_media_next, GLYPH_NEXT, ACTION_NEXT, 3, primary = false, semantic = 0),
-            )
-        } else {
-            emptyList()
-        }
+        decide("capsule for $pkg playing=$playing cover=${next.cover != null} overlay=$overlayReady")
         CapsuleMirror.showMedia(
             context = context,
             media = next,
-            actions = actions,
-            // The system clears a paused capsule by itself if this process is frozen or killed.
+            actions = emptyList(),
             holdMs = if (playing) null else PAUSE_KEEP_MS,
         )
     }
@@ -475,42 +633,15 @@ object MediaCapsuleTracker {
         )
     }
 
-    private fun buildAction(
-        context: Context,
-        icon: Int,
-        glyph: String,
-        action: String,
-        requestCode: Int,
-        primary: Boolean,
-        semantic: Int,
-    ): Notification.Action {
-        val builder = Notification.Action.Builder(
-            Icon.createWithResource(context, icon),
-            glyph,
-            PendingIntent.getBroadcast(
-                context,
-                requestCode,
-                Intent(context, MediaActionReceiver::class.java).setAction(action),
-                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-            ),
-        )
-        if (semantic != 0) runCatching { builder.setSemanticAction(semantic) }
-        if (android.os.Build.VERSION.SDK_INT >= 37) {
-            runCatching {
-                builder.setStyleHint(Notification.Action.STYLE_ICON_ONLY)
-                builder.setEmphasisHint(
-                    if (primary) Notification.Action.EMPHASIS_PRIMARY else Notification.Action.EMPHASIS_SECONDARY,
-                )
-            }
-        }
-        return builder.build()
-    }
-
     private fun metaText(meta: MediaMetadata?, key: String): String = meta?.getText(key)?.toString().orEmpty().trim()
 
     private fun metaBitmap(meta: MediaMetadata?, key: String): Bitmap? = try {
         meta?.getBitmap(key)
     } catch (_: RuntimeException) {
         null
+    }
+
+    private inline fun runOnMain(crossinline block: () -> Unit) {
+        if (Looper.myLooper() == Looper.getMainLooper()) block() else main.post { block() }
     }
 }

@@ -94,13 +94,33 @@ class CapsuleLookTest {
 
     @Test
     fun formatsMediaChipWithSoundWavesAndPausedBars() {
-        assertEquals("\u0131l\u0131 Lưu Niên", CapsuleLook.mediaChip("Lưu Niên", playing = true, waveFrame = 0))
-        assertEquals("\u0131|l Nơi Này", CapsuleLook.mediaChip("Nơi Này Có Anh", playing = true, waveFrame = 1))
-        assertEquals("l|\u0131 Lạc Trôi", CapsuleLook.mediaChip("Lạc Trôi", playing = true, waveFrame = 2))
-        assertEquals("\u0131l\u0131 Despaci…", CapsuleLook.mediaChip("Despacitooo", playing = true, waveFrame = 3))
-        assertEquals("|| Nơi Này", CapsuleLook.mediaChip("Nơi Này Có Anh", playing = false, waveFrame = 1))
+        assertEquals("\u0131l\u0131 Lưu", CapsuleLook.mediaChip("Lưu Niên", playing = true, waveFrame = 0))
+        assertEquals("\u0131|l Nơi", CapsuleLook.mediaChip("Nơi Này Có Anh", playing = true, waveFrame = 1))
+        assertEquals("l|\u0131 Lạc", CapsuleLook.mediaChip("Lạc Trôi", playing = true, waveFrame = 2))
+        assertEquals("\u0131l\u0131 Desp…", CapsuleLook.mediaChip("Despacitooo", playing = true, waveFrame = 3))
+        assertEquals("|| Nơi", CapsuleLook.mediaChip("Nơi Này Có Anh", playing = false, waveFrame = 1))
         assertEquals("\u0131l\u0131", CapsuleLook.mediaChip("   ", playing = true, waveFrame = 0))
         assertEquals("||", CapsuleLook.mediaChip("", playing = false))
+    }
+
+    @Test
+    fun marqueeMessageAndLiveChipFramesShowNotificationContent() {
+        assertEquals(
+            "Tối nay ăn gì? Em đang ở siêu thị nè",
+            CapsuleLook.marqueeMessage("Zalo", "Minh Anh", "Tối nay ăn gì? Em đang ở siêu thị nè"),
+        )
+        assertEquals(
+            "Nhóm gia đình · Lan: Mọi người về ăn cơm",
+            CapsuleLook.marqueeMessage("Zalo", "Nhóm gia đình · Lan", "Mọi người về ăn cơm"),
+        )
+        assertEquals(
+            "Đơn hàng đang giao",
+            CapsuleLook.marqueeMessage("Shopee", "Shopee", "Đơn hàng đang giao"),
+        )
+        val chipFrames = CapsuleLook.liveChipFrames("Minh Anh", "Tối nay ăn gì? Em đang ở siêu thị nè")
+        assertEquals("Minh Anh", chipFrames.first())
+        assertTrue(chipFrames.size > 2)
+        assertTrue(chipFrames.drop(1).all { it.length <= 7 })
     }
 
     @Test

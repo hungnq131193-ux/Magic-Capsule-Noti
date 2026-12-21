@@ -3,6 +3,7 @@ package com.horigin.app.ui.home
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -43,7 +44,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.horigin.app.R
-import com.horigin.app.capsule.CapsuleLook
 import com.horigin.app.ui.common.PlayerCard
 import com.horigin.app.ui.common.SectionCard
 import com.horigin.app.ui.common.Segments
@@ -53,7 +53,7 @@ import kotlinx.coroutines.delay
 private const val DEMO_LENGTH_MS = 214_000L
 private val DemoAccent = Color(0xFFFF8A4C)
 
-/** Interactive top-of-phone preview matching the real native status-bar Magic Capsule & expanded player. */
+/** Interactive top-of-phone preview matching the real on-screen black Magic Capsule 1:1. */
 @Composable
 fun CapsuleDemo() {
     var kind by rememberSaveable { mutableIntStateOf(1) }
@@ -143,18 +143,39 @@ fun CapsuleDemo() {
 private fun DemoPill(kind: Int, playing: Boolean, onTap: () -> Unit) {
     Row(
         Modifier
-            .width(236.dp)
+            .width(if (kind == 1) 236.dp else 258.dp)
             .clip(CircleShape)
             .background(Color.Black)
             .border(0.8.dp, Color.White.copy(alpha = 0.14f), CircleShape)
             .clickable(onClick = onTap)
-            .padding(horizontal = 6.dp, vertical = 5.dp),
+            .padding(start = 6.dp, top = 5.dp, bottom = 5.dp, end = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-            if (kind == 1) {
+        if (kind == 1) {
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                 DemoAlbumWithAppBadge()
-            } else {
+            }
+            CameraDot()
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Waves(playing, DemoAccent, 14.dp)
+                    Text(
+                        stringResource(R.string.demo_song),
+                        Modifier
+                            .weight(1f, fill = false)
+                            .basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 800, velocity = 34.dp),
+                        color = Color.White,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                    )
+                }
+            }
+        } else {
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     Modifier
                         .size(30.dp)
@@ -169,46 +190,45 @@ private fun DemoPill(kind: Int, playing: Boolean, onTap: () -> Unit) {
                         tint = Color.White,
                     )
                 }
-            }
-        }
-        // Front camera punch-hole lens in the center of the native Magic Capsule.
-        Box(
-            Modifier
-                .size(15.dp)
-                .background(Color(0xFF0C0E12), CircleShape)
-                .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape),
-        )
-        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-            if (kind == 1) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    Waves(playing, DemoAccent, 14.dp)
-                    Text(
-                        CapsuleLook.shortSong(stringResource(R.string.demo_song), 8),
-                        color = Color.White,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            } else {
+                Spacer(Modifier.width(6.dp))
                 Text(
-                    stringResource(R.string.demo_message_text),
-                    color = Color(0xFFD0D6E0),
+                    stringResource(R.string.capsule_test_title),
+                    color = Color.White,
                     fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            CameraDot()
+            Spacer(Modifier.width(8.dp))
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                Text(
+                    stringResource(R.string.capsule_test_text),
+                    Modifier
+                        .fillMaxWidth()
+                        .basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 300, velocity = 42.dp),
+                    color = Color(0xFFE6ECF5),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                )
+            }
         }
-        Spacer(Modifier.width(4.dp))
     }
 }
 
-/** Album cover circle + bottom-right app icon badge, matching `CapsuleArt.avatarWithBadge` on the real island. */
+@Composable
+private fun CameraDot() {
+    Box(
+        Modifier
+            .size(15.dp)
+            .background(Color(0xFF0C0E12), CircleShape)
+            .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape),
+    )
+}
+
+/** Album cover circle + bottom-right app icon badge, matching `CapsuleArt.avatarWithBadge` 1:1. */
 @Composable
 private fun DemoAlbumWithAppBadge() {
     Box(Modifier.size(31.dp)) {

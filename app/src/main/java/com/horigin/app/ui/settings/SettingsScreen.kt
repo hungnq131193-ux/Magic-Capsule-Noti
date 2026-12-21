@@ -108,13 +108,6 @@ private fun LookCard(settings: SettingsData) {
                 AppSettings.edit(onSaved = { CapsuleMirror.onLookChanged(appContext) }) { copy(capsuleExperimental = it) }
             }
         }
-        SettingSwitch(
-            title = stringResource(R.string.media_shade_actions),
-            description = stringResource(R.string.media_shade_actions_desc),
-            checked = settings.mediaShadeActions,
-        ) {
-            AppSettings.edit(onSaved = { CapsuleMirror.onLookChanged(appContext) }) { copy(mediaShadeActions = it) }
-        }
         HorizontalDivider(Modifier.padding(vertical = 8.dp))
         Hint(stringResource(R.string.look_try))
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {

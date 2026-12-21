@@ -20,7 +20,8 @@ object CapsuleLook {
     const val MIN_LUMINANCE = 0.18
 
     private const val CHIP_CHARS = 8
-    private const val MEDIA_CHIP_SONG_CHARS = 8
+    private const val LIVE_CHIP_FRAME_CHARS = 7
+    private const val MEDIA_CHIP_SONG_CHARS = 5
 
     /** Crisp vertical equalizer wave bars built from core Latin stems (100% present, never emoji/tofu). */
     val WAVE_FRAMES: List<String> = listOf("\u0131l\u0131", "\u0131|l", "l|\u0131", "\u0131l\u0131")
@@ -65,11 +66,48 @@ object CapsuleLook {
         return if (space > 0) title.substring(0, space) else safeTake(title, maxChars - 1) + "…"
     }
 
-    /** Right-side status-bar chip text for media: sound-wave equalizer bars (or `||` paused) + song start. */
+    /** Right-side status-bar chip text for media fallback: sound-wave equalizer bars (or `||` paused) + song start. */
     fun mediaChip(rawTitle: String, playing: Boolean, waveFrame: Int = 0): String {
         val prefix = if (playing) WAVE_FRAMES[waveFrame.mod(WAVE_FRAMES.size)] else "||"
         val song = shortSong(rawTitle, MEDIA_CHIP_SONG_CHARS)
         return if (song.isEmpty()) prefix else "$prefix $song"
+    }
+
+    /** Full horizontal marquee text shown on the right wing of the black island for notifications. */
+    fun marqueeMessage(app: String, title: String, body: String): String {
+        val cleanApp = collapse(app)
+        val cleanTitle = collapse(title)
+        val cleanBody = collapse(body)
+        return when {
+            cleanBody.isEmpty() -> cleanTitle.ifEmpty { cleanApp }
+            cleanTitle.isEmpty() || cleanTitle == cleanApp || cleanBody == cleanTitle -> cleanBody
+            cleanTitle != shortName(cleanTitle) -> "$cleanTitle: $cleanBody"
+            else -> cleanBody
+        }
+    }
+
+    /** Compact 7-char frames so Android 16/17 fallback LiveUpdate status-bar chips step through the full message. */
+    fun liveChipFrames(title: String, body: String): List<String> {
+        val name = shortName(title)
+        val text = collapse(body)
+        if (text.isEmpty() || text == collapse(title)) return listOf(name)
+        val pieces = ArrayList<String>()
+        var rest = text
+        while (rest.isNotEmpty() && pieces.size < 8) {
+            if (rest.length <= LIVE_CHIP_FRAME_CHARS) {
+                pieces += rest
+                rest = ""
+                break
+            }
+            val space = rest.lastIndexOf(' ', LIVE_CHIP_FRAME_CHARS)
+            val piece = if (space > 0) rest.substring(0, space) else safeTake(rest, LIVE_CHIP_FRAME_CHARS)
+            pieces += piece
+            rest = rest.substring(piece.length).trimStart()
+        }
+        if (rest.isNotEmpty()) {
+            pieces[pieces.lastIndex] = safeTake(pieces.last(), LIVE_CHIP_FRAME_CHARS - 1).trimEnd() + "…"
+        }
+        return if (name.isEmpty()) pieces else listOf(name) + pieces
     }
 
     /** The name, then the message in whole-word pieces, like film subtitles. */

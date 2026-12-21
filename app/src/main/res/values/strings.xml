@@ -9,14 +9,16 @@
 
     <string name="home_running">Đang chạy</string>
     <string name="home_stopped">Đã tắt</string>
+    <string name="home_no_overlay">Bật quyền “Hiển thị trên ứng dụng khác” để đảo đen hiện đủ sóng nhạc màu + ảnh bìa lớn giống hệt hình mẫu, chạm 1 lần mở ngay trình phát (không qua thẻ phụ) và chạy chữ ngang khi có thông báo mới.</string>
+    <string name="home_grant_overlay">Bật quyền Đảo 1 chạm</string>
     <string name="home_no_notif_access">Thiếu quyền Truy cập thông báo nên Magic Capsule chưa thể nhận thông báo từ ứng dụng khác.</string>
     <string name="home_listener_disconnected">Trình nghe thông báo chưa kết nối với hệ thống (thường gặp sau khi cài đè bản mới). Bấm “Kết nối lại”; nếu vẫn chưa lên, mở cài đặt tắt rồi bật lại quyền của Magic Capsule Noti một lần.</string>
     <string name="home_reconnect">Kết nối lại</string>
     <string name="home_open_listener_settings">Mở Truy cập thông báo</string>
-    <string name="home_no_post_notif">Thiếu quyền Đăng thông báo nên Magic Capsule Noti chưa thể hiển thị viên nang.</string>
+    <string name="home_no_post_notif">Thiếu quyền Đăng thông báo nên Magic Capsule Noti chưa thể hiển thị viên nang dự phòng.</string>
     <string name="home_open_perms">Mở trang Quyền</string>
 
-    <string name="perm_intro">Chỉ cần các quyền tối thiểu dưới đây để đưa thông báo và nhạc lên đảo. Trạng thái tự cập nhật khi bạn quay lại ứng dụng.</string>
+    <string name="perm_intro">Cấp đủ các quyền dưới đây để đảo đen hoạt động chuẩn mẫu, chạm 1 lần mở ngay trình phát và chạy chữ ngang mượt mà.</string>
     <string name="perm_open">Mở</string>
     <string name="perm_granted">✅ Đã cấp</string>
     <string name="perm_missing">❌ Chưa cấp</string>
@@ -26,12 +28,14 @@
     <string name="perm_notif_restricted">Nếu công tắc bị mờ: mở Thông tin ứng dụng → nút ⋮ ở góc trên → “Cho phép cài đặt bị hạn chế”, rồi quay lại bật quyền.</string>
     <string name="perm_open_app_info">Thông tin ứng dụng</string>
     <string name="perm_post">2. Quyền đăng thông báo</string>
-    <string name="perm_post_desc">Cho phép Magic Capsule Noti đăng viên nang im lặng lên thanh trạng thái.</string>
-    <string name="perm_system_capsule">3. Magic Capsule &amp; Live Update của máy</string>
-    <string name="perm_system_capsule_desc">Bật Magic Capsule trong Cài đặt → Thông báo &amp; thanh trạng thái, và cho phép Live Update cho Magic Capsule Noti trên Android 16 trở lên.</string>
-    <string name="perm_battery">4. Bỏ tối ưu hóa pin</string>
+    <string name="perm_post_desc">Dùng làm viên nang dự phòng khi chưa cấp quyền hiển thị trên ứng dụng khác.</string>
+    <string name="perm_overlay">3. Hiển thị trên ứng dụng khác</string>
+    <string name="perm_overlay_desc">Vẽ đảo đen chuẩn hình mẫu (ảnh bìa lớn + sóng nhạc màu + chữ thông báo chạy ngang), chạm 1 lần mở thẳng trình phát và không tạo thông báo thừa trong thanh kéo xuống.</string>
+    <string name="perm_system_capsule">4. Magic Capsule &amp; Live Update của máy</string>
+    <string name="perm_system_capsule_desc">Dự phòng khi tắt quyền số 3: bật Magic Capsule trong Cài đặt → Thông báo &amp; thanh trạng thái và cho phép Live Update.</string>
+    <string name="perm_battery">5. Bỏ tối ưu hóa pin</string>
     <string name="perm_battery_desc">Giữ trình nghe thông báo không bị hệ thống đóng khi chạy nền.</string>
-    <string name="perm_autostart">5. Tự khởi chạy / chạy nền</string>
+    <string name="perm_autostart">6. Tự khởi chạy / chạy nền</string>
     <string name="perm_autostart_desc">Trên MagicOS (Quản lý khởi chạy ứng dụng), hãy chuyển Magic Capsule Noti sang Quản lý thủ công và bật Tự khởi chạy + Chạy nền.</string>
     <string name="perm_lock_title">Khóa ứng dụng trong đa nhiệm</string>
     <string name="perm_lock_desc">Mở màn hình đa nhiệm, kéo thẻ Magic Capsule Noti xuống (hoặc chạm biểu tượng ở góc thẻ) để hiện ổ khóa, tránh bị dọn khi xóa tất cả.</string>
@@ -54,8 +58,8 @@
 
     <string name="about_version">Phiên bản %1$s (build %2$d)</string>
     <string name="about_notes_title">Giới thiệu &amp; Cập nhật</string>
-    <string name="about_note_native">Dùng viên nang gốc của hệ thống (Magic Capsule / Live Update), không cần quyền vẽ đè hay Trợ năng.</string>
-    <string name="about_note_tray">Khi phát nhạc, khay thông báo chỉ giữ 1 trình phát gốc của máy; nhạc tạm dừng quá 1 phút viên nang tự ẩn.</string>
+    <string name="about_note_native">Đảo đen đồng bộ 1:1 với hình mẫu, chạm 1 lần mở thẳng trình phát, thông báo chạy chữ ngang, không dùng Trợ năng và không phát sinh thông báo chạy nền.</string>
+    <string name="about_note_tray">Thanh thông báo chỉ giữ 1 trình phát gốc của máy; nhạc tạm dừng quá 1 phút viên nang tự ẩn.</string>
     <string name="about_note_privacy">Kết nối mạng chỉ dùng để kiểm tra và tải bản cập nhật OTA từ GitHub. Nội dung thông báo và tên bài hát không bao giờ được lưu hay gửi đi đâu.</string>
 
     <string name="ota_check">Kiểm tra cập nhật từ GitHub</string>
@@ -73,7 +77,7 @@
     <string name="ota_cancel">Hủy</string>
 
     <string name="capsule_enable">Bật Magic Capsule Noti</string>
-    <string name="capsule_enable_desc">Đưa thông báo và âm thanh lên đảo. Bật tắt nhanh bằng ô Magic Capsule Noti ở Trung tâm điều khiển.</string>
+    <string name="capsule_enable_desc">Đưa thông báo chạy ngang và trình phát 1 chạm lên đảo. Bật tắt nhanh bằng ô ở Trung tâm điều khiển.</string>
     <string name="capsule_app_scope_title">Phạm vi ứng dụng</string>
     <string name="capsule_all_apps">Tất cả ứng dụng</string>
     <string name="capsule_per_app_mode">Chỉ app đã chọn</string>
@@ -85,10 +89,10 @@
 
     <string name="capsule_events_section">Nội dung lên viên nang</string>
     <string name="capsule_short_enable">Thông báo</string>
-    <string name="capsule_short_desc">Chỉ hiện viên nang. Chạm là mở ứng dụng. Biểu ngữ vẫn theo cài đặt của máy.</string>
+    <string name="capsule_short_desc">Chạy ngang nội dung tin mới trên đảo. Chạm là mở ứng dụng. Biểu ngữ theo cài đặt máy.</string>
     <string name="capsule_seconds">Mỗi tin hiện %1$d giây</string>
     <string name="capsule_music_enable">Âm thanh</string>
-    <string name="capsule_music_desc">Nhạc, phim, radio, video. Chạm viên nang để mở trình phát.</string>
+    <string name="capsule_music_desc">Hiện ảnh bìa + sóng nhạc màu; chạm 1 lần mở thẳng trình phát nổi.</string>
     <string name="capsule_music_playing">Đang phát nhạc</string>
     <string name="capsule_media_prev">Bài trước</string>
     <string name="capsule_media_pause">Tạm dừng</string>
@@ -128,19 +132,18 @@
 
     <string name="look_section">Giao diện viên nang</string>
     <string name="look_rich">Giao diện mới</string>
-    <string name="look_rich_desc">Màu theo từng app, ảnh bìa/người gửi kèm logo nhỏ ở góc và vòng tiến trình.</string>
-    <string name="look_subtitles">Tin nhắn chạy như phụ đề</string>
-    <string name="look_subtitles_desc">Hiện tên rồi từng cụm nội dung để đọc hết tin ngay trên viên nang.</string>
+    <string name="look_rich_desc">Màu sóng nhạc theo bài hát/app, ảnh bìa &amp; người gửi kèm logo nhỏ ở góc và vòng tiến trình.</string>
+    <string name="look_subtitles">Chạy nội dung thông báo trên đảo</string>
+    <string name="look_subtitles_desc">Chạy ngang toàn bộ nội dung tin nhắn trên đảo (hoặc tách từng cụm chữ ở chế độ dự phòng).</string>
     <string name="look_experimental">Hiệu ứng HONOR thử nghiệm</string>
-    <string name="look_experimental_desc">Đồng hồ cuộc gọi chạy trên viên nang hệ thống. Nếu viên nang biến mất, hãy tắt mục này.</string>
-    <string name="media_shade_actions">Thêm nút điều khiển phụ trong khay thông báo</string>
-    <string name="media_shade_actions_desc">Mặc định tắt để kéo thanh thông báo chỉ hiện 1 trình phát của máy. Chạm viên nang vẫn mở trình phát nổi.</string>
+    <string name="look_experimental_desc">Đồng hồ cuộc gọi chạy trên viên nang dự phòng. Nếu viên nang biến mất, hãy tắt mục này.</string>
     <string name="look_try">Xem thử (hiện sau 3 giây):</string>
     <string name="look_try_hint">Về màn hình chính để xem đảo</string>
     <string name="look_try_message">Tin nhắn</string>
     <string name="look_try_call">Cuộc gọi</string>
     <string name="look_try_progress">Tải xuống</string>
 
+    <string name="capsule_diag_overlay_ok">Đảo đen 1 chạm: đã hiển thị trực tiếp trên đỉnh màn hình</string>
     <string name="capsule_diag_no_post">Chưa cấp quyền đăng thông báo cho Magic Capsule Noti.</string>
     <string name="capsule_diag_notify_failed">Hệ thống từ chối đăng thông báo (%1$s).</string>
     <string name="capsule_diag_honor_off">HONOR: không dùng (chế độ chỉ Live Update)</string>
@@ -159,10 +162,9 @@
     <string name="player_open_app">Mở ứng dụng đang phát</string>
     <string name="demo_message">Thông báo</string>
     <string name="demo_audio">Âm thanh</string>
-    <string name="demo_message_text">Về chưa?</string>
     <string name="demo_song">Chiều Hồ Tây</string>
     <string name="demo_artist">Bản nhạc minh họa</string>
-    <string name="demo_message_hint">Thông báo chỉ hiện viên nang, không bung ra.</string>
-    <string name="demo_audio_hint">Chạm viên nang ở trên để mở trình phát.</string>
-    <string name="demo_audio_open_hint">Vuốt lên hoặc chạm ra ngoài để thu lại.</string>
+    <string name="demo_message_hint">Thông báo mới tự chạy ngang toàn bộ nội dung, chạm là mở app.</string>
+    <string name="demo_audio_hint">Chạm 1 lần vào viên nang ở trên để mở ngay trình phát.</string>
+    <string name="demo_audio_open_hint">Vuốt lên thanh gạch dưới hoặc chạm ra ngoài để thu lại.</string>
 </resources>

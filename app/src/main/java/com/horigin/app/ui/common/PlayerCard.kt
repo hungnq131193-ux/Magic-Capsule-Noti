@@ -10,6 +10,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,6 +42,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -57,7 +61,7 @@ private val Soft = Color(0xFFB4BCC8)
 
 /**
  * The expanded media island player: matches the native black Magic Capsule aesthetic with subtle
- * album-accent tinting and crisp icon-only transport controls.
+ * album-accent tinting and unobstructed, tactile icon-only transport controls.
  */
 @Composable
 fun PlayerCard(
@@ -76,102 +80,143 @@ fun PlayerCard(
     onNext: () -> Unit,
     onSeek: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    onSwipeClose: (() -> Unit)? = null,
 ) {
     val cardShape = RoundedCornerShape(36.dp)
-    Column(
+    Box(
         modifier
             .fillMaxWidth()
             .clip(cardShape)
             .background(Color.Black)
             .background(Brush.verticalGradient(listOf(accent.copy(alpha = 0.26f), accent.copy(alpha = 0.06f))))
-            .border(1.dp, Color.White.copy(alpha = 0.14f), cardShape)
-            .padding(horizontal = 20.dp, vertical = 18.dp),
+            .border(1.dp, Color.White.copy(alpha = 0.14f), cardShape),
     ) {
-        Row(
+        // Passive background hit absorber behind the Column (NOT an ancestor ClickableNode), so taps on empty
+        // card surface do not close the backdrop while buttons and Slider receive 100% unobstructed gestures.
+        Spacer(
+            Modifier
+                .matchParentSize()
+                .pointerInput(onSwipeClose) {
+                    if (onSwipeClose != null) {
+                        detectVerticalDragGestures { _, dy -> if (dy < -14f) onSwipeClose() }
+                    } else {
+                        awaitEachGesture {
+                            awaitFirstDown().consume()
+                        }
+                    }
+                },
+        )
+
+        Column(
             Modifier
                 .fillMaxWidth()
-                .clickable(onClickLabel = stringResource(R.string.player_open_app), onClick = onOpenApp),
-            verticalAlignment = Alignment.CenterVertically,
+                .padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = if (onSwipeClose != null) 12.dp else 18.dp),
         ) {
-            Cover(cover, logo, accent, 66.dp)
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    title,
-                    color = Color.White,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(3.dp))
-                Text(
-                    artist,
-                    color = Soft,
-                    fontSize = 14.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Spacer(Modifier.width(10.dp))
-            Waves(playing, accent, 22.dp)
-        }
-        if (durationMs > 0L) {
-            Spacer(Modifier.height(10.dp))
-            SeekRow(positionMs, durationMs, canSeek, onSeek)
-        } else {
-            Spacer(Modifier.height(14.dp))
-        }
-        Spacer(Modifier.height(4.dp))
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            // Balanced invisible spacer on the left so Prev / Play / Next stay dead-center while Open App sits on the right.
-            Spacer(Modifier.size(42.dp))
             Row(
-                horizontalArrangement = Arrangement.spacedBy(20.dp),
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .clickable(onClickLabel = stringResource(R.string.player_open_app), onClick = onOpenApp)
+                    .padding(vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                Cover(cover, logo, accent, 66.dp)
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        title,
+                        color = Color.White,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        artist,
+                        color = Soft,
+                        fontSize = 14.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+                Waves(playing, accent, 22.dp)
+            }
+            if (durationMs > 0L) {
+                Spacer(Modifier.height(10.dp))
+                SeekRow(positionMs, durationMs, canSeek, onSeek)
+            } else {
+                Spacer(Modifier.height(14.dp))
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Spacer(Modifier.size(46.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TransportIconButton(
+                        icon = R.drawable.ic_media_prev,
+                        label = R.string.capsule_media_prev,
+                        buttonSize = 54.dp,
+                        iconSize = 28.dp,
+                        primary = false,
+                        accent = accent,
+                        onClick = onPrevious,
+                    )
+                    TransportIconButton(
+                        icon = if (playing) R.drawable.ic_media_pause else R.drawable.ic_media_play,
+                        label = if (playing) R.string.capsule_media_pause else R.string.capsule_media_play,
+                        buttonSize = 62.dp,
+                        iconSize = 30.dp,
+                        primary = true,
+                        accent = accent,
+                        onClick = onPlayPause,
+                    )
+                    TransportIconButton(
+                        icon = R.drawable.ic_media_next,
+                        label = R.string.capsule_media_next,
+                        buttonSize = 54.dp,
+                        iconSize = 28.dp,
+                        primary = false,
+                        accent = accent,
+                        onClick = onNext,
+                    )
+                }
                 TransportIconButton(
-                    icon = R.drawable.ic_media_prev,
-                    label = R.string.capsule_media_prev,
-                    buttonSize = 50.dp,
-                    iconSize = 28.dp,
+                    icon = R.drawable.ic_media_open,
+                    label = R.string.player_open_app,
+                    buttonSize = 46.dp,
+                    iconSize = 21.dp,
                     primary = false,
                     accent = accent,
-                    onClick = onPrevious,
-                )
-                TransportIconButton(
-                    icon = if (playing) R.drawable.ic_media_pause else R.drawable.ic_media_play,
-                    label = if (playing) R.string.capsule_media_pause else R.string.capsule_media_play,
-                    buttonSize = 58.dp,
-                    iconSize = 30.dp,
-                    primary = true,
-                    accent = accent,
-                    onClick = onPlayPause,
-                )
-                TransportIconButton(
-                    icon = R.drawable.ic_media_next,
-                    label = R.string.capsule_media_next,
-                    buttonSize = 50.dp,
-                    iconSize = 28.dp,
-                    primary = false,
-                    accent = accent,
-                    onClick = onNext,
+                    tint = Soft,
+                    onClick = onOpenApp,
                 )
             }
-            TransportIconButton(
-                icon = R.drawable.ic_media_open,
-                label = R.string.player_open_app,
-                buttonSize = 42.dp,
-                iconSize = 20.dp,
-                primary = false,
-                accent = accent,
-                tint = Soft,
-                onClick = onOpenApp,
-            )
+            if (onSwipeClose != null) {
+                Spacer(Modifier.height(10.dp))
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(12.dp)
+                        .pointerInput(onSwipeClose) {
+                            detectVerticalDragGestures { _, dy -> if (dy < -10f) onSwipeClose() }
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        Modifier
+                            .size(width = 36.dp, height = 4.dp)
+                            .background(Color.White.copy(alpha = 0.24f), CircleShape),
+                    )
+                }
+            }
         }
     }
 }
@@ -273,9 +318,9 @@ private fun SeekRow(
             dragged = null
         },
         enabled = canSeek,
-        modifier = Modifier.fillMaxWidth().height(28.dp).semantics { contentDescription = label },
+        modifier = Modifier.fillMaxWidth().height(32.dp).semantics { contentDescription = label },
         thumb = {
-            Box(Modifier.size(13.dp).background(if (canSeek) Color.White else Color.Transparent, CircleShape))
+            Box(Modifier.size(14.dp).background(if (canSeek) Color.White else Color.Transparent, CircleShape))
         },
         track = { state ->
             Box(Modifier.fillMaxWidth().height(4.dp).background(Color.White.copy(alpha = 0.24f), CircleShape)) {

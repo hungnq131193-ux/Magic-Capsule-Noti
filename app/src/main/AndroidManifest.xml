@@ -7,11 +7,6 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
-    <!-- Optional one-time link with a Bluetooth device, which lets the listener hide duplicate banners. -->
-    <uses-feature
-        android:name="android.software.companion_device_setup"
-        android:required="false" />
-
     <!-- Lets the app picker and capsule mirror load app names and icons without QUERY_ALL_PACKAGES. -->
     <queries>
         <intent>
@@ -62,6 +57,15 @@
             android:noHistory="true"
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <!-- Player card that opens when the media capsule is tapped. -->
+        <activity
+            android:name=".capsule.MediaPanelActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:taskAffinity=""
+            android:theme="@style/PanelTheme" />
 
         <service
             android:name=".sources.NotifListener"

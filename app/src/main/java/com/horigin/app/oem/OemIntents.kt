@@ -68,18 +68,6 @@ object OemIntents {
         }
     }
 
-    /** Opens one notification channel of another app, or that app's notification page. */
-    fun openChannelSettings(context: Context, pkg: String, channelId: String) {
-        val channel = Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
-            .putExtra(Settings.EXTRA_APP_PACKAGE, pkg)
-            .putExtra(Settings.EXTRA_CHANNEL_ID, channelId)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        val app = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-            .putExtra(Settings.EXTRA_APP_PACKAGE, pkg)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        if (!tryStart(context, channel) && !tryStart(context, app)) openSystemNotificationSettings(context)
-    }
-
     fun openAppDetails(context: Context) {
         val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

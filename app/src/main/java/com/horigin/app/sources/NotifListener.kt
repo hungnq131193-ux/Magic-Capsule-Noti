@@ -83,6 +83,7 @@ class NotifListener : NotificationListenerService() {
         MasterTile.requestUpdate(applicationContext)
         scope.launch {
             AppSettings.awaitLoaded()
+            BannerGuard.restoreAll(this@NotifListener)
             MediaCapsuleTracker.start(this@NotifListener)
             Diag.state(this@NotifListener)
             Diag.watchFreezes(this@NotifListener, true)
@@ -105,7 +106,6 @@ class NotifListener : NotificationListenerService() {
         if (sbn.packageName == packageName) return
         rememberSeenApp(sbn)
         if (AppSettings.isLoaded) {
-            BannerGuard.onPosted(this, sbn, rankingMap)
             CapsuleMirror.onPosted(this, sbn, rankingMap)
         } else {
             scope.launch {
@@ -194,8 +194,6 @@ class NotifListener : NotificationListenerService() {
         } catch (_: RuntimeException) {
             null
         }
-
-        fun restoreBanners(): Boolean = BannerGuard.restoreAll(instance)
 
         /** Replays active ongoing notifications and playing media sessions if bound. */
         fun reconcileNow() {

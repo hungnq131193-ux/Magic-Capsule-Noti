@@ -1,0 +1,184 @@
+package com.horigin.app.ui.settings
+
+import android.widget.Toast
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.horigin.app.R
+import com.horigin.app.capsule.CapsuleLook
+import com.horigin.app.capsule.CapsuleMirror
+import com.horigin.app.capsule.HonorCapsule
+import com.horigin.app.capsule.LiveUpdate
+import com.horigin.app.core.AppSettings
+import com.horigin.app.core.SettingsData
+import com.horigin.app.ui.common.CardTitle
+import com.horigin.app.ui.common.SectionCard
+import com.horigin.app.ui.common.Segments
+import com.horigin.app.ui.common.SettingSlider
+import com.horigin.app.ui.common.SettingSwitch
+
+private const val TEST_DELAY_MS = 3_000L
+
+private val testStyles = listOf(
+    R.string.look_try_message to CapsuleLook.Style.MESSAGE,
+    R.string.look_try_call to CapsuleLook.Style.CALL,
+    R.string.look_try_progress to CapsuleLook.Style.PROGRESS,
+)
+
+@Composable
+fun SettingsScreen(settings: SettingsData, listenerConnected: Boolean, resumeTick: Int) {
+    MessageCard(settings)
+    LookCard(settings)
+    MechanismCard(settings, listenerConnected, resumeTick)
+    SectionCard {
+        CardTitle(stringResource(R.string.app_theme))
+        Segments(
+            listOf(R.string.app_theme_system, R.string.app_theme_light, R.string.app_theme_dark).map { stringResource(it) },
+            settings.theme,
+            Modifier.padding(top = 10.dp),
+        ) { AppSettings.edit { copy(theme = it) } }
+    }
+    TestLogCard()
+    AboutCard()
+}
+
+@Composable
+private fun MessageCard(settings: SettingsData) {
+    SectionCard {
+        CardTitle(stringResource(R.string.settings_messages))
+        Spacer(Modifier.height(8.dp))
+        SettingSlider(
+            stringResource(R.string.capsule_seconds, settings.capsuleSeconds),
+            settings.capsuleSeconds,
+            3..30,
+        ) { AppSettings.edit { copy(capsuleSeconds = it) } }
+        SettingSwitch(
+            title = stringResource(R.string.look_subtitles),
+            description = stringResource(R.string.look_subtitles_desc),
+            checked = settings.capsuleSubtitles,
+            enabled = settings.capsuleRich,
+        ) { AppSettings.edit { copy(capsuleSubtitles = it) } }
+        SettingSwitch(
+            title = stringResource(R.string.capsule_hide_text),
+            description = stringResource(R.string.capsule_hide_text_desc),
+            checked = settings.capsuleHideText,
+        ) { AppSettings.edit { copy(capsuleHideText = it) } }
+    }
+}
+
+@Composable
+private fun LookCard(settings: SettingsData) {
+    val context = LocalContext.current
+    val status by CapsuleMirror.status.collectAsState()
+    SectionCard {
+        CardTitle(stringResource(R.string.look_section))
+        SettingSwitch(
+            title = stringResource(R.string.look_rich),
+            description = stringResource(R.string.look_rich_desc),
+            checked = settings.capsuleRich,
+        ) { AppSettings.edit { copy(capsuleRich = it) } }
+        if (settings.capsuleRich) {
+            SettingSwitch(
+                title = stringResource(R.string.look_experimental),
+                description = stringResource(R.string.look_experimental_desc),
+                checked = settings.capsuleExperimental,
+            ) { AppSettings.edit { copy(capsuleExperimental = it) } }
+        }
+        HorizontalDivider(Modifier.padding(vertical = 8.dp))
+        Hint(stringResource(R.string.look_try))
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            for ((label, style) in testStyles) {
+                TextButton(onClick = {
+                    CapsuleMirror.sendTest(context, style, TEST_DELAY_MS)
+                    Toast.makeText(context, R.string.look_try_hint, Toast.LENGTH_SHORT).show()
+                }) { Text(stringResource(label)) }
+            }
+        }
+        if (status.isNotEmpty()) Hint(status)
+    }
+}
+
+@Composable
+private fun MechanismCard(settings: SettingsData, listenerConnected: Boolean, resumeTick: Int) {
+    val context = LocalContext.current
+    val postedCount by CapsuleMirror.postedCount.collectAsState()
+    val honorApi = remember { HonorCapsule.available() }
+    val liveAllowed = remember(resumeTick) { LiveUpdate.canPost(context) }
+    SectionCard {
+        CardTitle(stringResource(R.string.capsule_mode))
+        // Same order as CapsuleMirror.MODE_AUTO, MODE_HONOR, MODE_LIVE.
+        Segments(
+            listOf(R.string.capsule_mode_auto, R.string.capsule_mode_honor, R.string.capsule_mode_live).map { stringResource(it) },
+            settings.capsuleMode,
+            Modifier.padding(vertical = 10.dp),
+        ) { AppSettings.edit { copy(capsuleMode = it) } }
+        Hint(
+            stringResource(
+                R.string.capsule_device,
+                stringResource(if (honorApi) R.string.capsule_yes else R.string.capsule_no),
+                stringResource(
+                    when (liveAllowed) {
+                        true -> R.string.capsule_live_allowed
+                        false -> R.string.capsule_live_blocked
+                        null -> R.string.capsule_live_unsupported
+                    },
+                ),
+            ),
+        )
+        Hint(
+            stringResource(
+                R.string.capsule_listener_status,
+                stringResource(if (listenerConnected) R.string.capsule_listener_ok else R.string.capsule_listener_off),
+                postedCount,
+            ),
+        )
+        if (LiveUpdate.supported()) {
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(onClick = { LiveUpdate.openSettings(context) }) {
+                Text(stringResource(R.string.capsule_live_settings))
+            }
+        }
+    }
+}
+
+@Composable
+private fun AboutCard() {
+    val context = LocalContext.current
+    val info = remember { context.packageManager.getPackageInfo(context.packageName, 0) }
+    SectionCard {
+        CardTitle(stringResource(R.string.about_notes_title))
+        Text(
+            stringResource(R.string.about_version, info.versionName.orEmpty(), info.longVersionCode.toInt()),
+            Modifier.padding(vertical = 6.dp),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        Hint(stringResource(R.string.about_note_native))
+        Hint(stringResource(R.string.about_note_tray))
+        Hint(stringResource(R.string.about_note_privacy))
+    }
+}
+
+@Composable
+private fun Hint(text: String) {
+    Text(
+        text,
+        Modifier.padding(vertical = 2.dp),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}

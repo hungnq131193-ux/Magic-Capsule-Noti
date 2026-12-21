@@ -3,9 +3,8 @@
     <string name="app_name">H Origin</string>
     <string name="tile_master">H Origin</string>
 
-    <string name="tab_home">Trang chủ</string>
+    <string name="tab_home">Viên nang</string>
     <string name="tab_perms">Quyền</string>
-    <string name="tab_about">Giới thiệu</string>
 
     <string name="home_running">Đang chạy</string>
     <string name="home_stopped">Đã tắt</string>
@@ -28,7 +27,7 @@
     <string name="perm_post">2. Quyền đăng thông báo</string>
     <string name="perm_post_desc">Cho phép H Origin đăng thông báo viên nang im lặng để hệ thống hiển thị Magic Capsule.</string>
     <string name="perm_system_capsule">3. Magic Capsule &amp; Live Update của máy</string>
-    <string name="perm_system_capsule_desc">Hãy bật Magic Capsule (đặc biệt bật công tắc Nhạc / Phát âm thanh trong Cài đặt → Thông báo &amp; thanh trạng thái → Magic Capsule) và cho phép Live Update cho H Origin trên Android 16+.</string>
+    <string name="perm_system_capsule_desc">Bật Magic Capsule trong Cài đặt → Thông báo &amp; thanh trạng thái, và cho phép Live Update cho H Origin trên Android 16 trở lên.</string>
     <string name="perm_battery">4. Bỏ tối ưu hóa pin</string>
     <string name="perm_battery_desc">Giữ trình nghe thông báo không bị hệ thống đóng khi chạy nền.</string>
     <string name="perm_autostart">5. Tự khởi chạy / chạy nền</string>
@@ -37,7 +36,7 @@
     <string name="perm_lock_desc">Mở màn hình đa nhiệm, kéo thẻ H Origin xuống (hoặc chạm biểu tượng ở góc thẻ) để hiện ổ khóa, tránh bị dọn khi xóa tất cả.</string>
 
     <string name="feat_needs_notif_access">Cần cấp quyền Truy cập thông báo</string>
-    <string name="feat_choose">Chọn từng app</string>
+    <string name="feat_choose">Chọn app</string>
     <string name="done">Xong</string>
     <string name="picker_loading">Đang tải danh sách ứng dụng…</string>
     <string name="picker_search_hint">Tìm ứng dụng…</string>
@@ -53,35 +52,28 @@
     <string name="app_theme_dark">Tối</string>
 
     <string name="about_version">Phiên bản %1$s (build %2$d)</string>
-    <string name="about_subtitle">Mở rộng thông báo, nhạc và hoạt động trực tiếp lên Magic Capsule gốc của hệ thống.</string>
-    <string name="about_notes_title">Cơ chế &amp; Quyền riêng tư</string>
-    <string name="about_note_native">• Viên nang do chính hệ thống HONOR SystemUI (hoặc Live Update của Android 16+) hiển thị; ứng dụng không vẽ lớp phủ lên màn hình và không dùng dịch vụ Trợ năng.</string>
-    <string name="about_note_tray">• Mỗi thời điểm chỉ giữ tối đa một thông báo viên nang im lặng trong khay và tự gỡ ngay khi hết giờ, khi tạm dừng nhạc hoặc khi thông báo gốc đóng.</string>
-    <string name="about_note_privacy">• Ứng dụng hoạt động hoàn toàn ngoại tuyến (không có quyền Internet, không thu thập dữ liệu). Nội dung thông báo không bao giờ được ghi xuống bộ nhớ hay nhật ký gỡ lỗi.</string>
+    <string name="about_notes_title">Giới thiệu</string>
+    <string name="about_note_native">Viên nang do hệ thống vẽ. Trình phát là một màn hình trong suốt của H Origin, không dùng lớp phủ và không dùng Trợ năng.</string>
+    <string name="about_note_tray">Khay thông báo chỉ có tối đa một dòng im lặng của H Origin. Nhạc tạm dừng quá 1 phút thì viên nang tự ẩn.</string>
+    <string name="about_note_privacy">Ứng dụng không có quyền Internet. Nội dung thông báo và tên bài hát không được ghi xuống máy.</string>
 
-    <string name="capsule_section">Magic Capsule</string>
-    <string name="capsule_enable">Đưa thông báo lên Magic Capsule</string>
-    <string name="capsule_enable_desc">Chuyển thông báo và nhạc đang phát lên viên nang thật của hệ thống. Có thể bật/tắt nhanh từ ô H Origin trên Trung tâm điều khiển.</string>
+    <string name="capsule_enable">Bật H Origin</string>
+    <string name="capsule_enable_desc">Đưa thông báo và âm thanh lên Magic Capsule. Bật tắt nhanh bằng ô H Origin ở Trung tâm điều khiển.</string>
     <string name="capsule_app_scope_title">Phạm vi ứng dụng</string>
     <string name="capsule_all_apps">Tất cả ứng dụng</string>
-    <string name="capsule_all_apps_desc">Nhận mọi ứng dụng (kể cả app hệ thống, app nhân bản, app mới cài); vẫn tắt riêng được từng app bên dưới.</string>
-    <string name="capsule_per_app_mode">Chỉ từng ứng dụng được chọn</string>
-    <string name="capsule_per_app_mode_desc">Tự tích chọn riêng từng ứng dụng bạn muốn đưa lên Magic Capsule.</string>
-    <string name="capsule_apps_all_active">Đang bật mọi ứng dụng</string>
-    <string name="capsule_apps_all_except">Đang bật tất cả (đã tắt riêng %1$d app)</string>
-    <string name="capsule_apps_exclude_desc">Bấm “Chọn từng app” để bật/tắt riêng từng ứng dụng cụ thể.</string>
+    <string name="capsule_per_app_mode">Chỉ app đã chọn</string>
+    <string name="capsule_apps_all_active">Mọi ứng dụng đều được lên viên nang</string>
+    <string name="capsule_apps_all_except">Mọi ứng dụng, trừ %1$d app đã tắt</string>
     <string name="capsule_apps">Ứng dụng đã chọn: %1$d</string>
-    <string name="capsule_apps_desc">Chỉ thông báo và nhạc từ các ứng dụng đã bật mới hiển thị lên viên nang.</string>
     <string name="capsule_apps_title">Bật / tắt từng ứng dụng</string>
-    <string name="capsule_no_apps_warn">Chưa bật ứng dụng nào — bấm “Chọn từng app” hoặc chuyển sang “Tất cả ứng dụng”.</string>
+    <string name="capsule_no_apps_warn">Chưa chọn ứng dụng nào nên viên nang sẽ không hiện.</string>
 
-    <string name="capsule_events_section">Loại nội dung &amp; Thời gian</string>
-    <string name="capsule_short_enable">Tin nhắn &amp; thông báo ngắn</string>
-    <string name="capsule_short_desc">Tin nhắn và thông báo ứng dụng (kể cả biểu ngữ hoặc thông báo nhẹ nhàng); tự ưu tiên đè lên nhạc và ẩn sau số giây bên dưới.</string>
-    <string name="capsule_seconds">Thời gian hiện tin ngắn: %1$d giây</string>
-    <string name="capsule_music_enable">Nhạc &amp; âm thanh đang phát</string>
-    <string name="capsule_music_desc">Dùng trình phát Magic Capsule gốc của hệ thống (có sóng nhạc, tua bài và nút chuyển bài). Hãy đảm bảo mục Nhạc / Phát âm thanh đang bật trong cài đặt Magic Capsule của máy.</string>
-    <string name="capsule_open_system_capsule">Mở cài đặt Magic Capsule của máy</string>
+    <string name="capsule_events_section">Nội dung lên viên nang</string>
+    <string name="capsule_short_enable">Thông báo</string>
+    <string name="capsule_short_desc">Chỉ hiện viên nang. Chạm là mở ứng dụng. Biểu ngữ vẫn theo cài đặt của máy.</string>
+    <string name="capsule_seconds">Mỗi tin hiện %1$d giây</string>
+    <string name="capsule_music_enable">Âm thanh</string>
+    <string name="capsule_music_desc">Nhạc, phim, radio, video. Chạm viên nang để mở trình phát.</string>
     <string name="capsule_music_playing">Đang phát nhạc</string>
     <string name="capsule_media_prev">Bài trước</string>
     <string name="capsule_media_pause">Tạm dừng</string>
@@ -91,16 +83,16 @@
     <string name="capsule_attachment_audio">[Âm thanh]</string>
     <string name="capsule_attachment_video">[Video]</string>
     <string name="capsule_ongoing_enable">Hoạt động trực tiếp</string>
-    <string name="capsule_ongoing_desc">Cuộc gọi, điều hướng, hẹn giờ, đồng hồ bấm giờ và tiến trình tải; giữ trên viên nang cho tới khi kết thúc.</string>
+    <string name="capsule_ongoing_desc">Cuộc gọi, chỉ đường, hẹn giờ, tiến trình tải. Chỉ hiện viên nang.</string>
     <string name="capsule_hide_text">Ẩn nội dung tin trên viên nang</string>
     <string name="capsule_hide_text_desc">Chỉ hiện “Thông báo mới” đối với tin nhắn ngắn để bảo mật trên màn hình.</string>
     <string name="capsule_hidden_title">Thông báo mới</string>
     <string name="capsule_hidden_text">Chạm để mở ứng dụng xem.</string>
 
     <string name="capsule_mode">Cơ chế hiển thị</string>
-    <string name="capsule_mode_auto">Tự động (dữ liệu capsule HONOR + Live Update)</string>
-    <string name="capsule_mode_honor">Chỉ dữ liệu capsule HONOR</string>
-    <string name="capsule_mode_live">Chỉ Live Update (Android 16+)</string>
+    <string name="capsule_mode_auto">Tự động</string>
+    <string name="capsule_mode_honor">HONOR</string>
+    <string name="capsule_mode_live">Live Update</string>
     <string name="capsule_device">API capsule HONOR trên máy: %1$s · Live Update: %2$s</string>
     <string name="capsule_listener_status">Trình nghe thông báo: %1$s · Đã đẩy lên viên nang: %2$d</string>
     <string name="capsule_listener_ok">đã kết nối</string>
@@ -112,7 +104,6 @@
     <string name="capsule_live_unsupported">không hỗ trợ</string>
     <string name="capsule_live_settings">Cài đặt Live Update</string>
     <string name="capsule_channel">Magic Capsule</string>
-    <string name="capsule_media_channel">Trình phát media Magic Capsule</string>
     <string name="capsule_test_title">Minh Anh</string>
     <string name="capsule_test_text">Tối nay ăn gì? Em đang ở siêu thị nè</string>
     <string name="capsule_test_call_title">Mẹ</string>
@@ -120,11 +111,8 @@
     <string name="capsule_test_progress_title">Đang tải</string>
     <string name="capsule_test_progress_text">Tệp thử của H Origin</string>
     <string name="capsule_missed_title">%1$d tin mới</string>
-    <string name="capsule_call_answer">Trả lời</string>
-    <string name="capsule_call_decline">Từ chối</string>
-    <string name="capsule_call_hang_up">Kết thúc</string>
 
-    <string name="testlog_title">Bản thử: ghi nhật ký</string>
+    <string name="testlog_title">Báo lỗi</string>
     <string name="testlog_desc">Khi gặp lỗi, mở lại đây và bấm đúng dòng mô tả trong vòng 1 phút. Xong thì bấm Gửi nhật ký. Nhật ký có tên app và thời gian, không có nội dung tin hay tên bài hát.</string>
     <string name="testlog_music_missing">Đang mở nhạc mà không có viên nang</string>
     <string name="testlog_after_shade">Vuốt thanh thông báo xuống mới thấy viên nang</string>
@@ -142,23 +130,13 @@
     <string name="look_subtitles">Tin nhắn chạy như phụ đề</string>
     <string name="look_subtitles_desc">Hiện tên rồi từng cụm nội dung để đọc hết tin ngay trên viên nang.</string>
     <string name="look_experimental">Hiệu ứng HONOR thử nghiệm</string>
-    <string name="look_experimental_desc">Đồng hồ cuộc gọi chạy trên viên nang, hiện cả khi toàn màn hình, nền ánh màu app. Nếu viên nang biến mất, hãy tắt mục này.</string>
+    <string name="look_experimental_desc">Đồng hồ cuộc gọi chạy trên viên nang và nền ánh màu app. Nếu viên nang biến mất, hãy tắt mục này.</string>
     <string name="look_try">Xem thử (hiện sau 3 giây):</string>
     <string name="look_try_hint">Về màn hình chính để xem viên nang</string>
     <string name="look_try_message">Tin nhắn</string>
     <string name="look_try_call">Cuộc gọi</string>
     <string name="look_try_progress">Tải xuống</string>
 
-    <string name="banner_section">Bỏ biểu ngữ trùng</string>
-    <string name="banner_desc">Khi tin đã lên viên nang, biểu ngữ chỉ lặp lại. Cuộc gọi và báo thức luôn giữ biểu ngữ để còn nút trả lời.</string>
-    <string name="banner_none">Chưa thấy kênh nào bật biểu ngữ. Danh sách tự thêm khi có tin mới.</string>
-    <string name="banner_turn_off">Tắt biểu ngữ</string>
-    <string name="banner_auto">Tự động tắt</string>
-    <string name="banner_auto_desc">H Origin tự tắt biểu ngữ của kênh tin nhắn, vẫn giữ mức có chuông. Tắt mục này để trả lại như cũ, nhất là trước khi gỡ ứng dụng.</string>
-    <string name="banner_auto_need_link">Android yêu cầu liên kết một lần với tai nghe hoặc đồng hồ Bluetooth. Bật công tắc để chọn thiết bị.</string>
-    <string name="banner_restore">Trả lại %1$d biểu ngữ đã tắt</string>
-    <string name="banner_restore_failed">Chưa trả lại được hết. Kiểm tra trình nghe đã kết nối rồi thử lại.</string>
-    <string name="banner_link_failed">Không liên kết được thiết bị. Hãy bật Bluetooth, để thiết bị ở gần rồi thử lại, hoặc tắt từng kênh ở trên.</string>
 
     <string name="capsule_diag_no_post">Chưa cấp quyền đăng thông báo cho H Origin.</string>
     <string name="capsule_diag_notify_failed">Hệ thống từ chối đăng thông báo (%1$s).</string>
@@ -172,4 +150,18 @@
     <string name="capsule_diag_live_no">Live Update: hệ thống KHÔNG nâng</string>
     <string name="capsule_diag_live_unknown">Live Update: không kiểm tra được</string>
     <string name="capsule_diag_gone">Thông báo đã đóng trước khi kiểm tra</string>
+    <string name="tab_settings">Tùy chỉnh</string>
+    <string name="testlog_no_player">Chạm viên nang nhạc mà trình phát không mở</string>
+    <string name="testlog_banner">H Origin tự bung biểu ngữ</string>
+    <string name="settings_messages">Thông báo ngắn</string>
+    <string name="player_seek">Vị trí phát</string>
+    <string name="player_open_app">Mở ứng dụng đang phát</string>
+    <string name="demo_message">Thông báo</string>
+    <string name="demo_audio">Âm thanh</string>
+    <string name="demo_message_text">Về chưa?</string>
+    <string name="demo_song">Chiều Hồ Tây</string>
+    <string name="demo_artist">Bản nhạc minh họa</string>
+    <string name="demo_message_hint">Thông báo chỉ hiện viên nang, không bung ra.</string>
+    <string name="demo_audio_hint">Chạm viên nang ở trên để mở trình phát.</string>
+    <string name="demo_audio_open_hint">Vuốt lên hoặc chạm ra ngoài để thu lại.</string>
 </resources>

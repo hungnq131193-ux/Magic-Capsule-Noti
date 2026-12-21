@@ -43,14 +43,10 @@ data class SettingsData(
     val capsuleRich: Boolean = true,
     /** Messages play as short lines (name, then text) instead of one cut-off line. */
     val capsuleSubtitles: Boolean = true,
-    /** HONOR extras not yet confirmed on a phone: system clock, show in full screen, tinted card. */
+    /** HONOR extras not yet confirmed on a phone: system clock, tinted card. */
     val capsuleExperimental: Boolean = false,
-    /** Turn off duplicate banners by itself (needs a companion-device link). */
-    val bannerAuto: Boolean = false,
-    /** Channels whose banner this app turned off (`pkg|user|channel`), so it can be given back. */
+    /** Channels whose banner 0.8.5/0.8.6 turned off (`pkg|user|channel`); given back on connect. */
     val loweredChannels: Set<String> = emptySet(),
-    /** Channels that carried a call or alarm; their banner is never touched. */
-    val urgentChannels: Set<String> = emptySet(),
     /** 0 follow system, 1 light, 2 dark. */
     val theme: Int = 0,
 )
@@ -72,9 +68,7 @@ object AppSettings {
     private val kCapsuleRich = booleanPreferencesKey("capsule_rich")
     private val kCapsuleSubtitles = booleanPreferencesKey("capsule_subtitles")
     private val kCapsuleExperimental = booleanPreferencesKey("capsule_experimental")
-    private val kBannerAuto = booleanPreferencesKey("banner_auto")
     private val kLoweredChannels = stringSetPreferencesKey("lowered_channels")
-    private val kUrgentChannels = stringSetPreferencesKey("urgent_channels")
     private val kTheme = intPreferencesKey("theme")
 
     // Single-threaded so edits are applied in the order they were requested.
@@ -135,9 +129,7 @@ object AppSettings {
             capsuleRich = p[kCapsuleRich] ?: d.capsuleRich,
             capsuleSubtitles = p[kCapsuleSubtitles] ?: d.capsuleSubtitles,
             capsuleExperimental = p[kCapsuleExperimental] ?: d.capsuleExperimental,
-            bannerAuto = p[kBannerAuto] ?: d.bannerAuto,
             loweredChannels = p[kLoweredChannels] ?: d.loweredChannels,
-            urgentChannels = p[kUrgentChannels] ?: d.urgentChannels,
             theme = (p[kTheme] ?: d.theme).coerceIn(0, 2),
         )
     }
@@ -156,9 +148,7 @@ object AppSettings {
         p[kCapsuleRich] = s.capsuleRich
         p[kCapsuleSubtitles] = s.capsuleSubtitles
         p[kCapsuleExperimental] = s.capsuleExperimental
-        p[kBannerAuto] = s.bannerAuto
         p[kLoweredChannels] = s.loweredChannels
-        p[kUrgentChannels] = s.urgentChannels
         p[kTheme] = s.theme
     }
 }

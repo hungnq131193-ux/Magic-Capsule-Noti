@@ -227,29 +227,7 @@ class CapsulePolicyTest {
     }
 
     @Test
-    fun detectsStandardMediaNotificationsAndFormatsMediaMetadata() {
-        assertTrue(
-            CapsulePolicy.isStandardMediaNotification(
-                hasMediaSessionToken = true,
-                template = "android.app.Notification\$MediaStyle",
-                hasCustomViews = false,
-            ),
-        )
-        assertFalse(
-            CapsulePolicy.isStandardMediaNotification(
-                hasMediaSessionToken = true,
-                template = "android.app.Notification\$MediaStyle",
-                hasCustomViews = true,
-            ),
-        )
-        assertFalse(
-            CapsulePolicy.isStandardMediaNotification(
-                hasMediaSessionToken = false,
-                template = "android.app.Notification\$MediaStyle",
-                hasCustomViews = false,
-            ),
-        )
-
+    fun formatsMediaMetadata() {
         assertTrue(CapsulePolicy.isMediaPlaying(3))
         assertFalse(CapsulePolicy.isMediaPlaying(2))
 
@@ -270,6 +248,33 @@ class CapsulePolicyTest {
         )
         assertEquals("Đang phát nhạc", fallbackT)
         assertEquals("Spotify", fallbackS)
+    }
+
+    @Test
+    fun keepsMediaDuringShortGapsButNotAfterStop() {
+        for (gap in listOf(4, 5, 6, 8, 9, 10, 11)) assertTrue(CapsulePolicy.isMediaBetween(gap))
+        // none, stopped, paused, playing, error
+        for (other in listOf(0, 1, 2, 3, 7)) assertFalse(CapsulePolicy.isMediaBetween(other))
+    }
+
+    @Test
+    fun movesPlayerPositionOnlyWhilePlayingAndInsideTheSong() {
+        fun at(now: Long, playing: Boolean, speed: Float = 1f, length: Long = 200_000) =
+            CapsulePolicy.mediaPositionMs(60_000, reportedAtMs = 1_000, nowMs = now, speed = speed, playing = playing, durationMs = length)
+        assertEquals(70_000L, at(11_000, playing = true))
+        assertEquals(80_000L, at(11_000, playing = true, speed = 2f))
+        assertEquals(60_000L, at(11_000, playing = false))
+        assertEquals(200_000L, at(999_000, playing = true))
+        assertEquals(60_000L, at(0, playing = true))
+        assertEquals(1_058_000L, at(999_000, playing = true, length = 0))
+    }
+
+    @Test
+    fun writesPlayerTimes() {
+        assertEquals("0:00", CapsulePolicy.clockText(-5))
+        assertEquals("3:07", CapsulePolicy.clockText(187_900))
+        assertEquals("12:30", CapsulePolicy.clockText(750_000))
+        assertEquals("1:02:09", CapsulePolicy.clockText(3_729_000))
     }
 
     @Test

@@ -107,20 +107,6 @@ class CapsuleLookTest {
     }
 
     @Test
-    fun onlyPlainHighChannelsMayLoseTheirBanner() {
-        fun may(importance: Int = 4, category: String? = "msg", call: Int = 0, full: Boolean = false, sawCall: Boolean = false) =
-            CapsulePolicy.mayHideBanner(importance, category, call, full, sawCall)
-        assertTrue(may())
-        assertTrue(may(category = null))
-        assertFalse(may(importance = 3))
-        assertFalse(may(category = "call"))
-        assertFalse(may(category = "alarm"))
-        assertFalse(may(call = 1))
-        assertFalse(may(full = true))
-        assertFalse(may(sawCall = true))
-    }
-
-    @Test
     fun updatesOfOngoingItemsAreSpacedOneSecondApart() {
         assertEquals(0L, gapDelayMs(nowMs = 5_000, lastMs = 0, gapMs = 1_000))
         assertEquals(400L, gapDelayMs(nowMs = 1_600, lastMs = 1_000, gapMs = 1_000))

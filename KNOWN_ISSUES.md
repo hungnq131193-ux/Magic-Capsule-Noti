@@ -71,3 +71,8 @@
 - Viên nang không hiện khi đang mở chính H Origin (hệ thống ẩn), nên nút xem thử chờ 3 giây để về màn hình chính.
 - Nếu gỡ H Origin khi "Tự động tắt" biểu ngữ đang bật, các kênh đã đổi không tự trở lại: tắt công tắc trước khi gỡ.
 - Danh sách kênh có biểu ngữ chỉ gồm kênh đã có tin từ lúc tiến trình ứng dụng chạy.
+
+## 0.8.7
+- Chưa xác nhận trên BRT-AN00: chạm viên nang có mở thẳng app / trình phát hay MagicOS vẫn mở thẻ của máy trước.
+- Mở trình phát làm app đang ở trước tạm mất tiêu điểm; vài app video có thể tự tạm dừng.
+- App phát âm thanh không dùng MediaSession thì không nhận ra được.

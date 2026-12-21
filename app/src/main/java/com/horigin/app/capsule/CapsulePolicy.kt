@@ -155,17 +155,6 @@ object CapsulePolicy {
     fun shouldSchedulePostBannerRefresh(importance: Int, hasFullScreenIntent: Boolean): Boolean =
         hasFullScreenIntent || importance >= IMPORTANCE_HIGH
 
-    /**
-     * True when the source media app already posts a standard Android `MediaStyle` notification
-     * (with `MediaSession.Token` and no custom `RemoteViews`), which MagicOS natively renders as
-     * the real Magic Capsule media player without needing a proxy session.
-     */
-    fun isStandardMediaNotification(
-        hasMediaSessionToken: Boolean,
-        template: String?,
-        hasCustomViews: Boolean,
-    ): Boolean = hasMediaSessionToken && !hasCustomViews && !template.isNullOrEmpty() && template.contains("Media")
-
     /** Guarantees non-empty title and secondary line (required by Android 16+ Live Update & MagicOS). */
     fun resolveTextFields(
         app: String,
@@ -185,6 +174,26 @@ object CapsulePolicy {
 
     /** True when MediaSession playback state is actively playing (`PlaybackState.STATE_PLAYING == 3`). */
     fun isMediaPlaying(playbackState: Int): Boolean = playbackState == PLAYBACK_STATE_PLAYING
+
+    /**
+     * True while the player of the current capsule only pauses for a moment: fast forward, rewind,
+     * buffering or changing track.
+     */
+    fun isMediaBetween(playbackState: Int): Boolean = playbackState in 4..6 || playbackState in 8..11
+
+    /** Where the song is now, from the last position the player reported. */
+    fun mediaPositionMs(reportedMs: Long, reportedAtMs: Long, nowMs: Long, speed: Float, playing: Boolean, durationMs: Long): Long {
+        val moved = if (playing) ((nowMs - reportedAtMs).coerceAtLeast(0L) * speed).toLong() else 0L
+        val pos = (reportedMs + moved).coerceAtLeast(0L)
+        return if (durationMs > 0L) pos.coerceAtMost(durationMs) else pos
+    }
+
+    /** `3:07`, or `1:02:09` from one hour on. */
+    fun clockText(ms: Long): String {
+        val s = ms.coerceAtLeast(0L) / 1000
+        val tail = "%02d:%02d".format(java.util.Locale.ROOT, s / 60 % 60, s % 60)
+        return if (s >= 3600) "${s / 3600}:$tail" else tail.removePrefix("0")
+    }
 
     /** Formats `(title, subtitle)` for an active music session. */
     fun formatMediaText(
@@ -240,19 +249,6 @@ object CapsulePolicy {
     /** True for a message that arrived while the listener was disconnected and is still recent. */
     fun shouldReplayShort(nowMs: Long, postedMs: Long, lastConnectedMs: Long): Boolean =
         nowMs - postedMs in 0..REPLAY_WINDOW_MS && postedMs > lastConnectedMs
-
-    /** True when a channel's banner only repeats the capsule. Calls and alarms keep theirs. */
-    fun mayHideBanner(
-        importance: Int,
-        category: String?,
-        callType: Int,
-        hasFullScreenIntent: Boolean,
-        sawCallOrAlarm: Boolean,
-    ): Boolean = importance >= IMPORTANCE_HIGH &&
-        !sawCallOrAlarm && !isUrgent(category, callType, hasFullScreenIntent)
-
-    fun isUrgent(category: String?, callType: Int, hasFullScreenIntent: Boolean): Boolean =
-        category == "call" || category == "alarm" || callType in 1..3 || hasFullScreenIntent
 
     /** Detects Android 15+ system placeholders replacing OTP / sensitive notification text. */
     fun isSensitivePlaceholder(value: String, systemRedacted: String?): Boolean {

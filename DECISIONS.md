@@ -499,3 +499,14 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
      Khởi chạy ứng dụng (tắt Quản lý tự động, bật 3 mục) và hướng dẫn khóa thẻ trong đa nhiệm; nút "Đã chỉnh xong" đếm lại.
 - Vẫn giữ nhật ký thử và nhịp 2 giây đo đóng băng (chỉ khi màn hình bật) để người dùng gửi lại log kiểm chứng.
 - Kiểm chứng: `RESULT: ALL PASS` (`H-Origin-v0.8.6-85.apk`, SHA-256 `c64f117c…3dc0`, 2.6 MB), máy ảo 20/20 mục lõi, 26/26 mục nhạc/nhật ký/cảnh báo đóng băng. Đã gửi qua Telegram (tin nhắn 3460).
+
+## 2026-12-21 — 0.8.7 (thông báo chỉ là viên nang; âm thanh có trình phát)
+- Yêu cầu: H Origin không bung biểu ngữ, biểu ngữ để máy tự lo; âm thanh có viên nang và chạm thì mở trình phát; giao diện mới.
+- Nguyên nhân tự bung (nhật ký 0.8.5-log1): kênh `capsule_mirror` trên máy người dùng ở mức 4 (HIGH). Sửa: kênh mới
+  `capsule_quiet`, xóa kênh cũ, `GROUP_ALERT_SUMMARY` (không heads-up dù kênh ở mức nào), bỏ `setDynamicCardShowFlag`,
+  bỏ nút và BigText của thông báo thường.
+- Trình phát: `MediaPanelActivity`, màn hình trong suốt mở bằng contentIntent của viên nang, không phải lớp phủ. Không trông
+  vào thẻ của MagicOS vì máy không đưa thẻ MediaStyle của app nhạc lên viên nang. Viên nang nhạc vẫn có 3 nút dự phòng.
+- Bỏ MediaSession proxy: mọi app có MediaSession dùng chung một đường. Tạm dừng thì giữ viên nang 60 giây.
+- Bỏ tính năng tắt biểu ngữ; lần kết nối đầu trả lại các kênh 0.8.5/0.8.6 đã tắt.
+- `setClickOpenActivity(true)`: ý nghĩa suy từ tên hàm, chưa xác nhận trên máy thật.

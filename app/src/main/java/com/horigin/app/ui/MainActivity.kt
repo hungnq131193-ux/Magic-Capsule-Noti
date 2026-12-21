@@ -41,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -55,13 +56,13 @@ import com.horigin.app.core.DebugLog
 import com.horigin.app.core.PermissionChecker
 import com.horigin.app.sources.NotifListener
 import com.horigin.app.tiles.MasterTile
-import com.horigin.app.ui.about.AboutScreen
 import com.horigin.app.ui.common.AppBackdrop
 import com.horigin.app.ui.common.LocalDarkUi
 import com.horigin.app.ui.common.appColors
-import com.horigin.app.ui.common.glass
+import com.horigin.app.ui.common.panel
 import com.horigin.app.ui.home.HomeScreen
 import com.horigin.app.ui.onboarding.PermissionWizard
+import com.horigin.app.ui.settings.SettingsScreen
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -113,8 +114,8 @@ private data class TabInfo(val title: Int, val icon: Int)
 
 private val tabs = listOf(
     TabInfo(R.string.tab_home, R.drawable.ic_tab_home),
+    TabInfo(R.string.tab_settings, R.drawable.ic_tab_settings),
     TabInfo(R.string.tab_perms, R.drawable.ic_tab_perms),
-    TabInfo(R.string.tab_about, R.drawable.ic_tab_about),
 )
 
 @Composable
@@ -139,9 +140,9 @@ private fun AppContent(resumeTick: Int) {
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     when (current) {
-                        0 -> HomeScreen(settings, listenerConnected, resumeTick, openPermissions = { tab = 1 })
-                        1 -> PermissionWizard(resumeTick)
-                        else -> AboutScreen(settings)
+                        0 -> HomeScreen(settings, listenerConnected, resumeTick, openPermissions = { tab = 2 })
+                        1 -> SettingsScreen(settings, listenerConnected, resumeTick)
+                        else -> PermissionWizard(resumeTick)
                     }
                 }
             }
@@ -174,7 +175,7 @@ private fun Header(title: Int, on: Boolean) {
             )
         }
         Row(
-            Modifier.glass(RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 7.dp),
+            Modifier.panel(RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
@@ -201,7 +202,8 @@ private fun BottomBar(selected: Int, modifier: Modifier, onSelect: (Int) -> Unit
             .navigationBarsPadding()
             .padding(horizontal = 14.dp, vertical = 10.dp)
             .fillMaxWidth()
-            .glass(RoundedCornerShape(30.dp), strong = true)
+            .shadow(18.dp, RoundedCornerShape(30.dp))
+            .panel(RoundedCornerShape(30.dp))
             .padding(6.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {

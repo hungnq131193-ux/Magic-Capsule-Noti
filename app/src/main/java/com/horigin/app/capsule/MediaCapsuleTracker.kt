@@ -1,15 +1,12 @@
 package com.horigin.app.capsule
 
 import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.drawable.Icon
-import android.media.AudioAttributes
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSession
@@ -25,60 +22,78 @@ import com.horigin.app.R
 import com.horigin.app.core.AppSettings
 import com.horigin.app.core.DebugLog
 import com.horigin.app.core.Diag
-import com.horigin.app.core.PermissionChecker
 import com.horigin.app.sources.NotifListener
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 
 /**
- * Bridges active Android [MediaController] sessions onto HONOR MagicOS's real Magic Capsule media
- * player (`MediaSession` + `Notification.MediaStyle`), instead of a plain-text capsule:
- *
- * - Apps that already post a standard `Notification.MediaStyle` notification are left untouched so
- *   MagicOS renders their native Magic Capsule media player directly (no text override, no duplicate
- *   card in the shade).
- * - Apps playing audio/video via `MediaSession` without a standard `Notification.MediaStyle`
- *   notification (browsers, video apps, custom `RemoteViews` players) are bridged through an active
- *   proxy [MediaSession] + `Notification.MediaStyle` forwarding Play/Pause/Prev/Next/Seek directly
- *   to the source [MediaController].
- * - While a new message or ongoing live activity is displayed by [CapsuleMirror], the proxy media
- *   capsule yields (`setPreempted(true)`) and automatically resumes once the alert finishes.
+ * Follows every app that plays sound through a [MediaSession] (music, films, radio, browsers) and
+ * puts the current one on the capsule through [CapsuleMirror]. [MediaPanelActivity] shows the
+ * player for the same [now] value when the capsule is tapped.
  */
 object MediaCapsuleTracker {
     const val ACTION_PREV = "com.horigin.app.capsule.MEDIA_PREV"
     const val ACTION_PLAY_PAUSE = "com.horigin.app.capsule.MEDIA_PLAY_PAUSE"
     const val ACTION_NEXT = "com.horigin.app.capsule.MEDIA_NEXT"
 
-    private const val MEDIA_CHANNEL_ID = "capsule_media_player"
-    private const val MEDIA_NOTIFICATION_ID = 0x484F524D
-    private const val PROXY_SESSION_TAG = "horigin_media_proxy"
-    private const val ART_PX = 256
-    private const val STATE_BUFFERING = PlaybackState.STATE_BUFFERING
+    /** A paused song stays this long, so it can be resumed from the capsule. */
+    private const val PAUSE_KEEP_MS = 60_000L
+    private const val COVER_PX = 320
+    private const val FALLBACK_COLOR = 0xFF4DA3FF.toInt()
 
-    private val SUPPORTED_ACTIONS: Long =
-        PlaybackState.ACTION_PLAY or
-            PlaybackState.ACTION_PAUSE or
-            PlaybackState.ACTION_PLAY_PAUSE or
-            PlaybackState.ACTION_STOP or
-            PlaybackState.ACTION_SKIP_TO_PREVIOUS or
-            PlaybackState.ACTION_SKIP_TO_NEXT or
-            PlaybackState.ACTION_SEEK_TO
+    /** What the capsule and the player show. */
+    class NowPlaying(
+        val pkg: String,
+        val app: String,
+        val title: String,
+        val artist: String,
+        val cover: Bitmap?,
+        val logo: Bitmap,
+        val accent: Int,
+        val openIntent: PendingIntent?,
+        val durationMs: Long,
+        val playing: Boolean,
+        val positionMs: Long,
+        /** `elapsedRealtime` at which [positionMs] was right. */
+        val positionAtMs: Long,
+        val speed: Float,
+        val canSeek: Boolean,
+    )
+
+    /** The slow part of [NowPlaying] (picture, colour, names); read again only when the song changes. */
+    private class Song(
+        val token: MediaSession.Token,
+        val title: String,
+        val artist: String,
+        val app: String,
+        val cover: Bitmap?,
+        val logo: Bitmap,
+        val accent: Int,
+        val openIntent: PendingIntent?,
+        val durationMs: Long,
+    )
+
+    private class TrackedController(val controller: MediaController, val callback: MediaController.Callback)
 
     private val main = Handler(Looper.getMainLooper())
     private var appContext: Context? = null
     private var manager: MediaSessionManager? = null
     private var listenerRegistered = false
-    private var preempted = false
 
-    private val tracked = HashMap<MediaSession.Token, TrackedController>()
+    private val tracked = LinkedHashMap<MediaSession.Token, TrackedController>()
     private val latestMediaNotifByPkg = HashMap<String, StatusBarNotification>()
 
-    private var proxySession: MediaSession? = null
-    private var capsulePkg: String? = null
+    private var current: MediaController? = null
+    private var song: Song? = null
     private var capsuleHash = 0
-    private var activeController: MediaController? = null
-    private var activeProxyPkg: String? = null
-    private var lastProxyHash: Int = 0
-
     private var lastDecision = ""
+
+    private val _now = MutableStateFlow<NowPlaying?>(null)
+    val now: StateFlow<NowPlaying?> = _now
+
+    private var pauseEnd: Runnable? = null
+
+    private val sessionsListener = MediaSessionManager.OnActiveSessionsChangedListener { syncControllers(it) }
 
     /** Logs each change of mind once; playback callbacks repeat the same answer many times. */
     private fun decide(text: String) {
@@ -99,7 +114,7 @@ object MediaCapsuleTracker {
             listOf(e.javaClass.simpleName)
         }
         DebugLog.log("Media", "sessions=$sessions tracked=${tracked.values.map { stateOf(it.controller) }} " +
-            "preempted=$preempted proxyFor=$activeProxyPkg capsuleFor=$capsulePkg last=[$lastDecision]")
+            "capsuleFor=${_now.value?.pkg} last=[$lastDecision]")
         NotifListener.activeNotificationsSnapshot().orEmpty().filter {
             it.notification.category == Notification.CATEGORY_TRANSPORT ||
                 it.notification.extras.containsKey(Notification.EXTRA_MEDIA_SESSION)
@@ -114,73 +129,15 @@ object MediaCapsuleTracker {
             "cat=${n.category} vendor=${Diag.vendorKeys(n)}"
     }
 
-    private class TrackedController(
-        val controller: MediaController,
-        val callback: MediaController.Callback,
-    )
-
-    private val sessionsListener = MediaSessionManager.OnActiveSessionsChangedListener { list ->
-        syncControllers(list)
-    }
-
-    private val proxyCallback = object : MediaSession.Callback() {
-        override fun onPlay() {
-            try {
-                activeController?.transportControls?.play()
-            } catch (_: RuntimeException) {
-            }
-        }
-
-        override fun onPause() {
-            try {
-                activeController?.transportControls?.pause()
-            } catch (_: RuntimeException) {
-            }
-        }
-
-        override fun onStop() {
-            try {
-                activeController?.transportControls?.stop()
-            } catch (_: RuntimeException) {
-            }
-        }
-
-        override fun onSkipToNext() {
-            try {
-                activeController?.transportControls?.skipToNext()
-            } catch (_: RuntimeException) {
-            }
-        }
-
-        override fun onSkipToPrevious() {
-            try {
-                activeController?.transportControls?.skipToPrevious()
-            } catch (_: RuntimeException) {
-            }
-        }
-
-        override fun onSeekTo(pos: Long) {
-            try {
-                activeController?.transportControls?.seekTo(pos)
-            } catch (_: RuntimeException) {
-            }
-        }
-    }
-
     fun start(listenerContext: Context) {
         val app = listenerContext.applicationContext
         appContext = app
-        preempted = CapsuleMirror.hasActiveForegroundCapsule()
         val msm = app.getSystemService(MediaSessionManager::class.java) ?: return
         manager = msm
-        val cn = ComponentName(app, NotifListener::class.java)
         if (!listenerRegistered) {
             try {
-                msm.addOnActiveSessionsChangedListener(sessionsListener, cn, main)
+                msm.addOnActiveSessionsChangedListener(sessionsListener, ComponentName(app, NotifListener::class.java), main)
                 listenerRegistered = true
-            } catch (e: SecurityException) {
-                DebugLog.log("Media", "session listener denied: ${e.javaClass.simpleName}")
-                return
             } catch (e: RuntimeException) {
                 DebugLog.log("Media", "session listener failed: ${e.javaClass.simpleName}")
                 return
@@ -190,87 +147,78 @@ object MediaCapsuleTracker {
     }
 
     fun stop() {
-        val msm = manager
-        if (listenerRegistered && msm != null) {
+        if (listenerRegistered) {
             try {
-                msm.removeOnActiveSessionsChangedListener(sessionsListener)
+                manager?.removeOnActiveSessionsChangedListener(sessionsListener)
             } catch (_: RuntimeException) {
             }
         }
         listenerRegistered = false
-        for (entry in tracked.values) {
-            try {
-                entry.controller.unregisterCallback(entry.callback)
-            } catch (_: RuntimeException) {
-            }
-        }
+        tracked.values.forEach(::unregister)
         tracked.clear()
         latestMediaNotifByPkg.clear()
-        appContext?.let {
-            hideProxy(it, releaseSession = true)
-            dropCapsule(it)
-        }
+        appContext?.let(::drop)
     }
 
-    /** Temporarily suspends/restores the proxy media player while a notification owns Magic Capsule. */
-    fun setPreempted(context: Context, value: Boolean) {
-        val app = context.applicationContext
-        appContext = app
-        if (preempted == value) return
-        preempted = value
-        if (value) {
-            hideProxy(app, releaseSession = false)
-        } else {
-            refresh(app)
-        }
+    /** The capsule was cleared from outside; the next [refresh] may show it again. */
+    fun forget() {
+        cancelPauseEnd()
+        current = null
+        song = null
+        capsuleHash = 0
+        _now.value = null
     }
 
-    fun clearProxy(context: Context) {
-        hideProxy(context.applicationContext, releaseSession = false)
+    fun stopShowing(context: Context) = drop(context.applicationContext)
+
+    private fun drop(context: Context) {
+        val had = current != null
+        forget()
+        if (had) CapsuleMirror.hideMedia(context)
     }
 
-    /** Dispatches Prev / Play-Pause / Next button taps from [MediaActionReceiver]. */
+    /** Buttons of the notification. After a process restart the player has to be found again first. */
     fun onTransportAction(context: Context, action: String?) {
-        appContext = context.applicationContext
-        val ctrl = activeController ?: tracked.values
-            .firstOrNull { CapsulePolicy.isMediaPlaying(it.controller.playbackState?.state ?: 0) }
-            ?.controller
-            ?: return
-        try {
-            when (action) {
-                ACTION_PREV -> ctrl.transportControls.skipToPrevious()
-                ACTION_NEXT -> ctrl.transportControls.skipToNext()
-                ACTION_PLAY_PAUSE -> {
-                    val state = ctrl.playbackState?.state ?: PlaybackState.STATE_NONE
-                    if (CapsulePolicy.isMediaPlaying(state)) {
-                        ctrl.transportControls.pause()
-                    } else {
-                        ctrl.transportControls.play()
-                    }
-                }
-            }
-        } catch (_: RuntimeException) {
+        if (current == null) refresh(context)
+        when (action) {
+            ACTION_PREV -> previous()
+            ACTION_NEXT -> next()
+            ACTION_PLAY_PAUSE -> playPause()
         }
     }
 
-    /** Re-reads all active media sessions (e.g. when user toggles music, app list, or preemption ends). */
+    fun previous() = control { skipToPrevious() }
+
+    fun next() = control { skipToNext() }
+
+    fun playPause() {
+        val playing = _now.value?.playing == true
+        control { if (playing) pause() else play() }
+    }
+
+    fun seekTo(positionMs: Long) = control { seekTo(positionMs) }
+
+    private fun control(block: MediaController.TransportControls.() -> Unit) {
+        try {
+            current?.transportControls?.block()
+        } catch (e: RuntimeException) {
+            DebugLog.log("Media", "control failed: ${e.javaClass.simpleName}")
+        }
+    }
+
+    /** Re-reads all active media sessions (settings changed, listener connected, player opened). */
     fun refresh(context: Context) {
         val app = context.applicationContext
         appContext = app
         val msm = manager ?: app.getSystemService(MediaSessionManager::class.java) ?: return
         manager = msm
-        val cn = ComponentName(app, NotifListener::class.java)
         val list = try {
-            msm.getActiveSessions(cn)
+            msm.getActiveSessions(ComponentName(app, NotifListener::class.java))
         } catch (e: RuntimeException) {
             DebugLog.log("Media", "getActiveSessions failed: ${e.javaClass.simpleName}")
             null
         }
-        if (list != null) {
-            syncControllers(list)
-        } else {
-            reconcileBestSession(app)
-        }
+        if (list != null) syncControllers(list) else reconcile(app)
     }
 
     /** Hook when a `MediaStyle` or `CATEGORY_TRANSPORT` notification arrives in [NotifListener]. */
@@ -281,6 +229,8 @@ object MediaCapsuleTracker {
         val n = sbn.notification ?: return
         latestMediaNotifByPkg[sbn.packageName] = sbn
         DebugLog.log("Media", "card ${cardOf(sbn)}")
+        // Some players put the picture only on their card, and only after the song has started.
+        if (current?.packageName == sbn.packageName && song?.cover == null) song = null
         val token = try {
             BundleCompat.getParcelable(n.extras, Notification.EXTRA_MEDIA_SESSION, MediaSession.Token::class.java)
         } catch (_: RuntimeException) {
@@ -289,59 +239,37 @@ object MediaCapsuleTracker {
         if (token != null && token !in tracked) {
             try {
                 val controller = MediaController(app, token)
-                if (controller.packageName != app.packageName) {
-                    registerController(token, controller)
-                }
+                if (controller.packageName != app.packageName) register(token, controller)
             } catch (_: RuntimeException) {
             }
         }
-        reconcileBestSession(app)
+        reconcile(app)
     }
 
     private fun syncControllers(controllers: List<MediaController>?) {
         val app = appContext ?: return
         val external = controllers.orEmpty().filter { it.packageName != app.packageName }
-        val currentTokens = external.mapTo(HashSet()) { it.sessionToken }
-
-        val it = tracked.entries.iterator()
-        while (it.hasNext()) {
-            val (token, entry) = it.next()
-            if (token !in currentTokens) {
-                try {
-                    entry.controller.unregisterCallback(entry.callback)
-                } catch (_: RuntimeException) {
-                }
-                it.remove()
-            }
-        }
-
-        for (controller in external) {
-            val token = controller.sessionToken
-            if (token !in tracked) {
-                registerController(token, controller)
-            }
-        }
-        reconcileBestSession(app)
+        val live = external.mapTo(HashSet()) { it.sessionToken }
+        val gone = tracked.keys.filter { it !in live }
+        gone.forEach { tracked.remove(it)?.let(::unregister) }
+        external.forEach { if (it.sessionToken !in tracked) register(it.sessionToken, it) }
+        reconcile(app)
     }
 
-    private fun registerController(token: MediaSession.Token, controller: MediaController) {
+    private fun register(token: MediaSession.Token, controller: MediaController) {
         val callback = object : MediaController.Callback() {
             override fun onPlaybackStateChanged(state: PlaybackState?) {
-                appContext?.let(::reconcileBestSession)
+                appContext?.let(::reconcile)
             }
 
             override fun onMetadataChanged(metadata: MediaMetadata?) {
-                appContext?.let(::reconcileBestSession)
+                if (song?.token == token) song = null
+                appContext?.let(::reconcile)
             }
 
             override fun onSessionDestroyed() {
-                tracked.remove(token)?.let {
-                    try {
-                        it.controller.unregisterCallback(it.callback)
-                    } catch (_: RuntimeException) {
-                    }
-                }
-                appContext?.let(::reconcileBestSession)
+                tracked.remove(token)?.let(::unregister)
+                appContext?.let(::reconcile)
             }
         }
         try {
@@ -352,97 +280,114 @@ object MediaCapsuleTracker {
         }
     }
 
-    private fun reconcileBestSession(context: Context) {
+    private fun unregister(entry: TrackedController) {
+        try {
+            entry.controller.unregisterCallback(entry.callback)
+        } catch (_: RuntimeException) {
+        }
+    }
+
+    private fun reconcile(context: Context) {
         val s = AppSettings.state.value
         if (!s.capsuleEnabled || !s.capsuleMusicEnabled) {
             decide("nothing: enabled=${s.capsuleEnabled} music=${s.capsuleMusicEnabled}")
-            hideProxy(context, releaseSession = false)
-            dropCapsule(context)
+            drop(context)
             return
         }
-
-        val playing = tracked.values.map { it.controller }.firstOrNull { ctrl ->
-            val pkg = ctrl.packageName
-            CapsulePolicy.isAppAllowed(pkg, context.packageName, s.capsuleAllApps, s.capsuleApps, s.capsuleBlockedApps) &&
-                CapsulePolicy.isMediaPlaying(ctrl.playbackState?.state ?: PlaybackState.STATE_NONE)
+        val allowed = tracked.values.map { it.controller }.filter {
+            CapsulePolicy.isAppAllowed(it.packageName, context.packageName, s.capsuleAllApps, s.capsuleApps, s.capsuleBlockedApps)
         }
-
-        if (playing == null) {
+        val mine = current?.let { c -> allowed.firstOrNull { it.sessionToken == c.sessionToken } }
+        val mineState = mine?.playbackState?.state ?: PlaybackState.STATE_NONE
+        val pick = when {
+            mine != null && CapsulePolicy.isMediaPlaying(mineState) -> mine
+            else -> allowed.firstOrNull { CapsulePolicy.isMediaPlaying(it.playbackState?.state ?: PlaybackState.STATE_NONE) }
+                ?: mine?.takeIf { mineState == PlaybackState.STATE_PAUSED || CapsulePolicy.isMediaBetween(mineState) }
+        }
+        if (pick == null) {
             decide("nothing: no allowed app is playing, seen=${tracked.values.map { stateOf(it.controller) }}")
-            // Keep what is visible during brief track-switch buffering.
-            val bufferingActive = (activeProxyPkg ?: capsulePkg)?.let { activePkg ->
-                tracked.values.any {
-                    it.controller.packageName == activePkg &&
-                        (it.controller.playbackState?.state ?: 0) == STATE_BUFFERING
-                }
-            } == true
-            if (!bufferingActive) {
-                hideProxy(context, releaseSession = false)
-                dropCapsule(context)
-            }
+            drop(context)
             return
         }
-
-        activeController = playing
-        val pkg = playing.packageName
-        if (hasNativeStandardMediaNotif(pkg)) {
-            // The app has its own media card, but MagicOS did not lift it onto the capsule (0.8.5-log1),
-            // so the song goes on our own capsule. CapsuleMirror puts messages and calls before it.
-            hideProxy(context, releaseSession = false)
-            showOnCapsule(context, playing, latestMediaNotifByPkg[pkg])
-            return
+        // A short gap (buffering, next track) keeps showing what was there before.
+        val playing = when {
+            pick !== mine || CapsulePolicy.isMediaPlaying(mineState) -> true
+            mineState == PlaybackState.STATE_PAUSED -> false
+            else -> _now.value?.playing != false
         }
-
-        dropCapsule(context)
-        if (preempted) {
-            decide("nothing: messageShowing=true")
-            hideProxy(context, releaseSession = false)
-            return
-        }
-        decide("own player for $pkg: it has no standard media card")
-        postProxyMediaPlayer(context, playing, latestMediaNotifByPkg[pkg])
+        current = pick
+        show(context, pick, playing)
     }
 
-    private fun showOnCapsule(context: Context, controller: MediaController, sbn: StatusBarNotification?) {
+    private fun show(context: Context, controller: MediaController, playing: Boolean) {
         val pkg = controller.packageName
-        val n = sbn?.notification
-        val meta = controller.metadata
-        val (title, subtitle, appName) = mediaText(context, pkg, meta, n)
-        val cover = metaBitmap(meta, MediaMetadata.METADATA_KEY_ALBUM_ART)
-            ?: metaBitmap(meta, MediaMetadata.METADATA_KEY_ART)
-            ?: n?.getLargeIcon()?.let { icon -> runCatching { icon.loadDrawable(context)?.toBitmap() }.getOrNull() }
-        val hash = listOf(pkg, title, subtitle, cover != null).hashCode()
-        if (capsulePkg == pkg && capsuleHash == hash) return
-        capsulePkg = pkg
+        val info = song?.takeIf { it.token == controller.sessionToken } ?: readSong(context, controller).also { song = it }
+        val pb = controller.playbackState
+        val before = _now.value
+        val next = NowPlaying(
+            pkg = pkg,
+            app = info.app,
+            title = info.title,
+            artist = info.artist,
+            cover = info.cover,
+            logo = info.logo,
+            accent = info.accent,
+            openIntent = info.openIntent,
+            durationMs = info.durationMs,
+            playing = playing,
+            positionMs = (pb?.position ?: 0L).coerceAtLeast(0L),
+            positionAtMs = pb?.lastPositionUpdateTime?.takeIf { it > 0L } ?: SystemClock.elapsedRealtime(),
+            speed = pb?.playbackSpeed?.takeIf { it > 0f } ?: 1f,
+            canSeek = ((pb?.actions ?: 0L) and PlaybackState.ACTION_SEEK_TO) != 0L,
+        )
+        _now.value = next
+
+        if (playing) {
+            cancelPauseEnd()
+            if (before?.playing == false) CapsuleMirror.allowMedia()
+        } else if (pauseEnd == null) {
+            pauseEnd = Runnable {
+                pauseEnd = null
+                decide("nothing: paused for ${PAUSE_KEEP_MS / 1000}s")
+                drop(context)
+            }.also { main.postDelayed(it, PAUSE_KEEP_MS) }
+        }
+
+        // The position moves all the time but is only drawn in the player, not on the capsule.
+        val hash = listOf(pkg, next.title, next.artist, next.accent, next.cover != null, playing).hashCode()
+        if (hash == capsuleHash) return
         capsuleHash = hash
-        decide("capsule for $pkg: its own media card is not on the capsule")
+        decide("capsule for $pkg playing=$playing cover=${next.cover != null}")
         CapsuleMirror.showMedia(
             context = context,
-            pkg = pkg,
-            app = appName,
-            title = title,
-            text = subtitle,
-            logo = CapsuleMirror.resolveAppLogo(context, pkg, n, sbn?.user),
-            cover = CapsuleMirror.scaleBitmapSafe(cover, CapsuleMirror.ICON_PX),
-            contentIntent = controller.sessionActivity ?: n?.contentIntent,
+            media = next,
             actions = listOf(
-                buildAction(context, R.drawable.ic_media_pause, R.string.capsule_media_pause, ACTION_PLAY_PAUSE, 2),
+                buildAction(context, R.drawable.ic_media_prev, R.string.capsule_media_prev, ACTION_PREV, 1),
+                if (playing) {
+                    buildAction(context, R.drawable.ic_media_pause, R.string.capsule_media_pause, ACTION_PLAY_PAUSE, 2)
+                } else {
+                    buildAction(context, R.drawable.ic_media_play, R.string.capsule_media_play, ACTION_PLAY_PAUSE, 2)
+                },
                 buildAction(context, R.drawable.ic_media_next, R.string.capsule_media_next, ACTION_NEXT, 3),
             ),
+            // The system clears a paused capsule by itself if this process is frozen or killed.
+            holdMs = if (playing) null else PAUSE_KEEP_MS,
         )
     }
 
-    private fun dropCapsule(context: Context) {
-        if (capsulePkg == null) return
-        capsulePkg = null
-        capsuleHash = 0
-        CapsuleMirror.hideMedia(context)
+    private fun cancelPauseEnd() {
+        pauseEnd?.let(main::removeCallbacks)
+        pauseEnd = null
     }
 
-    /** Song, artist (or app) and app name, from the session first and the app's card second. */
-    private fun mediaText(context: Context, pkg: String, meta: MediaMetadata?, n: Notification?): Triple<String, String, String> {
+    /** Song, artist (or app) and picture, from the session first and the app's card second. */
+    private fun readSong(context: Context, controller: MediaController): Song {
+        val pkg = controller.packageName
+        val sbn = latestMediaNotifByPkg[pkg]
+        val n = sbn?.notification
         val extras = n?.extras
-        val rawSong = metaText(meta, MediaMetadata.METADATA_KEY_TITLE)
+        val meta = controller.metadata
+        val rawTitle = metaText(meta, MediaMetadata.METADATA_KEY_TITLE)
             .ifEmpty { metaText(meta, MediaMetadata.METADATA_KEY_DISPLAY_TITLE) }
             .ifEmpty { extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty().trim() }
         val rawArtist = metaText(meta, MediaMetadata.METADATA_KEY_ARTIST)
@@ -450,209 +395,45 @@ object MediaCapsuleTracker {
             .ifEmpty { metaText(meta, MediaMetadata.METADATA_KEY_ALBUM) }
             .ifEmpty { metaText(meta, MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE) }
             .ifEmpty { extras?.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty().trim() }
-        val appName = CapsuleMirror.resolveAppLabel(context, pkg, n)
-        val (title, subtitle) = CapsulePolicy.formatMediaText(
-            songTitle = rawSong,
+        val app = CapsuleMirror.resolveAppLabel(context, pkg, n)
+        val (title, artist) = CapsulePolicy.formatMediaText(
+            songTitle = rawTitle,
             artist = rawArtist,
-            appName = appName,
+            appName = app,
             fallbackTitle = context.getString(R.string.capsule_music_playing),
         )
-        return Triple(title, subtitle, appName)
-    }
-
-    @Suppress("DEPRECATION")
-    private fun hasNativeStandardMediaNotif(pkg: String): Boolean {
-        val list = NotifListener.activeNotificationsSnapshot() ?: return false
-        return list.any { sbn ->
-            if (sbn.packageName != pkg) return@any false
-            val n = sbn.notification ?: return@any false
-            val extras = n.extras
-            val hasToken = extras.containsKey(Notification.EXTRA_MEDIA_SESSION)
-            val template = extras.getString(Notification.EXTRA_TEMPLATE)
-            val hasCustom = n.contentView != null || n.bigContentView != null
-            CapsulePolicy.isStandardMediaNotification(hasToken, template, hasCustom)
-        }
-    }
-
-    private fun postProxyMediaPlayer(
-        context: Context,
-        controller: MediaController,
-        fallbackSbn: StatusBarNotification?,
-    ) {
-        if (!PermissionChecker.canPostNotifications(context)) return
-        val pkg = controller.packageName
-        val fallbackNotif = fallbackSbn?.notification
-        val meta = controller.metadata
-
-        val album = metaText(meta, MediaMetadata.METADATA_KEY_ALBUM)
-        val duration = try {
-            meta?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L
-        } catch (_: RuntimeException) {
-            0L
-        }
-
-        val (title, subtitle, appName) = mediaText(context, pkg, meta, fallbackNotif)
-
-        val pb = controller.playbackState
-        val position = (pb?.position ?: 0L).coerceAtLeast(0L)
-        val speed = pb?.playbackSpeed?.takeIf { it > 0f } ?: 1f
-        val updateTime = pb?.lastPositionUpdateTime?.takeIf { it > 0L } ?: SystemClock.elapsedRealtime()
-
-        val rawArt = metaBitmap(meta, MediaMetadata.METADATA_KEY_ALBUM_ART)
+        val picture = metaBitmap(meta, MediaMetadata.METADATA_KEY_ALBUM_ART)
             ?: metaBitmap(meta, MediaMetadata.METADATA_KEY_ART)
             ?: metaBitmap(meta, MediaMetadata.METADATA_KEY_DISPLAY_ICON)
-        val appLogo = CapsuleMirror.resolveAppLogo(context, pkg, fallbackNotif, fallbackSbn?.user)
-        val artBitmap = CapsuleMirror.scaleBitmapSafe(rawArt, ART_PX) ?: appLogo
-
-        val openIntent = CapsuleMirror.openAppPendingIntent(
-            context = context,
-            pkg = pkg,
-            contentIntent = controller.sessionActivity ?: fallbackNotif?.contentIntent,
-            requestCode = MEDIA_NOTIFICATION_ID,
+            ?: n?.getLargeIcon()?.let { icon -> runCatching { icon.loadDrawable(context)?.toBitmap() }.getOrNull() }
+        val cover = CapsuleMirror.scaleBitmapSafe(picture, COVER_PX)
+        val logo = CapsuleMirror.resolveAppLogo(context, pkg, n, sbn?.user)
+        return Song(
+            token = controller.sessionToken,
+            title = title,
+            artist = artist,
+            app = app,
+            cover = cover,
+            logo = logo,
+            accent = CapsuleArt.accent(cover ?: logo, FALLBACK_COLOR),
+            openIntent = controller.sessionActivity ?: n?.contentIntent,
+            durationMs = meta?.getLong(MediaMetadata.METADATA_KEY_DURATION)?.coerceAtLeast(0L) ?: 0L,
         )
-
-        val session = ensureProxySession(context)
-        session.setSessionActivity(openIntent)
-        val metaBuilder = MediaMetadata.Builder()
-            .putString(MediaMetadata.METADATA_KEY_TITLE, title)
-            .putString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE, title)
-            .putString(MediaMetadata.METADATA_KEY_ARTIST, subtitle)
-            .putString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE, subtitle)
-            .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, artBitmap)
-        if (album.isNotEmpty()) metaBuilder.putString(MediaMetadata.METADATA_KEY_ALBUM, album)
-        if (duration > 0L) metaBuilder.putLong(MediaMetadata.METADATA_KEY_DURATION, duration)
-        session.setMetadata(metaBuilder.build())
-
-        val stateObj = PlaybackState.Builder()
-            .setActions(SUPPORTED_ACTIONS)
-            .setState(PlaybackState.STATE_PLAYING, position, speed, updateTime)
-            .build()
-        session.setPlaybackState(stateObj)
-        if (!session.isActive) session.isActive = true
-
-        val hash = listOf(pkg, title, subtitle, duration, rawArt != null).hashCode()
-        if (activeProxyPkg == pkg && lastProxyHash == hash) return
-        activeProxyPkg = pkg
-        lastProxyHash = hash
-
-        val nm = context.getSystemService(NotificationManager::class.java)
-        ensureMediaChannel(context, nm)
-        val notif = Notification.Builder(context, MEDIA_CHANNEL_ID)
-            .setSmallIcon(Icon.createWithBitmap(appLogo))
-            .setLargeIcon(Icon.createWithBitmap(artBitmap))
-            .setContentTitle(title)
-            .setContentText(subtitle)
-            .setSubText(appName.ifEmpty { subtitle })
-            .setOngoing(true)
-            .setOnlyAlertOnce(true)
-            .setLocalOnly(true)
-            .setShowWhen(false)
-            .setVisibility(Notification.VISIBILITY_PUBLIC)
-            .setCategory(Notification.CATEGORY_TRANSPORT)
-            .setContentIntent(openIntent)
-            .addAction(buildAction(context, R.drawable.ic_media_prev, R.string.capsule_media_prev, ACTION_PREV, 1))
-            .addAction(
-                buildAction(context, R.drawable.ic_media_pause, R.string.capsule_media_pause, ACTION_PLAY_PAUSE, 2),
-            )
-            .addAction(buildAction(context, R.drawable.ic_media_next, R.string.capsule_media_next, ACTION_NEXT, 3))
-            .setStyle(
-                Notification.MediaStyle()
-                    .setMediaSession(session.sessionToken)
-                    .setShowActionsInCompactView(0, 1, 2),
-            )
-            .build()
-
-        try {
-            nm.notify(MEDIA_NOTIFICATION_ID, notif)
-            DebugLog.log("Media", "proxy MediaStyle active")
-        } catch (e: RuntimeException) {
-            DebugLog.log("Media", "proxy notify failed: ${e.javaClass.simpleName}")
-        }
     }
 
-    @Suppress("DEPRECATION")
-    private fun ensureProxySession(context: Context): MediaSession {
-        proxySession?.let { return it }
-        return MediaSession(context, PROXY_SESSION_TAG).apply {
-            setFlags(MediaSession.FLAG_HANDLES_MEDIA_BUTTONS or MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS)
-            setPlaybackToLocal(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                    .build(),
-            )
-            setCallback(proxyCallback, main)
-            proxySession = this
-        }
-    }
-
-    private fun hideProxy(context: Context, releaseSession: Boolean) {
-        val hadActive = activeProxyPkg != null || proxySession?.isActive == true
-        activeProxyPkg = null
-        lastProxyHash = 0
-        if (hadActive) {
-            try {
-                context.getSystemService(NotificationManager::class.java).cancel(MEDIA_NOTIFICATION_ID)
-            } catch (_: RuntimeException) {
-            }
-        }
-        val session = proxySession
-        if (session != null) {
-            try {
-                if (session.isActive) {
-                    session.setPlaybackState(
-                        PlaybackState.Builder()
-                            .setState(PlaybackState.STATE_PAUSED, 0L, 0f)
-                            .build(),
-                    )
-                    session.isActive = false
-                }
-                if (releaseSession) {
-                    session.release()
-                    proxySession = null
-                }
-            } catch (_: RuntimeException) {
-            }
-        }
-    }
-
-    private fun buildAction(
-        context: Context,
-        iconRes: Int,
-        titleRes: Int,
-        action: String,
-        requestCode: Int,
-    ): Notification.Action {
-        val intent = Intent(context, MediaActionReceiver::class.java).setAction(action)
-        val pi = PendingIntent.getBroadcast(
-            context,
-            requestCode,
-            intent,
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
-        return Notification.Action.Builder(
-            Icon.createWithResource(context, iconRes),
-            context.getString(titleRes),
-            pi,
+    private fun buildAction(context: Context, icon: Int, title: Int, action: String, requestCode: Int): Notification.Action =
+        Notification.Action.Builder(
+            Icon.createWithResource(context, icon),
+            context.getString(title),
+            PendingIntent.getBroadcast(
+                context,
+                requestCode,
+                Intent(context, MediaActionReceiver::class.java).setAction(action),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            ),
         ).build()
-    }
 
-    private fun ensureMediaChannel(context: Context, nm: NotificationManager) {
-        if (nm.getNotificationChannel(MEDIA_CHANNEL_ID) != null) return
-        val channel = NotificationChannel(
-            MEDIA_CHANNEL_ID,
-            context.getString(R.string.capsule_media_channel),
-            NotificationManager.IMPORTANCE_LOW,
-        ).apply {
-            setSound(null, null)
-            enableVibration(false)
-            setShowBadge(false)
-        }
-        nm.createNotificationChannel(channel)
-    }
-
-    private fun metaText(meta: MediaMetadata?, key: String): String =
-        meta?.getText(key)?.toString().orEmpty().trim()
+    private fun metaText(meta: MediaMetadata?, key: String): String = meta?.getText(key)?.toString().orEmpty().trim()
 
     private fun metaBitmap(meta: MediaMetadata?, key: String): Bitmap? = try {
         meta?.getBitmap(key)

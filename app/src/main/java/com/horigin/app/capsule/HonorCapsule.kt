@@ -36,9 +36,6 @@ object HonorCapsule {
 
     private const val CAPSULE_TYPE_BUSINESS = 1
 
-    /** Show in immersive apps (1) and while another app is open (4). */
-    private const val SHOW_IMMERSIVE_AND_IN_APP = 1 or 4
-
     /** Primary/left icon setter names across MagicOS versions on CapsuleData and StatusBarData. */
     private val PRIMARY_ICON_SETTERS = listOf(
         "setFirstIcon",
@@ -119,8 +116,9 @@ object HonorCapsule {
             val status = a.status.getDeclaredConstructor().newInstance()
             optional(status, "setBusinessName", String::class.java, appName.take(16))
             optional(status, "setDegreeLevel", Int::class.javaPrimitiveType!!, 1)
-            // Tapping the capsule should expand its card instead of opening the app (inferred from the name).
-            optional(status, "setClickOpenActivity", Boolean::class.javaPrimitiveType!!, false)
+            // A tap runs our own intent (the app, or the media player) instead of opening the
+            // system card (inferred from the name).
+            optional(status, "setClickOpenActivity", Boolean::class.javaPrimitiveType!!, true)
             if (subText.isNotBlank()) optional(status, "setSubText", CharSequence::class.java, subText)
             if (holdMs != null) optional(status, "setDisplayDuration", Long::class.javaPrimitiveType!!, holdMs)
             if (icon != null && iconObj != null) attachPrimaryIcon(status, iconObj, icon)
@@ -167,7 +165,7 @@ object HonorCapsule {
         optional(status, "setTextChangeNeedAnim", bool, true)
         if (!rich.experimental) return false
         optional(status, "setCapsuleType", int, CAPSULE_TYPE_BUSINESS)
-        optional(status, "setDynamicCardShowFlag", int, SHOW_IMMERSIVE_AND_IN_APP)
+        // setDynamicCardShowFlag stays unset: by its name it makes the card (banner) show itself.
         val clock = rich.clock ?: return false
         return try {
             status.javaClass.getMethod("setChronometer", bool, Long::class.javaPrimitiveType)

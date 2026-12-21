@@ -24,6 +24,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.Parcelable
 import android.os.PowerManager
+import android.os.Process
 import android.os.SystemClock
 import android.os.UserHandle
 import android.service.notification.NotificationListenerService
@@ -121,14 +122,21 @@ object CapsuleMirror {
         /** Picture drawn for the new look: avatar with badge, progress ring or turn arrow. */
         val art: Bitmap = appLogo,
         val monoIcon: Bitmap? = null,
+        /** Lines for the right side of the chip; empty = only the shortened title. */
+        val chips: List<String> = emptyList(),
         val textHidden: Boolean = false,
         val postedAtMs: Long = System.currentTimeMillis(),
-    )
+    ) {
+        /** The chip slot is only ~35 px, so a message gives all of it to the app logo; the sender's picture stays in the card. */
+        val chipIcon: Bitmap get() = if (style == CapsuleLook.Style.MESSAGE) appLogo else art
+    }
 
     private data class ExtractedText(
         val title: String,
         val body: String,
         val messageCount: Int,
+        /** The title is the name of a person, not a headline. */
+        val isPerson: Boolean,
     )
 
     private val main = Handler(Looper.getMainLooper())
@@ -284,14 +292,16 @@ object CapsuleMirror {
         val hide = (s.capsuleHideText && kind == CapsulePolicy.Kind.SHORT) ||
             CapsulePolicy.isSensitivePlaceholder(extracted.title, redactedText) ||
             CapsulePolicy.isSensitivePlaceholder(extracted.body, redactedText)
+        val isMessage = n.category == Notification.CATEGORY_MESSAGE || extracted.isPerson
+        val kindChip = CapsuleLook.kindChip(n.category, isMessage, n.number)
         val (resolvedTitle, resolvedBody) = if (hide) {
-            context.getString(R.string.capsule_hidden_title) to context.getString(R.string.capsule_hidden_text)
+            app.ifEmpty { context.getString(R.string.capsule_hidden_title) } to context.getString(R.string.capsule_hidden_text)
         } else {
             CapsulePolicy.resolveTextFields(
                 app = app,
                 title = extracted.title,
                 body = extracted.body,
-                fallbackNewNotif = context.getString(R.string.capsule_hidden_title),
+                fallbackNewNotif = kindChip,
             )
         }
 
@@ -328,6 +338,11 @@ object CapsuleMirror {
             accent = accent,
             art = drawArt(style, appLogo, sourceLarge.takeIf { !hide }, accent, progress, max, indeterminate),
             monoIcon = iconToBitmap(context, n.smallIcon),
+            chips = if (hide) {
+                CapsuleLook.messageFrames(resolvedTitle, "", person = false) + kindChip
+            } else {
+                CapsuleLook.messageFrames(resolvedTitle, resolvedBody, person = isMessage)
+            },
             textHidden = hide,
         )
 
@@ -694,21 +709,20 @@ object CapsuleMirror {
         forcedHoldMs: Long?,
         replay: Boolean = false,
     ) {
-        val frames = if (s.capsuleSubtitles && !item.textHidden &&
-            item.style == CapsuleLook.Style.MESSAGE
-        ) {
-            CapsuleLook.liveChipFrames(item.title, item.text)
-        } else {
+        val frames = if (item.style != CapsuleLook.Style.MESSAGE) {
             emptyList()
+        } else {
+            val all = item.chips.ifEmpty { CapsuleLook.messageFrames(item.title, item.text, person = item.key == TEST_KEY) }
+            if (s.capsuleSubtitles) all else all.take(1)
         }
         val animated = frames.size > 1
         val bannerPadMs = if (item.couldPopBanner && forcedHoldMs == null && !replay) BANNER_REFRESH_DELAY_MS else 0L
         val chosenMs = forcedHoldMs ?: (s.capsuleSeconds.coerceIn(3, 60) * 1000L)
-        val readMs = if (animated) (frames.size + 1) * LIVE_FRAME_STEP_MS else 0L
+        val readMs = if (animated) frames.sumOf(CapsuleLook::chipFrameMs) + LIVE_FRAME_STEP_MS else 0L
         val endAt = SystemClock.uptimeMillis() + bannerPadMs + maxOf(chosenMs, readMs)
         shortShownAt = SystemClock.uptimeMillis()
 
-        val firstLine = if (animated) frames[0] else null
+        val firstLine = frames.firstOrNull()
         if (!notifyCapsule(context, item, s, endAt - SystemClock.uptimeMillis(), line = firstLine)) {
             currentShort = null
             restoreNextOrClear(context)
@@ -716,12 +730,12 @@ object CapsuleMirror {
         }
         scheduleShortExpiry(context, item.key, endAt - SystemClock.uptimeMillis())
         when {
-            animated -> scheduleFrame(context, item, frames, index = 1, endAt = endAt, delayMs = LIVE_FRAME_STEP_MS)
-            bannerPadMs > 0L -> scheduleFrame(context, item, emptyList(), index = 0, endAt = endAt, delayMs = BANNER_REFRESH_DELAY_MS)
+            animated -> scheduleFrame(context, item, frames, index = 1, endAt = endAt, delayMs = CapsuleLook.chipFrameMs(frames[0]))
+            bannerPadMs > 0L -> scheduleFrame(context, item, frames, index = 0, endAt = endAt, delayMs = BANNER_REFRESH_DELAY_MS)
         }
     }
 
-    /** Steps through message content chunks on the native island and loops the body while time remains. */
+    /** Steps through message content chunks on the native island and loops them while time remains. */
     private fun scheduleFrame(
         context: Context,
         item: Item,
@@ -735,7 +749,7 @@ object CapsuleMirror {
             val leftMs = endAt - SystemClock.uptimeMillis()
             if (currentShort !== item || leftMs < BURST_GAP_MS) return@Runnable
             if (frames.size <= 1) {
-                notifyCapsule(context, item, AppSettings.state.value, leftMs, countAsNewPost = false, line = null)
+                notifyCapsule(context, item, AppSettings.state.value, leftMs, countAsNewPost = false, line = frames.firstOrNull())
                 return@Runnable
             }
             val safeIdx = index.coerceIn(0, frames.lastIndex)
@@ -743,9 +757,9 @@ object CapsuleMirror {
             notifyCapsule(context, item, AppSettings.state.value, leftMs, countAsNewPost = false, line = line)
             when {
                 safeIdx + 1 < frames.size ->
-                    scheduleFrame(context, item, frames, safeIdx + 1, endAt, LIVE_FRAME_STEP_MS)
+                    scheduleFrame(context, item, frames, safeIdx + 1, endAt, CapsuleLook.chipFrameMs(line))
                 leftMs >= 2 * LIVE_FRAME_STEP_MS ->
-                    scheduleFrame(context, item, frames, 1, endAt, 1_500L)
+                    scheduleFrame(context, item, frames, 0, endAt, CapsuleLook.chipFrameMs(line))
             }
         }
         frameRunnable = task
@@ -857,12 +871,12 @@ object CapsuleMirror {
                 .setLargeIcon(Icon.createWithBitmap(if (s.capsuleRich) item.art else item.largeIcon))
             if (s.capsuleRich) builder.setColor(item.accent)
             // On MagicOS / Android 17 Live Updates, smallIcon IS the left-side picture of the native capsule:
-            // pass item.art (sender avatar + app badge / progress ring / full-bleed app logo).
+            // the enlarged app logo for messages, caller picture or progress ring for live events.
             val mono = item.monoIcon.takeIf { !HonorCapsule.available() && !s.capsuleRich }
             if (mono != null) {
                 builder.setSmallIcon(Icon.createWithBitmap(mono))
             } else if (useCustomSmallIcon) {
-                builder.setSmallIcon(Icon.createWithBitmap(if (s.capsuleRich) item.art else item.appLogo))
+                builder.setSmallIcon(Icon.createWithBitmap(if (s.capsuleRich) item.chipIcon else item.appLogo))
             } else {
                 builder.setSmallIcon(R.drawable.ic_stat_island)
             }
@@ -916,7 +930,7 @@ object CapsuleMirror {
                 appName = item.app.ifEmpty { item.title },
                 mainText = if (rich?.clock != null) item.title else mainLine,
                 subText = item.app,
-                icon = if (s.capsuleRich) item.art else item.appLogo,
+                icon = if (s.capsuleRich) item.chipIcon else item.appLogo,
                 color = if (s.capsuleRich) item.accent else BRAND_COLOR,
                 holdMs = holdMs,
                 rich = rich,
@@ -1054,7 +1068,7 @@ object CapsuleMirror {
         }
 
         val count = maxOf(messages?.size ?: 0, inboxLines?.size ?: 0)
-        return ExtractedText(rawTitle, rawBody, count)
+        return ExtractedText(rawTitle, rawBody, count, isPerson = msgSender.isNotEmpty())
     }
 
     @Suppress("DEPRECATION")
@@ -1251,26 +1265,13 @@ object CapsuleMirror {
     ): Bitmap? {
         if (raw == null) return null
         return try {
-            if (raw is AdaptiveIconDrawable && user == null) {
-                val rawBmp = Bitmap.createBitmap(ICON_PX, ICON_PX, Bitmap.Config.ARGB_8888)
-                val canvas = Canvas(rawBmp)
-                val bgBleed = (ICON_PX * 0.18f).toInt()
-                raw.background?.let {
-                    it.setBounds(-bgBleed, -bgBleed, ICON_PX + bgBleed, ICON_PX + bgBleed)
-                    it.draw(canvas)
-                }
-                // Zoom foreground slightly (-24% bleed) so the central app symbol reads larger in small chips.
-                val fgBleed = (ICON_PX * 0.24f).toInt()
-                raw.foreground?.let {
-                    it.setBounds(-fgBleed, -fgBleed, ICON_PX + fgBleed, ICON_PX + fgBleed)
-                    it.draw(canvas)
-                }
-                // Strip any dark/transparent outer frame (e.g. YT Music's dark background) and cut to a full-bleed circle.
-                return cutFullBleedCircle(trimContentMargin(rawBmp))
-            }
-            val badged = if (user != null) {
+            // Only a cloned / work app needs the system badge. Every real notification carries a user,
+            // so testing for null here kept the enlarged path from ever running.
+            val otherUser = user?.takeIf { it != Process.myUserHandle() }
+            if (raw is AdaptiveIconDrawable && otherUser == null) return enlargedAdaptiveLogo(raw)
+            val badged = if (otherUser != null) {
                 try {
-                    pm.getUserBadgedIcon(raw, user)
+                    pm.getUserBadgedIcon(raw, otherUser)
                 } catch (_: Exception) {
                     raw
                 }
@@ -1278,7 +1279,7 @@ object CapsuleMirror {
                 raw
             }
             val bmp = badged.toBitmap(ICON_PX, ICON_PX, Bitmap.Config.ARGB_8888)
-            if (user != null) trimAndRoundLogo(bmp) else cutFullBleedCircle(trimContentMargin(bmp))
+            trimAndRoundLogo(bmp)
         } catch (_: Exception) {
             null
         }
@@ -1315,18 +1316,25 @@ object CapsuleMirror {
         return out
     }
 
-    private fun cutFullBleedCircle(src: Bitmap): Bitmap {
-        val out = Bitmap.createBitmap(ICON_PX, ICON_PX, Bitmap.Config.ARGB_8888)
+    /** Fills the whole square slot with the logo's background and zooms its symbol to 90% of it. */
+    private fun enlargedAdaptiveLogo(raw: AdaptiveIconDrawable): Bitmap {
+        // Adaptive layers are 108dp for a 72dp window: 25% hangs over on every side.
+        val bleed = ICON_PX / 4
+        fun layer(d: Drawable?): Bitmap = Bitmap.createBitmap(ICON_PX, ICON_PX, Bitmap.Config.ARGB_8888).also { bmp ->
+            d?.setBounds(-bleed, -bleed, ICON_PX + bleed, ICON_PX + bleed)
+            d?.draw(Canvas(bmp))
+        }
+        val out = layer(raw.background)
+        val symbol = layer(raw.foreground)
+        val px = IntArray(ICON_PX * ICON_PX)
+        symbol.getPixels(px, 0, ICON_PX, 0, 0, ICON_PX, ICON_PX)
+        val zoom = CapsuleLook.opaqueBounds(px, ICON_PX, ICON_PX, minAlpha = 96)
+            ?.let { CapsuleLook.symbolZoom(it, ICON_PX) } ?: 1f
+        // Redrawn from the drawable, not scaled as a bitmap, so vector symbols stay sharp.
         val canvas = Canvas(out)
-        val dst = RectF(1f, 1f, ICON_PX - 1f, ICON_PX - 1f)
-        val matrix = android.graphics.Matrix().apply {
-            setRectToRect(RectF(0f, 0f, src.width.toFloat(), src.height.toFloat()), dst, android.graphics.Matrix.ScaleToFit.FILL)
-        }
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-            shader = BitmapShader(src, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply { setLocalMatrix(matrix) }
-        }
-        canvas.drawOval(dst, paint)
-        return out
+        canvas.scale(zoom, zoom, ICON_PX / 2f, ICON_PX / 2f)
+        raw.foreground?.draw(canvas)
+        return roundIfOpaqueSquare(trimContentMargin(out))
     }
 
     private fun iconToBitmap(context: Context, icon: Icon?): Bitmap? = try {

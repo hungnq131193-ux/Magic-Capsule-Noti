@@ -55,7 +55,7 @@ fun CapsuleDemo() {
     var kind by rememberSaveable { mutableIntStateOf(0) }
     val title = stringResource(R.string.capsule_test_title)
     val body = stringResource(R.string.capsule_test_text)
-    val frames = remember(title, body) { CapsuleLook.liveChipFrames(title, body) }
+    val frames = remember(title, body) { CapsuleLook.messageFrames(title, body, person = true) }
     var frameIdx by remember { mutableIntStateOf(0) }
     var callSec by remember { mutableLongStateOf(42_000L) }
 

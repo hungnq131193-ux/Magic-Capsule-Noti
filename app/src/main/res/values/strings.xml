@@ -87,13 +87,13 @@
     <string name="capsule_short_enable">Thông báo</string>
     <string name="capsule_short_desc">Hiện icon và chạy từng cụm nội dung tin mới trên đảo. Chạm để mở ứng dụng.</string>
     <string name="capsule_seconds">Mỗi tin hiện %1$d giây</string>
-    <string name="capsule_attachment_image">[Hình ảnh]</string>
-    <string name="capsule_attachment_audio">[Âm thanh]</string>
-    <string name="capsule_attachment_video">[Video]</string>
+    <string name="capsule_attachment_image">📷 Ảnh</string>
+    <string name="capsule_attachment_audio">🎤 Thoại</string>
+    <string name="capsule_attachment_video">🎬 Video</string>
     <string name="capsule_ongoing_enable">Hoạt động trực tiếp</string>
     <string name="capsule_ongoing_desc">Cuộc gọi, chỉ đường, hẹn giờ, tiến trình tải. Phần nhạc để máy tự quản lý.</string>
     <string name="capsule_hide_text">Ẩn nội dung tin trên viên nang</string>
-    <string name="capsule_hide_text_desc">Chỉ hiện “Thông báo mới” đối với tin nhắn ngắn để bảo mật trên màn hình.</string>
+    <string name="capsule_hide_text_desc">Chỉ hiện tên ứng dụng và loại tin (ví dụ: Zalo, 💬 3 tin), không hiện người gửi và nội dung.</string>
     <string name="capsule_hidden_title">Thông báo mới</string>
     <string name="capsule_hidden_text">Chạm để mở ứng dụng xem.</string>
 

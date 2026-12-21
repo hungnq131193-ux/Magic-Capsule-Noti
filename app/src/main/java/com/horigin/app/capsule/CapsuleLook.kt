@@ -55,11 +55,20 @@ object CapsuleLook {
         return tail.ifEmpty { safeTake(words.last(), CHIP_CHARS - 1) + "…" }
     }
 
-    /** Compact 8-char frames so Android 16/17 native LiveUpdate chips run through the full message text. */
-    fun liveChipFrames(title: String, body: String): List<String> {
-        val name = shortName(title)
+    /**
+     * What the right side of the native chip plays, one line at a time: the useful bit first
+     * (login code, money in / out), then who or what it is about, then the text in pieces.
+     * Only names of people are shortened from the front; any other title is played in full.
+     */
+    fun messageFrames(title: String, body: String, person: Boolean): List<String> {
+        val name = collapse(title)
         val text = collapse(body)
-        if (text.isEmpty() || text == collapse(title)) return listOf(name)
+        val head = if (person) listOf(shortName(name)) else chipPieces(name)
+        val rest = if (text == name) emptyList() else chipPieces(text)
+        return (highlight(text) + head + rest).filter { it.isNotEmpty() }
+    }
+
+    private fun chipPieces(text: String): List<String> {
         val pieces = ArrayList<String>()
         var rest = text
         while (rest.isNotEmpty() && pieces.size < MAX_LIVE_CHIP_PIECES) {
@@ -69,15 +78,59 @@ object CapsuleLook {
                 break
             }
             val space = rest.lastIndexOf(' ', LIVE_CHIP_FRAME_CHARS)
-            val piece = if (space > 0) rest.substring(0, space) else safeTake(rest, LIVE_CHIP_FRAME_CHARS)
+            // One lower-case word of 9-10 letters ("Messenger", "VietinBank") still fits the slot.
+            val word = rest.substringBefore(' ')
+            val piece = when {
+                space > 0 -> rest.substring(0, space)
+                word.length <= LIVE_CHIP_FRAME_CHARS + 2 -> word
+                else -> safeTake(rest, LIVE_CHIP_FRAME_CHARS)
+            }
             pieces += piece
             rest = rest.substring(piece.length).trimStart()
         }
         if (rest.isNotEmpty()) {
             pieces[pieces.lastIndex] = safeTake(pieces.last(), LIVE_CHIP_FRAME_CHARS - 1).trimEnd() + "…"
         }
-        return if (name.isEmpty()) pieces else listOf(name) + pieces
+        return pieces
     }
+
+    /** Login code or signed amount found in [text], as chip lines; empty when there is none. */
+    fun highlight(text: String): List<String> {
+        if (OTP_WORDS.containsMatchIn(text)) {
+            OTP_CODE.find(text)?.let { return listOf("🔑 OTP", it.value) }
+        }
+        val m = SIGNED_MONEY.find(text) ?: return emptyList()
+        val amount = m.groupValues[1].replace('−', '-') + compactMoney(m.groupValues[2])
+        // An emoji takes about three characters of the 95 px text slot.
+        return listOf(if (amount.length <= 5) "💰 $amount" else amount)
+    }
+
+    /** `500.000` -> `500K`, `12,500,000` -> `12,5Tr`. Never rounds: other amounts stay as written. */
+    private fun compactMoney(digits: String): String {
+        val v = digits.filter { it.isDigit() }.toLongOrNull() ?: return digits
+        return when {
+            v >= 1_000_000 && v % 10_000 == 0L -> {
+                val cents = (v % 1_000_000 / 10_000).toString().padStart(2, '0').trimEnd('0')
+                "${v / 1_000_000}" + (if (cents.isEmpty()) "" else ",$cents") + "Tr"
+            }
+            v in 1_000 until 1_000_000 && v % 1_000 == 0L -> "${v / 1_000}K"
+            else -> digits
+        }
+    }
+
+    /** Stands in for text that is hidden or missing, so the chip still tells what arrived. */
+    fun kindChip(category: String?, isMessage: Boolean, count: Int): String = when {
+        category == "missed_call" -> "📞 Nhỡ"
+        category == "email" -> if (count > 1) "📧 $count thư" else "📧 Mới"
+        isMessage -> if (count > 1) "💬 $count tin" else "💬 Mới"
+        category == "event" || category == "reminder" -> "⏰ Nhắc"
+        category == "promo" || category == "recommendation" -> "🎁 Gợi ý"
+        category == "err" -> "❗ Lỗi"
+        else -> "🔔 Mới"
+    }
+
+    /** Codes and amounts stay longer than ordinary words. */
+    fun chipFrameMs(line: String): Long = if (line.count { it.isDigit() } >= 3) 2_300L else 1_150L
 
     /** The name, then the message in whole-word pieces, like film subtitles. */
     fun subtitleFrames(title: String, body: String): List<String> {
@@ -228,6 +281,16 @@ object CapsuleLook {
         return if (maxOf(iw, ih) * 4 >= maxOf(ow, oh)) intArrayOf(minX, minY, maxX + 1, maxY + 1) else outer
     }
 
+    /**
+     * How much to enlarge a logo symbol so it reaches [fill] of the slot, measured from the slot
+     * centre so an off-centre symbol is never cut. Full-bleed artwork stays as it is.
+     */
+    fun symbolZoom(bounds: IntArray, size: Int, fill: Float = 0.90f, maxZoom: Float = 1.45f): Float {
+        val c = size / 2f
+        val reach = maxOf(c - bounds[0], c - bounds[1], bounds[2] - c, bounds[3] - c)
+        return if (reach <= 0f) 1f else (fill * c / reach).coerceIn(1f, maxZoom)
+    }
+
     /** WCAG relative luminance, 0 (black) to 1 (white). */
     fun luminance(color: Int): Double {
         fun channel(v: Int): Double {
@@ -258,6 +321,11 @@ object CapsuleLook {
     }
 
     private fun collapse(raw: String): String = raw.replace(Regex("\\s+"), " ").trim()
+
+    private val OTP_WORDS = Regex("(?i)\\botp\\b|mã xác (nhận|thực|minh)|verification code|mã đăng nhập|login code")
+    private val OTP_CODE = Regex("(?<![\\d.,*])\\d{4,8}(?![\\d*]|[.,/]\\d)")
+    private val SIGNED_MONEY =
+        Regex("(?i)(?<!\\w)([+\\-−])\\s?(\\d{1,3}(?:[.,]\\d{3})+)\\s?(?:vnđ|vnd|đ|₫)")
 
     private const val HUE_BUCKETS = 24
 }

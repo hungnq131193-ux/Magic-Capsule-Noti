@@ -87,7 +87,7 @@ class CapsuleLookTest {
 
     @Test
     fun liveChipFramesRunThroughFullNotificationContentOnNativeIsland() {
-        val chipFrames = CapsuleLook.liveChipFrames("Minh Anh", "Tối nay ăn gì? Em đang ở siêu thị nè")
+        val chipFrames = CapsuleLook.messageFrames("Minh Anh", "Tối nay ăn gì? Em đang ở siêu thị nè", person = true)
         assertEquals("Minh Anh", chipFrames.first())
         assertEquals("Tối nay ăn gì? Em đang ở siêu thị nè", chipFrames.drop(1).joinToString(" "))
         assertTrue(chipFrames.drop(1).all { it.length <= CapsuleLook.LIVE_CHIP_FRAME_CHARS })
@@ -148,5 +148,58 @@ class CapsuleLookTest {
         }
         val bounds = CapsuleLook.contentBounds(px, w, h)
         org.junit.Assert.assertArrayEquals(intArrayOf(8, 8, 22, 22), bounds)
+    }
+
+    @Test
+    fun headlinesKeepTheirBeginningInsteadOfOnlyTheirLastWords() {
+        // Build 98 showed only "báo mới" for this title.
+        assertEquals(listOf("Thông", "báo mới"), CapsuleLook.messageFrames("Thông báo mới", "", person = false))
+        assertEquals("Đơn hàng", CapsuleLook.messageFrames("Đơn hàng đã giao", "Mở xem", person = false).first())
+        assertEquals(listOf("Messenger"), CapsuleLook.messageFrames("Messenger", "", person = false))
+        assertEquals(
+            listOf("💰 +500K", "VietinBank", "TK 1234", "+500.000đ"),
+            CapsuleLook.messageFrames("VietinBank", "TK 1234 +500.000đ", person = false),
+        )
+        assertEquals("Minh Anh", CapsuleLook.messageFrames("Nguyễn Minh Anh", "Alo", person = true).first())
+    }
+
+    @Test
+    fun loginCodesAndMoneyComeFirst() {
+        assertEquals(listOf("🔑 OTP", "482913"), CapsuleLook.highlight("Ma OTP cua ban la 482913. Het han sau 5 phut"))
+        assertEquals(listOf("🔑 OTP", "5521"), CapsuleLook.highlight("Mã xác nhận: 5521"))
+        assertEquals(listOf("💰 +500K"), CapsuleLook.highlight("TK 1234 +500.000đ. SD 2.000.000đ"))
+        assertEquals(listOf("-12,5Tr"), CapsuleLook.highlight("GD: -12,500,000VND"))
+        assertEquals(listOf("+1,05Tr"), CapsuleLook.highlight("+1.050.000 VND"))
+        assertEquals(listOf("+1.234.567"), CapsuleLook.highlight("+1.234.567đ"))
+    }
+
+    @Test
+    fun ordinaryNumbersAreNotCodesOrPayments() {
+        assertTrue(CapsuleLook.highlight("Mã đơn 12345678 đang giao").isEmpty())
+        assertTrue(CapsuleLook.highlight("Giá chỉ 500.000đ").isEmpty())
+        assertTrue(CapsuleLook.highlight("Không chia sẻ OTP cho ai").isEmpty())
+        assertTrue(CapsuleLook.highlight("Hẹn 8h tối nay").isEmpty())
+    }
+
+    @Test
+    fun hiddenTextStillTellsWhatArrived() {
+        assertEquals("💬 3 tin", CapsuleLook.kindChip("msg", true, 3))
+        assertEquals("💬 Mới", CapsuleLook.kindChip(null, true, 0))
+        assertEquals("📧 Mới", CapsuleLook.kindChip("email", false, 0))
+        assertEquals("🔔 Mới", CapsuleLook.kindChip(null, false, 0))
+    }
+
+    @Test
+    fun codesStayOnScreenLongerThanWords() {
+        assertTrue(CapsuleLook.chipFrameMs("482913") > CapsuleLook.chipFrameMs("Minh Anh"))
+    }
+
+    @Test
+    fun smallSymbolsAreEnlargedButFullArtworkIsNotCut() {
+        assertEquals(1.35f, CapsuleLook.symbolZoom(intArrayOf(32, 32, 160, 160), 192), 0.001f)
+        assertEquals(1f, CapsuleLook.symbolZoom(intArrayOf(0, 0, 192, 192), 192), 0.001f)
+        // Off centre: limited by the side that is closest to the edge.
+        assertEquals(1f, CapsuleLook.symbolZoom(intArrayOf(60, 60, 190, 120), 192), 0.001f)
+        assertEquals(1.45f, CapsuleLook.symbolZoom(intArrayOf(90, 90, 102, 102), 192), 0.001f)
     }
 }

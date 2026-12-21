@@ -551,3 +551,12 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
 - **Dùng 100% media gốc của máy**: `CapsuleMirror` bỏ qua hoàn toàn mọi thông báo `EXTRA_MEDIA_SESSION` / `CATEGORY_TRANSPORT` và không chạm vào `MediaSessionManager`, để trình phát nhạc và Magic Capsule media gốc của MagicOS hoạt động tự nhiên (0 thông báo hay trình phát trùng lặp).
 - **Thuần viên nang gốc cho Thông báo & Hoạt động trực tiếp**: giữ nguyên tên **Magic Capsule Noti v1.0.0**, phóng to biểu tượng app `192×192` full-bleed (`CapsuleLook.contentBounds` cắt viền tối/trong suốt), chạy lần lượt toàn bộ nội dung tin nhắn trên chip `Live Update` gốc (`CapsuleLook.liveChipFrames` lặp lại phần nội dung để không bị mất chữ sau biểu ngữ), và cập nhật OTA tự động từ GitHub Releases (`hungnq131193-ux/Magic-Capsule-Noti`).
 - Kiểm chứng: `testReleaseUnitTest` PASS, `lintRelease` 0 lỗi / 0 cảnh báo, `RESULT: ALL PASS` (`Magic-Capsule-Noti-v1.0.0-98.apk`, SHA-256 `c5455a0b…48205ed4`, 2.6 MB). Đã gửi qua Telegram (tin nhắn `3467`); chờ người dùng xác nhận test máy thật trước khi tạo và đẩy repo lên GitHub.
+
+## 2026-12-21 — 1.0.0 (build 100 — icon app lớn hơn trong ô chip, bên phải hiện nội dung có ích)
+- **Icon bé**: đo trên ảnh máy thật, ô icon của chip chỉ khoảng 35 px trong viên nang cao 95 px; app không đổi được cỡ ô. Hai lỗi làm icon nhỏ hơn cả ô:
+  (1) tin có ảnh người gửi thì logo app chỉ là huy hiệu 48%; (2) nhánh phóng to `AdaptiveIconDrawable` yêu cầu `user == null` nên không bao giờ chạy với thông báo thật.
+  Sửa: tin nhắn dành cả ô cho logo app (`chipIcon`), ảnh người gửi ở thẻ mở rộng; biểu tượng phóng tới 90% ô (`symbolZoom`, tối đa 1,45 lần), nền vuông bo góc thay cho hình tròn.
+- **"báo mới"**: `shortName` giữ các từ cuối (đúng cho tên người Việt, sai cho câu "Thông báo mới"). Sửa: chỉ tên người mới rút gọn; tiêu đề khác chạy đủ.
+  Khi ẩn nội dung hoặc tin trống thì hiện tên app + loại tin (`kindChip`) thay cho câu chung.
+- **Bên phải ưu tiên điều có ích** (`messageFrames`): mã OTP, số tiền cộng/trừ, rồi người gửi, rồi nội dung. Mã và số tiền đứng 2,3 giây. Bật ẩn nội dung thì không hiện mã, số tiền.
+- Chưa xác nhận trên BRT-AN00.

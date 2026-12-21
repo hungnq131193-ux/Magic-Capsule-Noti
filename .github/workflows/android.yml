@@ -1,4 +1,4 @@
-name: Build & Release H Origin APK
+name: Build & Release Magic Capsule Noti APK
 
 on:
   push:
@@ -13,7 +13,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: horigin-${{ github.workflow }}-${{ github.ref }}
+  group: magic-capsule-noti-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -54,7 +54,7 @@ jobs:
           VER=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n 1)
           VC=$(git rev-list --count HEAD)
           TAG="v${VER}"
-          APK_NAME="H-Origin-v${VER}-${VC}.apk"
+          APK_NAME="Magic-Capsule-Noti-v${VER}-${VC}.apk"
           echo "version=${VER}" >> "$GITHUB_OUTPUT"
           echo "vc=${VC}" >> "$GITHUB_OUTPUT"
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
@@ -89,7 +89,7 @@ jobs:
       - name: Upload APK build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: H-Origin-v${{ steps.meta.outputs.version }}-${{ steps.meta.outputs.vc }}
+          name: Magic-Capsule-Noti-v${{ steps.meta.outputs.version }}-${{ steps.meta.outputs.vc }}
           path: out/${{ steps.meta.outputs.apk_name }}
 
       - name: Prepare release notes & clean older same-version APK assets
@@ -101,7 +101,7 @@ jobs:
           VC: ${{ steps.meta.outputs.vc }}
         run: |
           {
-            echo "## H Origin v${VER} (build ${VC})"
+            echo "## Magic Capsule Noti v${VER} (build ${VC})"
             echo ""
             git log -n 5 --pretty=format:"- %s (\`%h\`)"
             echo ""
@@ -121,7 +121,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.meta.outputs.tag }}
-          name: H Origin v${{ steps.meta.outputs.version }} (build ${{ steps.meta.outputs.vc }})
+          name: Magic Capsule Noti v${{ steps.meta.outputs.version }} (build ${{ steps.meta.outputs.vc }})
           target_commitish: ${{ github.sha }}
           body_path: release-notes.md
           draft: false

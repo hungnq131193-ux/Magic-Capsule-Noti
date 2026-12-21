@@ -36,6 +36,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -44,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.horigin.app.R
+import com.horigin.app.capsule.CapsuleMirror
 import com.horigin.app.core.AppSettings
 import com.horigin.app.ui.common.Cover
 import com.horigin.app.ui.common.PlayerCard
@@ -59,6 +61,7 @@ private val DemoAccent = Color(0xFFFF8A4C)
 /** Interactive top-of-phone preview demonstrating message capsule, media player & Black vs Liquid Glass style. */
 @Composable
 fun CapsuleDemo(glass: Boolean) {
+    val appContext = LocalContext.current.applicationContext
     var kind by rememberSaveable { mutableIntStateOf(1) }
     var open by rememberSaveable { mutableStateOf(false) }
     var playing by rememberSaveable { mutableStateOf(true) }
@@ -144,7 +147,9 @@ fun CapsuleDemo(glass: Boolean) {
         Segments(
             listOf(stringResource(R.string.island_style_black), stringResource(R.string.island_style_glass)),
             if (glass) 1 else 0,
-        ) { AppSettings.edit { copy(islandGlass = it == 1) } }
+        ) { idx ->
+            AppSettings.edit(onSaved = { CapsuleMirror.onLookChanged(appContext) }) { copy(islandGlass = idx == 1) }
+        }
     }
 }
 

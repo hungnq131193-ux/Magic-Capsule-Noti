@@ -15,31 +15,31 @@ class OtaUpdaterTest {
 
     @Test
     fun detectsBothSemanticVersionBumpsAndSameVersionCiRebuilds() {
-        assertEquals(-1, OtaUpdater.compareVersions("0.8.7", "v0.8.8"))
-        assertEquals(0, OtaUpdater.compareVersions("0.8.8", "v0.8.8-91"))
-        assertEquals(1, OtaUpdater.compareVersions("0.9.0", "0.8.9"))
-        assertEquals(92, OtaUpdater.parseBuildCodeFromApkName("H-Origin-v0.8.8-92.apk"))
+        assertEquals(-1, OtaUpdater.compareVersions("1.0.0", "v1.0.1"))
+        assertEquals(0, OtaUpdater.compareVersions("1.0.0", "v1.0.0-93"))
+        assertEquals(1, OtaUpdater.compareVersions("1.1.0", "1.0.9"))
+        assertEquals(93, OtaUpdater.parseBuildCodeFromApkName("Magic-Capsule-Noti-v1.0.0-93.apk"))
         assertEquals(0, OtaUpdater.parseBuildCodeFromApkName("app-release.apk"))
 
-        // Semantic upgrade 0.8.8 -> 0.8.9
-        assertTrue(OtaUpdater.isNewerRelease("0.8.8", 90, "0.8.9", 91))
-        // Same versionName on GitHub, newer CI commit build 90 -> 91
-        assertTrue(OtaUpdater.isNewerRelease("0.8.8", 90, "0.8.8", 91))
+        // Semantic upgrade 1.0.0 -> 1.0.1
+        assertTrue(OtaUpdater.isNewerRelease("1.0.0", 92, "1.0.1", 93))
+        // Same versionName on GitHub, newer CI commit build 92 -> 93
+        assertTrue(OtaUpdater.isNewerRelease("1.0.0", 92, "1.0.0", 93))
         // Same build -> not newer
-        assertFalse(OtaUpdater.isNewerRelease("0.8.8", 90, "0.8.8", 90))
+        assertFalse(OtaUpdater.isNewerRelease("1.0.0", 92, "1.0.0", 92))
         // Older version -> not newer even if buildCode were larger
-        assertFalse(OtaUpdater.isNewerRelease("0.8.9", 90, "0.8.8", 99))
+        assertFalse(OtaUpdater.isNewerRelease("1.0.1", 92, "1.0.0", 99))
     }
 
     @Test
     fun enforcesTrustedGithubDownloadOrigins() {
-        assertTrue(OtaUpdater.isTrustedGithubDownloadUrl("https://github.com/hungnq131193-ux/H-Origin/releases/download/v0.8.9/H-Origin-v0.8.9-95.apk"))
+        assertTrue(OtaUpdater.isTrustedGithubDownloadUrl("https://github.com/hungnq131193-ux/Magic-Capsule-Noti/releases/download/v1.0.1/Magic-Capsule-Noti-v1.0.1-95.apk"))
         assertTrue(OtaUpdater.isTrustedGithubDownloadUrl("https://objects.githubusercontent.com/github-production-release-asset/123"))
         assertTrue(OtaUpdater.isTrustedGithubDownloadUrl("https://release-assets.githubusercontent.com/github-production-release-asset/456"))
 
-        assertFalse(OtaUpdater.isTrustedGithubDownloadUrl("http://github.com/hungnq131193-ux/H-Origin/releases/download/v0.8.9/a.apk"))
-        assertFalse(OtaUpdater.isTrustedGithubDownloadUrl("https://github.com/evil-user/H-Origin/releases/download/v0.8.9/a.apk"))
-        assertFalse(OtaUpdater.isTrustedGithubDownloadUrl("https://evil.example.com/H-Origin.apk"))
+        assertFalse(OtaUpdater.isTrustedGithubDownloadUrl("http://github.com/hungnq131193-ux/Magic-Capsule-Noti/releases/download/v1.0.1/a.apk"))
+        assertFalse(OtaUpdater.isTrustedGithubDownloadUrl("https://github.com/evil-user/Magic-Capsule-Noti/releases/download/v1.0.1/a.apk"))
+        assertFalse(OtaUpdater.isTrustedGithubDownloadUrl("https://evil.example.com/Magic-Capsule-Noti.apk"))
     }
 
     @Test
@@ -47,49 +47,49 @@ class OtaUpdaterTest {
         val digestHex = "a".repeat(64)
         val json = """
             {
-              "tag_name": "v0.8.9",
-              "name": "H Origin v0.8.9 (build 95)",
+              "tag_name": "v1.0.1",
+              "name": "Magic Capsule Noti v1.0.1 (build 95)",
               "draft": false,
               "prerelease": false,
               "author": { "login": "github-actions[bot]", "type": "Bot" },
-              "body": "## H Origin v0.8.9\n- Đảo kính lỏng & OTA",
+              "body": "## Magic Capsule Noti v1.0.1\n- Đảo kính lỏng & OTA",
               "assets": [
                 {
-                  "name": "H-Origin-v0.8.9-94.apk",
+                  "name": "Magic-Capsule-Noti-v1.0.1-94.apk",
                   "size": 2650000,
                   "uploader": { "login": "github-actions[bot]" },
-                  "browser_download_url": "https://github.com/hungnq131193-ux/H-Origin/releases/download/v0.8.9/H-Origin-v0.8.9-94.apk"
+                  "browser_download_url": "https://github.com/hungnq131193-ux/Magic-Capsule-Noti/releases/download/v1.0.1/Magic-Capsule-Noti-v1.0.1-94.apk"
                 },
                 {
-                  "name": "H-Origin-v0.8.9-95.apk",
+                  "name": "Magic-Capsule-Noti-v1.0.1-95.apk",
                   "size": 2681234,
                   "digest": "sha256:$digestHex",
                   "uploader": { "login": "github-actions[bot]" },
-                  "browser_download_url": "https://github.com/hungnq131193-ux/H-Origin/releases/download/v0.8.9/H-Origin-v0.8.9-95.apk"
+                  "browser_download_url": "https://github.com/hungnq131193-ux/Magic-Capsule-Noti/releases/download/v1.0.1/Magic-Capsule-Noti-v1.0.1-95.apk"
                 }
               ]
             }
         """.trimIndent()
 
-        val parsed = OtaUpdater.parseLatestReleaseJson(json, currentVersion = "0.8.8", currentBuildCode = 90)
+        val parsed = OtaUpdater.parseLatestReleaseJson(json, currentVersion = "1.0.0", currentBuildCode = 92)
         assertNotNull(parsed)
         parsed!!
         assertTrue(parsed.hasUpdate)
-        assertEquals("0.8.9", parsed.version)
+        assertEquals("1.0.1", parsed.version)
         assertEquals(95, parsed.buildCode)
-        assertEquals("H-Origin-v0.8.9-95.apk", parsed.apkName)
+        assertEquals("Magic-Capsule-Noti-v1.0.1-95.apk", parsed.apkName)
         assertEquals(2681234L, parsed.apkSizeBytes)
         assertEquals(digestHex, parsed.sha256)
         assertTrue(parsed.notes.contains("Đảo kính lỏng"))
 
         // Draft releases must be ignored.
-        assertNull(OtaUpdater.parseLatestReleaseJson(json.replace("\"draft\": false", "\"draft\": true"), "0.8.8", 90))
+        assertNull(OtaUpdater.parseLatestReleaseJson(json.replace("\"draft\": false", "\"draft\": true"), "1.0.0", 92))
     }
 
     @Test
     fun verifiesApkZipEntriesSizeAndSha256Digest() {
-        val good = File.createTempFile("horigin-ota-good", ".apk")
-        val badZip = File.createTempFile("horigin-ota-bad", ".apk")
+        val good = File.createTempFile("mcnoti-ota-good", ".apk")
+        val badZip = File.createTempFile("mcnoti-ota-bad", ".apk")
         try {
             ZipOutputStream(FileOutputStream(good)).use { zos ->
                 zos.putNextEntry(ZipEntry("AndroidManifest.xml"))

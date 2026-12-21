@@ -133,4 +133,19 @@ class CapsuleLookTest {
         org.junit.Assert.assertArrayEquals(intArrayOf(5, 4, 17, 16), bounds)
         org.junit.Assert.assertNull(CapsuleLook.opaqueBounds(IntArray(w * h), w, h))
     }
+
+    @Test
+    fun contentBoundsStripsDarkAdaptiveBackgroundAroundBrightEmblem() {
+        // Simulates YouTube Music's #181818 dark squircle background around a central #FF0033 red disc.
+        val w = 30
+        val h = 30
+        val px = IntArray(w * h) { 0xFF181818.toInt() }
+        for (y in 8 until 22) {
+            for (x in 8 until 22) {
+                px[y * w + x] = 0xFFFF0033.toInt()
+            }
+        }
+        val bounds = CapsuleLook.contentBounds(px, w, h)
+        org.junit.Assert.assertArrayEquals(intArrayOf(8, 8, 22, 22), bounds)
+    }
 }

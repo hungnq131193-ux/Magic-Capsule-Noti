@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
 import com.horigin.app.R
+import com.horigin.app.capsule.CapsuleMirror
 import com.horigin.app.core.AppSettings
 import com.horigin.app.core.DebugLog
 import com.horigin.app.core.OtaUpdater
@@ -102,7 +103,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         resumeTick.intValue++
-        DebugLog.log("App", "H Origin opened")
+        DebugLog.log("App", "Magic Capsule Noti opened")
         OtaUpdater.onActivityResumed(this)
         OtaUpdater.checkAuto(this)
         val ctx = this
@@ -111,12 +112,13 @@ class MainActivity : ComponentActivity() {
             if (s.capsuleEnabled && PermissionChecker.hasNotificationAccess(ctx)) {
                 NotifListener.ensureBound(ctx)
             }
+            CapsuleMirror.onLookChanged(ctx)
             MasterTile.requestUpdate(ctx)
         }
     }
 
     override fun onPause() {
-        DebugLog.log("App", "H Origin left")
+        DebugLog.log("App", "Magic Capsule Noti left")
         super.onPause()
     }
 }

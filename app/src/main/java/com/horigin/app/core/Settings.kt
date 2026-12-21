@@ -118,6 +118,9 @@ object AppSettings {
         val blocked = p[kCapsuleBlockedApps] ?: d.capsuleBlockedApps
         // Preserve curated app lists when explicitly configured; default to All Apps on fresh installs.
         val defaultAllApps = apps.isEmpty()
+        // MagicOS 11 blocks HONOR-only CapsuleData (mode 1) for third-party apps; migrate saved 1 -> 0.
+        val rawMode = (p[kCapsuleMode] ?: d.capsuleMode).coerceIn(0, 2)
+        val safeMode = if (rawMode == 1) 0 else rawMode
         return SettingsData(
             capsuleEnabled = p[kCapsuleEnabled] ?: d.capsuleEnabled,
             capsuleAllApps = p[kCapsuleAllApps] ?: defaultAllApps,
@@ -126,7 +129,7 @@ object AppSettings {
             capsuleShortEnabled = p[kCapsuleShort] ?: d.capsuleShortEnabled,
             capsuleOngoingEnabled = p[kCapsuleOngoing] ?: d.capsuleOngoingEnabled,
             capsuleMusicEnabled = p[kCapsuleMusic] ?: d.capsuleMusicEnabled,
-            capsuleMode = (p[kCapsuleMode] ?: d.capsuleMode).coerceIn(0, 2),
+            capsuleMode = safeMode,
             capsuleSeconds = (p[kCapsuleSeconds] ?: d.capsuleSeconds).coerceIn(3, 60),
             capsuleHideText = p[kCapsuleHideText] ?: d.capsuleHideText,
             capsuleRich = p[kCapsuleRich] ?: d.capsuleRich,

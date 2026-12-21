@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">H Origin</string>
-    <string name="tile_master">H Origin</string>
+    <string name="app_name">Magic Capsule Noti</string>
+    <string name="tile_master">Magic Capsule Noti</string>
 
     <string name="tab_home">Viên nang</string>
     <string name="tab_perms">Quyền</string>
@@ -9,32 +9,40 @@
 
     <string name="home_running">Đang chạy</string>
     <string name="home_stopped">Đã tắt</string>
+    <string name="home_no_overlay_glass">Đang chọn Đảo Kính lỏng nhưng chưa cấp quyền Hiển thị trên ứng dụng khác. Tạm thời ứng dụng dùng viên nang hệ thống cho tới khi bạn cấp quyền.</string>
+    <string name="home_grant_overlay">Cấp quyền Kính lỏng</string>
     <string name="home_no_notif_access">Thiếu quyền Truy cập thông báo nên Magic Capsule chưa thể nhận thông báo từ ứng dụng khác.</string>
-    <string name="home_listener_disconnected">Trình nghe thông báo chưa kết nối với hệ thống (thường gặp sau khi cài đè bản mới). Bấm “Kết nối lại”; nếu vẫn chưa lên, mở cài đặt tắt rồi bật lại quyền của H Origin một lần.</string>
+    <string name="home_listener_disconnected">Trình nghe thông báo chưa kết nối với hệ thống (thường gặp sau khi cài đè bản mới). Bấm “Kết nối lại”; nếu vẫn chưa lên, mở cài đặt tắt rồi bật lại quyền của Magic Capsule Noti một lần.</string>
     <string name="home_reconnect">Kết nối lại</string>
     <string name="home_open_listener_settings">Mở Truy cập thông báo</string>
-    <string name="home_no_post_notif">Thiếu quyền Đăng thông báo nên H Origin chưa thể hiển thị viên nang.</string>
+    <string name="home_no_post_notif">Thiếu quyền Đăng thông báo nên Magic Capsule Noti chưa thể hiển thị viên nang.</string>
     <string name="home_open_perms">Mở trang Quyền</string>
 
-    <string name="perm_intro">Chỉ cần các quyền tối thiểu dưới đây để đưa thông báo và nhạc lên Magic Capsule của máy. Trạng thái tự cập nhật khi bạn quay lại ứng dụng.</string>
+    <string name="perm_intro">Chỉ cần các quyền tối thiểu dưới đây để đưa thông báo và nhạc lên đảo. Trạng thái tự cập nhật khi bạn quay lại ứng dụng.</string>
     <string name="perm_open">Mở</string>
     <string name="perm_granted">✅ Đã cấp</string>
     <string name="perm_missing">❌ Chưa cấp</string>
     <string name="perm_unknown">Kiểm tra thủ công</string>
     <string name="perm_notif">1. Truy cập thông báo</string>
-    <string name="perm_notif_desc">Đọc thông báo và trạng thái phát nhạc để chuyển lên Magic Capsule. Nội dung chỉ xử lý trong bộ nhớ tạm, không lưu, không gửi đi đâu.</string>
+    <string name="perm_notif_desc">Đọc thông báo và trạng thái phát nhạc để chuyển lên đảo. Nội dung chỉ xử lý trong bộ nhớ tạm, không lưu, không gửi đi đâu.</string>
     <string name="perm_notif_restricted">Nếu công tắc bị mờ: mở Thông tin ứng dụng → nút ⋮ ở góc trên → “Cho phép cài đặt bị hạn chế”, rồi quay lại bật quyền.</string>
     <string name="perm_open_app_info">Thông tin ứng dụng</string>
     <string name="perm_post">2. Quyền đăng thông báo</string>
-    <string name="perm_post_desc">Cho phép H Origin đăng thông báo viên nang im lặng để hệ thống hiển thị Magic Capsule.</string>
-    <string name="perm_system_capsule">3. Magic Capsule &amp; Live Update của máy</string>
-    <string name="perm_system_capsule_desc">Bật Magic Capsule trong Cài đặt → Thông báo &amp; thanh trạng thái, và cho phép Live Update cho H Origin trên Android 16 trở lên.</string>
-    <string name="perm_battery">4. Bỏ tối ưu hóa pin</string>
+    <string name="perm_post_desc">Cho phép Magic Capsule Noti đăng viên nang im lặng và duy trì dịch vụ đảo.</string>
+    <string name="perm_overlay">3. Hiển thị trên ứng dụng khác (Kính lỏng)</string>
+    <string name="perm_overlay_desc">Bắt buộc khi chọn chế độ Kính lỏng để vẽ viên nang kính lỏng cho cả thông báo và âm thanh. Chế độ Đen tuyền không cần quyền này.</string>
+    <string name="perm_system_capsule">4. Magic Capsule &amp; Live Update của máy</string>
+    <string name="perm_system_capsule_desc">Dùng cho chế độ Đen tuyền: bật Magic Capsule trong Cài đặt → Thông báo &amp; thanh trạng thái, và cho phép Live Update cho Magic Capsule Noti trên Android 16 trở lên.</string>
+    <string name="perm_battery">5. Bỏ tối ưu hóa pin</string>
     <string name="perm_battery_desc">Giữ trình nghe thông báo không bị hệ thống đóng khi chạy nền.</string>
-    <string name="perm_autostart">5. Tự khởi chạy / chạy nền</string>
-    <string name="perm_autostart_desc">Trên MagicOS (Quản lý khởi chạy ứng dụng), hãy chuyển H Origin sang Quản lý thủ công và bật Tự khởi chạy + Chạy nền.</string>
+    <string name="perm_autostart">6. Tự khởi chạy / chạy nền</string>
+    <string name="perm_autostart_desc">Trên MagicOS (Quản lý khởi chạy ứng dụng), hãy chuyển Magic Capsule Noti sang Quản lý thủ công và bật Tự khởi chạy + Chạy nền.</string>
     <string name="perm_lock_title">Khóa ứng dụng trong đa nhiệm</string>
-    <string name="perm_lock_desc">Mở màn hình đa nhiệm, kéo thẻ H Origin xuống (hoặc chạm biểu tượng ở góc thẻ) để hiện ổ khóa, tránh bị dọn khi xóa tất cả.</string>
+    <string name="perm_lock_desc">Mở màn hình đa nhiệm, kéo thẻ Magic Capsule Noti xuống (hoặc chạm biểu tượng ở góc thẻ) để hiện ổ khóa, tránh bị dọn khi xóa tất cả.</string>
+
+    <string name="island_service_channel">Đảo Kính lỏng</string>
+    <string name="island_service_title">Đảo Kính lỏng đang hoạt động</string>
+    <string name="island_service_text">Giữ viên nang Kính lỏng phản hồi tức thì khi có thông báo hoặc nhạc.</string>
 
     <string name="feat_needs_notif_access">Cần cấp quyền Truy cập thông báo</string>
     <string name="feat_choose">Chọn app</string>
@@ -54,26 +62,26 @@
 
     <string name="about_version">Phiên bản %1$s (build %2$d)</string>
     <string name="about_notes_title">Giới thiệu &amp; Cập nhật</string>
-    <string name="about_note_native">Viên nang do hệ thống vẽ. Trình phát là một màn hình trong suốt của H Origin, không dùng lớp phủ và không dùng Trợ năng.</string>
-    <string name="about_note_tray">Khay thông báo chỉ có tối đa một dòng im lặng của H Origin. Nhạc tạm dừng quá 1 phút thì viên nang tự ẩn.</string>
+    <string name="about_note_native">Chế độ Kính lỏng vẽ đảo kính cho cả thông báo và trình phát; chế độ Đen tuyền dùng viên nang hệ thống. Không dùng Trợ năng.</string>
+    <string name="about_note_tray">Nhạc tạm dừng quá 1 phút thì viên nang tự ẩn.</string>
     <string name="about_note_privacy">Kết nối mạng chỉ dùng để kiểm tra và tải bản cập nhật OTA từ GitHub. Nội dung thông báo và tên bài hát không bao giờ được lưu hay gửi đi đâu.</string>
 
     <string name="ota_check">Kiểm tra cập nhật từ GitHub</string>
     <string name="ota_checking">Đang kiểm tra bản mới trên GitHub…</string>
     <string name="ota_up_to_date">Đang dùng phiên bản mới nhất (%1$s)</string>
     <string name="ota_available_badge">Đã có bản mới %1$s trên GitHub</string>
-    <string name="ota_dialog_title">Cập nhật H Origin %1$s</string>
-    <string name="ota_downloading_title">Đang tải H Origin %1$s</string>
+    <string name="ota_dialog_title">Cập nhật Magic Capsule Noti %1$s</string>
+    <string name="ota_downloading_title">Đang tải Magic Capsule Noti %1$s</string>
     <string name="ota_downloading_progress">Đã tải %1$s / %2$s (%3$d%%)</string>
     <string name="ota_perm_title">Cấp quyền cài đặt bản cập nhật</string>
-    <string name="ota_perm_desc">Bật cho phép H Origin cài gói cập nhật một lần duy nhất, sau đó nhấn Quay lại để tự động cài đặt.</string>
+    <string name="ota_perm_desc">Bật cho phép Magic Capsule Noti cài gói cập nhật một lần duy nhất, sau đó nhấn Quay lại để tự động cài đặt.</string>
     <string name="ota_perm_open">Mở cài đặt quyền</string>
     <string name="ota_update_now">Cập nhật ngay</string>
     <string name="ota_later">Để sau</string>
     <string name="ota_cancel">Hủy</string>
 
-    <string name="capsule_enable">Bật H Origin</string>
-    <string name="capsule_enable_desc">Đưa thông báo và âm thanh lên Magic Capsule. Bật tắt nhanh bằng ô H Origin ở Trung tâm điều khiển.</string>
+    <string name="capsule_enable">Bật Magic Capsule Noti</string>
+    <string name="capsule_enable_desc">Đưa thông báo và âm thanh lên đảo. Bật tắt nhanh bằng ô Magic Capsule Noti ở Trung tâm điều khiển.</string>
     <string name="capsule_app_scope_title">Phạm vi ứng dụng</string>
     <string name="capsule_all_apps">Tất cả ứng dụng</string>
     <string name="capsule_per_app_mode">Chỉ app đã chọn</string>
@@ -104,16 +112,11 @@
     <string name="capsule_hidden_title">Thông báo mới</string>
     <string name="capsule_hidden_text">Chạm để mở ứng dụng xem.</string>
 
-    <string name="capsule_mode">Cơ chế hiển thị</string>
-    <string name="capsule_mode_auto">Tự động</string>
-    <string name="capsule_mode_honor">HONOR</string>
-    <string name="capsule_mode_live">Live Update</string>
-    <string name="capsule_device">API capsule HONOR trên máy: %1$s · Live Update: %2$s</string>
-    <string name="capsule_listener_status">Trình nghe thông báo: %1$s · Đã đẩy lên viên nang: %2$d</string>
+    <string name="capsule_mode">Trạng thái kết nối</string>
+    <string name="capsule_device_live">Live Update hệ thống: %1$s</string>
+    <string name="capsule_listener_status">Trình nghe thông báo: %1$s · Đã đẩy lên đảo: %2$d</string>
     <string name="capsule_listener_ok">đã kết nối</string>
     <string name="capsule_listener_off">chưa kết nối</string>
-    <string name="capsule_yes">có</string>
-    <string name="capsule_no">không có</string>
     <string name="capsule_live_allowed">được phép</string>
     <string name="capsule_live_blocked">đang tắt trong Cài đặt</string>
     <string name="capsule_live_unsupported">không hỗ trợ</string>
@@ -124,38 +127,39 @@
     <string name="capsule_test_call_title">Mẹ</string>
     <string name="capsule_test_call_text">Đang gọi</string>
     <string name="capsule_test_progress_title">Đang tải</string>
-    <string name="capsule_test_progress_text">Tệp thử của H Origin</string>
+    <string name="capsule_test_progress_text">Tệp thử của Magic Capsule Noti</string>
     <string name="capsule_missed_title">%1$d tin mới</string>
 
-    <string name="freeze_warning">MagicOS đã đóng băng H Origin %1$d lần trong 24 giờ qua (lâu nhất %2$d giây). Lúc đó H Origin không nhận được tin nên viên nang chỉ lên khi bạn vuốt thanh thông báo. Cách sửa: 1) Bấm Mở Khởi chạy ứng dụng, tắt Quản lý tự động của H Origin rồi bật đủ 3 mục Tự khởi chạy, Khởi chạy phụ, Chạy ngầm. 2) Mở đa nhiệm, kéo thẻ H Origin xuống để khóa.</string>
+    <string name="freeze_warning">MagicOS đã đóng băng Magic Capsule Noti %1$d lần trong 24 giờ qua (lâu nhất %2$d giây). Lúc đó Magic Capsule Noti không nhận được tin nên viên nang chỉ lên khi bạn vuốt thanh thông báo. Cách sửa: 1) Bấm Mở Khởi chạy ứng dụng, tắt Quản lý tự động của Magic Capsule Noti rồi bật đủ 3 mục Tự khởi chạy, Khởi chạy phụ, Chạy ngầm. 2) Mở đa nhiệm, kéo thẻ Magic Capsule Noti xuống để khóa.</string>
     <string name="freeze_open">Mở Khởi chạy ứng dụng</string>
     <string name="freeze_done">Đã chỉnh xong</string>
 
     <string name="look_section">Kiểu viên nang &amp; Đảo</string>
-    <string name="island_style_label">Nền đảo trình phát</string>
+    <string name="island_style_label">Kiểu đảo (thông báo &amp; trình phát)</string>
     <string name="island_style_black">Đen tuyền</string>
     <string name="island_style_glass">Kính lỏng</string>
-    <string name="island_style_desc">Kính lỏng làm mờ xuyên nền phía sau, khúc xạ ánh sáng màu và chuyển viền sáng theo độ nghiêng máy (như Lịch âm Widget).</string>
+    <string name="island_style_desc">Kính lỏng vẽ đảo kính trong sáng cho cả thông báo lẫn trình phát (cần quyền Hiển thị trên ứng dụng khác). Đen tuyền dùng viên nang hệ thống.</string>
     <string name="look_rich">Giao diện mới</string>
-    <string name="look_rich_desc">Màu theo từng app, ảnh người gửi kèm logo và vòng tiến trình. Nếu viên nang không lên, hãy tắt mục này để về kiểu cơ bản.</string>
+    <string name="look_rich_desc">Màu theo từng app, ảnh người gửi kèm logo và vòng tiến trình.</string>
     <string name="look_subtitles">Tin nhắn chạy như phụ đề</string>
     <string name="look_subtitles_desc">Hiện tên rồi từng cụm nội dung để đọc hết tin ngay trên viên nang.</string>
     <string name="look_experimental">Hiệu ứng HONOR thử nghiệm</string>
-    <string name="look_experimental_desc">Đồng hồ cuộc gọi chạy trên viên nang và nền ánh màu app. Nếu viên nang biến mất, hãy tắt mục này.</string>
+    <string name="look_experimental_desc">Đồng hồ cuộc gọi chạy trên viên nang hệ thống. Nếu viên nang biến mất, hãy tắt mục này.</string>
     <string name="look_try">Xem thử (hiện sau 3 giây):</string>
-    <string name="look_try_hint">Về màn hình chính để xem viên nang</string>
+    <string name="look_try_hint">Về màn hình chính để xem đảo</string>
     <string name="look_try_message">Tin nhắn</string>
     <string name="look_try_call">Cuộc gọi</string>
     <string name="look_try_progress">Tải xuống</string>
 
-    <string name="capsule_diag_no_post">Chưa cấp quyền đăng thông báo cho H Origin.</string>
+    <string name="capsule_diag_glass_ok">Đảo Kính lỏng: đã hiển thị trên màn hình</string>
+    <string name="capsule_diag_no_post">Chưa cấp quyền đăng thông báo cho Magic Capsule Noti.</string>
     <string name="capsule_diag_notify_failed">Hệ thống từ chối đăng thông báo (%1$s).</string>
     <string name="capsule_diag_honor_off">HONOR: không dùng (chế độ chỉ Live Update)</string>
     <string name="capsule_diag_honor_ok">HONOR: đã gắn dữ liệu Magic Capsule</string>
     <string name="capsule_diag_honor_missing">HONOR: máy không có API capsule</string>
     <string name="capsule_diag_honor_failed">HONOR: lỗi khi gắn dữ liệu (%1$s)</string>
     <string name="capsule_diag_live_old">Live Update: cần Android 16 trở lên</string>
-    <string name="capsule_diag_live_blocked">Live Update: đang tắt cho H Origin trong Cài đặt</string>
+    <string name="capsule_diag_live_blocked">Live Update: đang tắt cho Magic Capsule Noti trong Cài đặt</string>
     <string name="capsule_diag_live_ok">Live Update: hệ thống ĐÃ nâng thành Live Update</string>
     <string name="capsule_diag_live_no">Live Update: hệ thống KHÔNG nâng</string>
     <string name="capsule_diag_live_unknown">Live Update: không kiểm tra được</string>

@@ -12,6 +12,7 @@ import com.horigin.app.capsule.CapsuleMirror
 import com.horigin.app.core.AppSettings
 import com.horigin.app.core.DebugLog
 import com.horigin.app.core.PermissionChecker
+import com.horigin.app.overlay.GlassIslandService
 import com.horigin.app.sources.NotifListener
 import com.horigin.app.ui.MainActivity
 
@@ -33,7 +34,8 @@ class MasterTile : TileService() {
             return
         }
         val next = !AppSettings.state.value.capsuleEnabled
-        AppSettings.edit { copy(capsuleEnabled = next) }
+        val app = applicationContext
+        AppSettings.edit(onSaved = { GlassIslandService.sync(app) }) { copy(capsuleEnabled = next) }
         if (next) {
             NotifListener.ensureBound(this)
             NotifListener.reconcileNow()

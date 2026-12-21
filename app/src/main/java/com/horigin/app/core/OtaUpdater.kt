@@ -28,14 +28,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * GitHub Releases OTA updater for `hungnq131193-ux/H-Origin`.
+ * GitHub Releases OTA updater for `hungnq131193-ux/Magic-Capsule-Noti`.
  *
  * - Zero background polling (0% idle battery drain): checks on app launch (throttled) or manual tap.
  * - Pure-Kotlin depth-aware JSON parser so unit tests run directly on the JVM without stubs.
  * - Enforces trusted GitHub HTTPS origins, APK ZIP integrity, and published SHA-256 `digest`.
  */
 object OtaUpdater {
-    const val REPO_SLUG = "hungnq131193-ux/H-Origin"
+    const val REPO_SLUG = "hungnq131193-ux/Magic-Capsule-Noti"
     const val LATEST_RELEASE_API = "https://api.github.com/repos/$REPO_SLUG/releases/latest"
 
     private const val TRUSTED_REPO_PREFIX = "https://github.com/$REPO_SLUG/"
@@ -239,7 +239,7 @@ object OtaUpdater {
                 connectTimeout = 8_000
                 readTimeout = 10_000
                 setRequestProperty("Accept", "application/vnd.github+json")
-                setRequestProperty("User-Agent", "H-Origin-OTA/$localVersion")
+                setRequestProperty("User-Agent", "Magic-Capsule-Noti-OTA/$localVersion")
             }
             val code = conn.responseCode
             if (code == 404) return FetchOutcome.NoReleaseYet
@@ -266,7 +266,7 @@ object OtaUpdater {
             listFiles()?.forEach { it.delete() }
         }
         val part = File(dir, "update.apk.part")
-        val target = File(dir, "H-Origin-v${info.version}.apk")
+        val target = File(dir, "Magic-Capsule-Noti-v${info.version}.apk")
         var currentUrl = info.downloadUrl
 
         for (hop in 0 until 5) {
@@ -277,7 +277,7 @@ object OtaUpdater {
                     instanceFollowRedirects = false
                     connectTimeout = 10_000
                     readTimeout = 20_000
-                    setRequestProperty("User-Agent", "H-Origin-OTA")
+                    setRequestProperty("User-Agent", "Magic-Capsule-Noti-OTA")
                 }
                 val code = conn.responseCode
                 if (code in listOf(301, 302, 303, 307, 308)) {

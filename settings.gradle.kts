@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "HOrigin"
+rootProject.name = "Magic-Capsule-Noti"
 include(":app")

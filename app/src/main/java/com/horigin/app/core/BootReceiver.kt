@@ -3,6 +3,7 @@ package com.horigin.app.core
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import com.horigin.app.overlay.GlassIslandService
 import com.horigin.app.sources.NotifListener
 import com.horigin.app.tiles.MasterTile
 import kotlinx.coroutines.CoroutineScope
@@ -20,6 +21,7 @@ class BootReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.Main).launch {
             try {
                 val s = AppSettings.awaitLoaded()
+                GlassIslandService.sync(app, s)
                 if (s.capsuleEnabled && PermissionChecker.hasNotificationAccess(app)) {
                     NotifListener.ensureBound(app)
                     DebugLog.log("Boot", "rebind requested after $action")

@@ -22,6 +22,7 @@ import com.horigin.app.core.AppSettings
 import com.horigin.app.core.DebugLog
 import com.horigin.app.core.Diag
 import com.horigin.app.core.PermissionChecker
+import com.horigin.app.overlay.GlassIslandService
 import com.horigin.app.tiles.MasterTile
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
@@ -80,7 +81,8 @@ class NotifListener : NotificationListenerService() {
         DebugLog.log("Notif", "listener connected")
         MasterTile.requestUpdate(applicationContext)
         scope.launch {
-            AppSettings.awaitLoaded()
+            val s = AppSettings.awaitLoaded()
+            GlassIslandService.sync(this@NotifListener, s)
             BannerGuard.restoreAll(this@NotifListener)
             MediaCapsuleTracker.start(this@NotifListener)
             HonorCapsule.capabilities().forEach { DebugLog.log("Honor", it) }

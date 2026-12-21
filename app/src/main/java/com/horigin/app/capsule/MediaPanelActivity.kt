@@ -43,6 +43,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.horigin.app.core.AppSettings
 import com.horigin.app.core.DebugLog
+import com.horigin.app.overlay.GlassIsland
 import com.horigin.app.ui.common.LiquidGlass
 import com.horigin.app.ui.common.PlayerCard
 import com.horigin.app.ui.common.appColors
@@ -95,6 +96,16 @@ class MediaPanelActivity : ComponentActivity() {
                 finish()
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        GlassIsland.setPanelOpen(true)
+    }
+
+    override fun onStop() {
+        GlassIsland.setPanelOpen(false)
+        super.onStop()
     }
 
     override fun onNewIntent(intent: Intent) {

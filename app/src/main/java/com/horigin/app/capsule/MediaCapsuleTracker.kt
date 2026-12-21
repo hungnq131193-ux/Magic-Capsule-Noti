@@ -41,12 +41,12 @@ object MediaCapsuleTracker {
     private const val COVER_PX = 384
     private const val FALLBACK_COLOR = 0xFF4DA3FF.toInt()
 
-    // Monochrome text-presentation transport symbols (U+FE0E forces non-emoji crisp glyph rendering
-    // on OEM SystemUI cards that ignore Android 17's Notification.Action.STYLE_ICON_ONLY).
-    internal const val GLYPH_PREV = "\u23EE\uFE0E"
-    internal const val GLYPH_PAUSE = "\u23F8\uFE0E"
-    internal const val GLYPH_PLAY = "\u25B6\uFE0E"
-    internal const val GLYPH_NEXT = "\u23ED\uFE0E"
+    // Pure geometric Unicode glyphs with Emoji=No (never fall back to NotoColorEmoji yellow icons
+    // on MagicOS SystemUI cards that display Action.title instead of Action.STYLE_ICON_ONLY).
+    internal const val GLYPH_PREV = "\u2759\u25C4"
+    internal const val GLYPH_PAUSE = "\u275A\u275A"
+    internal const val GLYPH_PLAY = "\u25BA"
+    internal const val GLYPH_NEXT = "\u25BA\u2759"
 
     /** What the capsule and the player show. */
     class NowPlaying(

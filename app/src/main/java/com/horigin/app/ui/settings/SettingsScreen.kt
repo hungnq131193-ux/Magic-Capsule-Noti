@@ -26,7 +26,6 @@ import androidx.compose.ui.unit.dp
 import com.horigin.app.R
 import com.horigin.app.capsule.CapsuleLook
 import com.horigin.app.capsule.CapsuleMirror
-import com.horigin.app.capsule.HonorCapsule
 import com.horigin.app.capsule.LiveUpdate
 import com.horigin.app.core.AppSettings
 import com.horigin.app.core.OtaUpdater
@@ -49,7 +48,7 @@ private val testStyles = listOf(
 fun SettingsScreen(settings: SettingsData, listenerConnected: Boolean, resumeTick: Int) {
     LookCard(settings)
     MessageCard(settings)
-    MechanismCard(settings, listenerConnected, resumeTick)
+    MechanismCard(listenerConnected, resumeTick)
     SectionCard {
         CardTitle(stringResource(R.string.app_theme))
         Segments(
@@ -88,6 +87,7 @@ private fun MessageCard(settings: SettingsData) {
 @Composable
 private fun LookCard(settings: SettingsData) {
     val context = LocalContext.current
+    val appContext = context.applicationContext
     val status by CapsuleMirror.status.collectAsState()
     SectionCard {
         CardTitle(stringResource(R.string.look_section))
@@ -101,7 +101,9 @@ private fun LookCard(settings: SettingsData) {
             listOf(stringResource(R.string.island_style_black), stringResource(R.string.island_style_glass)),
             if (settings.islandGlass) 1 else 0,
             Modifier.padding(top = 6.dp, bottom = 4.dp),
-        ) { AppSettings.edit { copy(islandGlass = it == 1) } }
+        ) { idx ->
+            AppSettings.edit(onSaved = { CapsuleMirror.onLookChanged(appContext) }) { copy(islandGlass = idx == 1) }
+        }
         Hint(stringResource(R.string.island_style_desc))
 
         HorizontalDivider(Modifier.padding(vertical = 10.dp))
@@ -132,22 +134,16 @@ private fun LookCard(settings: SettingsData) {
 }
 
 @Composable
-private fun MechanismCard(settings: SettingsData, listenerConnected: Boolean, resumeTick: Int) {
+private fun MechanismCard(listenerConnected: Boolean, resumeTick: Int) {
     val context = LocalContext.current
     val postedCount by CapsuleMirror.postedCount.collectAsState()
-    val honorApi = remember { HonorCapsule.available() }
     val liveAllowed = remember(resumeTick) { LiveUpdate.canPost(context) }
     SectionCard {
         CardTitle(stringResource(R.string.capsule_mode))
-        Segments(
-            listOf(R.string.capsule_mode_auto, R.string.capsule_mode_honor, R.string.capsule_mode_live).map { stringResource(it) },
-            settings.capsuleMode,
-            Modifier.padding(vertical = 10.dp),
-        ) { AppSettings.edit { copy(capsuleMode = it) } }
+        Spacer(Modifier.height(6.dp))
         Hint(
             stringResource(
-                R.string.capsule_device,
-                stringResource(if (honorApi) R.string.capsule_yes else R.string.capsule_no),
+                R.string.capsule_device_live,
                 stringResource(
                     when (liveAllowed) {
                         true -> R.string.capsule_live_allowed

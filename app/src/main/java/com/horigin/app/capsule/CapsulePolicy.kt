@@ -60,7 +60,7 @@ object CapsulePolicy {
         "Nội dung thông báo nhạy cảm đã bị ẩn",
     )
 
-    /** True when [pkg] is an installable user/system app rather than H Origin itself or SystemUI. */
+    /** True when [pkg] is an installable user/system app rather than Magic Capsule Noti itself or SystemUI. */
     fun isCandidatePackage(pkg: String, selfPkg: String): Boolean =
         pkg.isNotBlank() && pkg != selfPkg && pkg !in SYSTEM_NOISE_PACKAGES
 

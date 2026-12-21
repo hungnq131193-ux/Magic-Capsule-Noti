@@ -1,4 +1,4 @@
-# KNOWN_ISSUES — H Origin
+# KNOWN_ISSUES — Magic Capsule Noti (trước 1.0.0: H Origin)
 
 ## Chạm vào đảo khi đảo nằm trong vùng thanh trạng thái
 - Máy ảo Android 14 (AOSP, API 34), bản 0.1.0: khi viên thuốc nằm quanh camera (trong vùng thanh

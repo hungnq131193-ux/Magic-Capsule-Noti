@@ -1,6 +1,5 @@
 package com.horigin.app.ui.common
 
-import android.content.Context
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.LinearGradient
 import android.graphics.Matrix
@@ -48,11 +47,10 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
- * Optical Liquid Glass engine adapted from Lịch âm Widget (Kyant0/AndroidLiquidGlass):
- * - Rounded-rectangle SDF + smooth 1.5x radius gradient (no corner Mach bands)
- * - Rec.709 color vibrancy (1.45x) + Gaussian blur + spherical meniscus refraction `1 - sqrt(1 - x^2)`
- * - 7-band energy-conserving chromatic dispersion at rounded corners
- * - Additive (`BlendMode.PLUS`) directional SDF specular rim driven live by accelerometer tilt
+ * Crystal-clear optical Liquid Glass surface:
+ * - True transparent glass (`dark alpha <= 0.14`) so the real screen / cross-window blur shines through
+ * - Rec.709 color vibrancy (1.48x) + Gaussian blur + spherical meniscus refraction `1 - sqrt(1 - x^2)`
+ * - 7-band energy-conserving chromatic dispersion + additive (`BlendMode.PLUS`) SDF specular rim
  */
 object LiquidGlass {
     const val KYANT_LENS_AGSL =
@@ -160,7 +158,7 @@ object LiquidGlass {
             "    return half4(color * pow(d, falloff));\n" +
             "}\n"
 
-    fun vibrancyFilter(saturation: Float = 1.45f): ColorMatrixColorFilter {
+    fun vibrancyFilter(saturation: Float = 1.48f): ColorMatrixColorFilter {
         val inv = 1f - saturation
         val r = 0.213f * inv
         val g = 0.715f * inv
@@ -182,7 +180,7 @@ object LiquidGlass {
             val lp = window.attributes
             if (enabled) {
                 window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-                lp.blurBehindRadius = (22f * density).roundToInt().coerceAtLeast(1)
+                lp.blurBehindRadius = (24f * density).roundToInt().coerceAtLeast(1)
             } else {
                 window.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
                 lp.blurBehindRadius = 0
@@ -193,8 +191,8 @@ object LiquidGlass {
 }
 
 /**
- * Tracks gravity angle while visible (`ON_RESUME` only -> 0% background battery drain) so the
- * Liquid Glass specular bevel glides smoothly as the phone tilts.
+ * Tracks gravity angle only when [enabled] is true and the host lifecycle is `RESUMED`
+ * (disabled on persistent status-bar overlays via `tilt = false` -> 0% background sensor drain).
  */
 @Composable
 fun rememberGlassTiltAngle(enabled: Boolean): Float {
@@ -256,16 +254,17 @@ fun rememberGlassTiltAngle(enabled: Boolean): Float {
 }
 
 /**
- * Applies either the classic opaque Black island surface (`glass = false`) or Lịch âm Widget's
- * optical Liquid Glass surface (`glass = true`) with refracted caustic blooms and additive SDF bevel rim.
+ * Applies either the classic opaque Black island surface (`glass = false`) or a crystal-clear
+ * translucent Liquid Glass surface (`glass = true`, dark veil <= 0.12 so live content shines through).
  */
 fun Modifier.islandSurface(
     glass: Boolean,
     cornerRadius: Dp,
     accent: Color,
     strong: Boolean = true,
+    tilt: Boolean = true,
 ): Modifier = composed {
-    val tiltDeg = rememberGlassTiltAngle(enabled = glass)
+    val tiltDeg = rememberGlassTiltAngle(enabled = glass && tilt)
     val shape = RoundedCornerShape(cornerRadius)
     this
         .clip(shape)
@@ -286,6 +285,9 @@ fun Modifier.islandSurface(
             }
             val shaderMatrix = Matrix()
 
+            val blurPx = (if (strong) 14f else 10f) * density
+            val pad = blurPx.roundToInt().coerceAtLeast(4)
+
             val lensNode: RenderNode?
             val hlShader: RuntimeShader?
             if (glass && Build.VERSION.SDK_INT >= 33 && w > 8f && h > 8f) {
@@ -294,22 +296,20 @@ fun Modifier.islandSurface(
                 runCatching {
                     val iw = w.roundToInt().coerceAtLeast(16)
                     val ih = h.roundToInt().coerceAtLeast(16)
-                    val blurPx = (if (strong) 14f else 9f) * density
-                    val pad = blurPx.roundToInt().coerceAtLeast(4)
                     val rw = iw + pad * 2
                     val rh = ih + pad * 2
-                    val refrH = min(22f * density, min(w, h) * 0.34f)
+                    val refrH = min(24f * density, min(w, h) * 0.38f)
                     val lens = RuntimeShader(LiquidGlass.KYANT_LENS_AGSL).apply {
                         setFloatUniform("size", w, h)
                         setFloatUniform("offset", -pad.toFloat(), -pad.toFloat())
                         setFloatUniform("bufSize", rw.toFloat(), rh.toFloat())
                         setFloatUniform("cornerRadii", r, r, r, r)
                         setFloatUniform("refractionHeight", refrH)
-                        setFloatUniform("refractionAmount", -refrH * 1.72f)
+                        setFloatUniform("refractionAmount", -refrH * 1.80f)
                         setFloatUniform("depthEffect", 0.34f)
-                        setFloatUniform("chromaticAberration", 0.62f)
+                        setFloatUniform("chromaticAberration", 0.65f)
                     }
-                    val vib = RenderEffect.createColorFilterEffect(LiquidGlass.vibrancyFilter(1.45f))
+                    val vib = RenderEffect.createColorFilterEffect(LiquidGlass.vibrancyFilter(1.48f))
                     val pre = RenderEffect.createChainEffect(
                         RenderEffect.createBlurEffect(blurPx, blurPx, Shader.TileMode.CLAMP),
                         vib,
@@ -318,30 +318,30 @@ fun Modifier.islandSurface(
                         RenderEffect.createRuntimeShaderEffect(lens, "content"),
                         pre,
                     )
-                    val rn = RenderNode("HOriginLiquidGlass").apply {
+                    val rn = RenderNode("MagicCapsuleLiquidGlass").apply {
                         setPosition(0, 0, rw, rh)
                         setRenderEffect(effect)
                     }
-                    // Record vibrant caustic light blooms inside the padded refraction buffer.
                     val rec = rn.beginRecording(rw, rh)
                     try {
                         val p = Paint(Paint.ANTI_ALIAS_FLAG)
-                        p.color = if (strong) 0x52101622 else 0x3D101622
+                        // Pure translucent crystal frost + subtle app-accent caustic refraction (no dark black fill).
+                        p.color = 0x1AFFFFFF
                         rec.drawRect(0f, 0f, rw.toFloat(), rh.toFloat(), p)
                         p.shader = android.graphics.RadialGradient(
-                            pad + w * 0.20f,
-                            pad + h * 0.24f,
-                            maxOf(w, h) * 0.72f,
-                            intArrayOf(withAlpha(accentArgb, if (strong) 0x7A else 0x5C), 0x00000000),
+                            pad + w * 0.16f,
+                            pad + h * 0.25f,
+                            maxOf(w, h) * 0.75f,
+                            intArrayOf(withAlpha(accentArgb, if (strong) 0x52 else 0x44), 0x00FFFFFF),
                             null,
                             Shader.TileMode.CLAMP,
                         )
                         rec.drawRect(0f, 0f, rw.toFloat(), rh.toFloat(), p)
                         p.shader = android.graphics.RadialGradient(
-                            pad + w * 0.84f,
-                            pad + h * 0.82f,
-                            maxOf(w, h) * 0.62f,
-                            intArrayOf(0x4D7AC8FF, 0x00000000),
+                            pad + w * 0.86f,
+                            pad + h * 0.78f,
+                            maxOf(w, h) * 0.64f,
+                            intArrayOf(0x38FFE4F2, 0x00FFFFFF),
                             null,
                             Shader.TileMode.CLAMP,
                         )
@@ -360,15 +360,16 @@ fun Modifier.islandSurface(
             }
 
             if (glass) {
-                fillPaint.color = if (strong) 0x420A101C else 0x300A101C
+                // Total dark alpha <= 0.12 so the real live screen shines through like MagicOS 11 home folders.
+                fillPaint.color = if (strong) 0x1E080A12 else 0x18080A12
                 sheenPaint.shader = LinearGradient(
-                    0f, 0f, w * 0.22f, h,
+                    0f, 0f, w * 0.20f, h,
                     intArrayOf(
-                        if (strong) 0x34FFFFFF else 0x28FFFFFF,
-                        0x0AFFFFFF,
-                        if (strong) 0x1AFFFFFF else 0x12FFFFFF,
+                        if (strong) 0x42FFFFFF else 0x38FFFFFF,
+                        0x10FFFFFF,
+                        if (strong) 0x24FFFFFF else 0x1CFFFFFF,
                     ),
-                    floatArrayOf(0f, 0.52f, 1f),
+                    floatArrayOf(0f, 0.50f, 1f),
                     Shader.TileMode.CLAMP,
                 )
             } else {
@@ -391,18 +392,16 @@ fun Modifier.islandSurface(
                         cv.drawRoundRect(box, r, r, sheenPaint)
                     } else {
                         if (Build.VERSION.SDK_INT >= 33 && lensNode != null && cv.isHardwareAccelerated) {
-                            val pad = ((if (strong) 14f else 9f) * density).roundToInt().coerceAtLeast(4)
                             cv.save()
                             cv.translate(-pad.toFloat(), -pad.toFloat())
                             cv.drawRenderNode(lensNode)
                             cv.restore()
                         } else {
-                            // API 30-32 translucent frosted glass fallback.
                             val fb = Paint(Paint.ANTI_ALIAS_FLAG)
                             fb.shader = LinearGradient(
                                 0f, 0f, w, h,
-                                withAlpha(accentArgb, 0x52),
-                                0x66121824,
+                                withAlpha(accentArgb, 0x42),
+                                0x30FFFFFF,
                                 Shader.TileMode.CLAMP,
                             )
                             cv.drawRoundRect(box, r, r, fb)
@@ -410,9 +409,8 @@ fun Modifier.islandSurface(
                         cv.drawRoundRect(box, r, r, fillPaint)
                         cv.drawRoundRect(box, r, r, sheenPaint)
 
-                        // Kyant0 directional SDF specular bevel rim driven by phone tilt angle.
-                        val strokePx = (if (strong) 0.96f else 0.80f) * density
-                        val alpha = if (strong) 0.64f else 0.50f
+                        val strokePx = (if (strong) 1.05f else 0.92f) * density
+                        val alpha = if (strong) 0.80f else 0.70f
                         val rad = (tiltDeg * (PI / 180.0)).toFloat()
                         rimPaint.strokeWidth = strokePx * 2f
                         if (Build.VERSION.SDK_INT >= 33 && hlShader != null && cv.isHardwareAccelerated) {
@@ -420,7 +418,7 @@ fun Modifier.islandSurface(
                             hlShader.setFloatUniform("cornerRadii", r, r, r, r)
                             hlShader.setFloatUniform("color", alpha, alpha, alpha, alpha)
                             hlShader.setFloatUniform("angle", rad)
-                            hlShader.setFloatUniform("falloff", 1.42f)
+                            hlShader.setFloatUniform("falloff", 1.35f)
                             shaderMatrix.reset()
                             hlShader.setLocalMatrix(shaderMatrix)
                             rimPaint.shader = hlShader
@@ -428,8 +426,8 @@ fun Modifier.islandSurface(
                             val dx = cos(rad) * w * 0.5f
                             val dy = sin(rad) * h * 0.5f
                             val peak = ((alpha * 255f).roundToInt().coerceIn(0, 255) shl 24) or 0xFFFFFF
-                            val mid = (((alpha * 0.20f) * 255f).roundToInt().coerceIn(0, 255) shl 24) or 0xFFFFFF
-                            val low = (((alpha * 0.06f) * 255f).roundToInt().coerceIn(0, 255) shl 24) or 0xFFFFFF
+                            val mid = (((alpha * 0.24f) * 255f).roundToInt().coerceIn(0, 255) shl 24) or 0xFFFFFF
+                            val low = (((alpha * 0.08f) * 255f).roundToInt().coerceIn(0, 255) shl 24) or 0xFFFFFF
                             rimPaint.shader = LinearGradient(
                                 w * 0.5f - dx, h * 0.5f - dy,
                                 w * 0.5f + dx, h * 0.5f + dy,

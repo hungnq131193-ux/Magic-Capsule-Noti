@@ -12,6 +12,6 @@ cd ~/horigin
 APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
 VN=$(grep -m1 versionName app/build.gradle.kts | sed -E 's/.*"(.*)".*/\1/')
 VC=$(git rev-list --count HEAD)
-OUT=~/.horigin/out/H-Origin-v${VN}-${VC}.apk
+OUT=~/.horigin/out/Magic-Capsule-Noti-v${VN}-${VC}.apk
 cp "$APK" "$OUT"
 echo "$OUT"

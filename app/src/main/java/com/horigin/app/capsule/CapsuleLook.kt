@@ -128,8 +128,7 @@ object CapsuleLook {
 
     /**
      * Bounding box `[left, top, rightExclusive, bottomExclusive]` of pixels with alpha >= [minAlpha],
-     * or null when the image is completely transparent. Used to strip outer transparent padding
-     * around launcher icons so the logo fills the status-bar island slot cleanly.
+     * or null when the image is completely transparent.
      */
     fun opaqueBounds(pixels: IntArray, width: Int, height: Int, minAlpha: Int = 24): IntArray? {
         if (width <= 0 || height <= 0 || pixels.size < width * height) return null
@@ -150,6 +149,65 @@ object CapsuleLook {
             }
         }
         return if (maxX < minX || maxY < minY) null else intArrayOf(minX, minY, maxX + 1, maxY + 1)
+    }
+
+    /**
+     * Like [opaqueBounds], but also strips a dark near-black outer background frame (e.g. YouTube
+     * Music's `#181818` adaptive icon background around its central red disc) that would otherwise
+     * blend into the black status-bar capsule and make the app emblem look tiny.
+     */
+    fun contentBounds(
+        pixels: IntArray,
+        width: Int,
+        height: Int,
+        minAlpha: Int = 24,
+        maxDarkLuminance: Double = 0.045,
+    ): IntArray? {
+        val outer = opaqueBounds(pixels, width, height, minAlpha) ?: return null
+        val ow = outer[2] - outer[0]
+        val oh = outer[3] - outer[1]
+        if (ow < 8 || oh < 8) return outer
+
+        // Check whether the outer rim of the opaque icon is predominantly near-black.
+        var borderSamples = 0
+        var darkSamples = 0
+        val ring = maxOf(1, minOf(ow, oh) / 14)
+        for (y in outer[1] until outer[3]) {
+            val row = y * width
+            val onTopOrBottom = (y - outer[1]) < ring || (outer[3] - 1 - y) < ring
+            for (x in outer[0] until outer[2]) {
+                val onLeftOrRight = (x - outer[0]) < ring || (outer[2] - 1 - x) < ring
+                if (!onTopOrBottom && !onLeftOrRight) continue
+                val p = pixels[row + x]
+                if (((p ushr 24) and 0xFF) < minAlpha) continue
+                borderSamples++
+                if (luminance(p) <= maxDarkLuminance) darkSamples++
+            }
+        }
+        if (borderSamples == 0 || darkSamples * 100 < borderSamples * 80) return outer
+
+        // Find the bright emblem inside the dark frame.
+        var minX = width
+        var minY = height
+        var maxX = -1
+        var maxY = -1
+        for (y in outer[1] until outer[3]) {
+            val row = y * width
+            for (x in outer[0] until outer[2]) {
+                val p = pixels[row + x]
+                if (((p ushr 24) and 0xFF) >= minAlpha && luminance(p) > maxDarkLuminance) {
+                    if (x < minX) minX = x
+                    if (x > maxX) maxX = x
+                    if (y < minY) minY = y
+                    if (y > maxY) maxY = y
+                }
+            }
+        }
+        if (maxX < minX || maxY < minY) return outer
+        val iw = maxX - minX + 1
+        val ih = maxY - minY + 1
+        // Only crop to the inner emblem if it is a substantial central mark (>= 25% of outer span).
+        return if (maxOf(iw, ih) * 4 >= maxOf(ow, oh)) intArrayOf(minX, minY, maxX + 1, maxY + 1) else outer
     }
 
     /** WCAG relative luminance, 0 (black) to 1 (white). */

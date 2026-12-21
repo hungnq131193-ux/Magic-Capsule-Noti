@@ -9,7 +9,7 @@ import androidx.core.content.IntentCompat
 import com.horigin.app.core.DebugLog
 
 /**
- * Invisible step between a tap on the capsule and the source app. A notification of H Origin cannot
+ * Invisible step between a tap on the capsule and the source app. A notification of Magic Capsule Noti cannot
  * reliably fire another app's PendingIntent from the background on Android 14+, so the tap opens this
  * activity first; while it is in front it may start the source app's own intent.
  */

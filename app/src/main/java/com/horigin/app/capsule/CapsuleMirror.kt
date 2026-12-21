@@ -41,6 +41,9 @@ import com.horigin.app.core.DebugLog
 import com.horigin.app.core.Diag
 import com.horigin.app.core.PermissionChecker
 import com.horigin.app.core.SettingsData
+import com.horigin.app.overlay.GlassIsland
+import com.horigin.app.overlay.GlassIslandService
+import com.horigin.app.overlay.IslandModel
 import com.horigin.app.sources.NotifListener
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -56,7 +59,7 @@ internal fun burstDelayMs(nowMs: Long, lastNotifyAtMs: Long): Long = gapDelayMs(
 internal fun gapDelayMs(nowMs: Long, lastMs: Long, gapMs: Long): Long = (gapMs - (nowMs - lastMs)).coerceIn(0L, gapMs)
 
 /**
- * Re-posts notifications of allowed apps into a single active ongoing notification slot of H Origin
+ * Re-posts notifications of allowed apps into a single active ongoing notification slot of Magic Capsule Noti
  * carrying HONOR Magic Capsule data and/or Android 16+ Live Update metadata.
  *
  * Using a single promoted notification slot (`CAPSULE_NOTIFICATION_ID`) guarantees Android 16/17
@@ -122,6 +125,7 @@ object CapsuleMirror {
         val art: Bitmap = appLogo,
         val monoIcon: Bitmap? = null,
         val actions: List<Notification.Action> = emptyList(),
+        val playing: Boolean = false,
         val textHidden: Boolean = false,
         val postedAtMs: Long = System.currentTimeMillis(),
         /** Ongoing items only: the system removes the capsule after this time (paused media). */
@@ -388,6 +392,7 @@ object CapsuleMirror {
             accent = media.accent,
             art = media.cover?.let { CapsuleArt.avatarWithBadge(it, media.logo) } ?: media.logo,
             actions = actions,
+            playing = media.playing,
             holdMs = holdMs,
         )
         presentItem(context, item, s)
@@ -500,6 +505,30 @@ object CapsuleMirror {
         if (currentShort != null) dismissShown(context)
     }
 
+    /** Called when the user swipes the Liquid Glass overlay island away. */
+    fun onIslandDismissed(context: Context) = runOnMain {
+        dismissShown(context)
+    }
+
+    /** Switches active capsules immediately between GlassIsland and the system capsule when look/permissions change. */
+    fun onLookChanged(context: Context) = runOnMain {
+        val s = AppSettings.state.value
+        GlassIslandService.sync(context, s)
+        if (!s.capsuleEnabled) {
+            GlassIsland.hide(context)
+            context.getSystemService(NotificationManager::class.java).cancel(CAPSULE_NOTIFICATION_ID)
+            return@runOnMain
+        }
+        val short = currentShort
+        if (short != null) {
+            val elapsed = (SystemClock.uptimeMillis() - shortShownAt).coerceAtLeast(0L)
+            val leftMs = ((s.capsuleSeconds.coerceIn(3, 60) * 1000L) - elapsed).coerceAtLeast(1_500L)
+            notifyCapsule(context, short, s, holdMs = leftMs, countAsNewPost = false)
+        } else {
+            restoreNextOrClear(context)
+        }
+    }
+
     /** Screen went off: keep an unread message for later instead of letting its time run out. */
     fun onScreenOff(context: Context) = runOnMain {
         val item = currentShort ?: return@runOnMain
@@ -565,6 +594,8 @@ object CapsuleMirror {
         displayedKey = null
         lastHash.clear()
         recentGroupChildAt.clear()
+        GlassIsland.hide(context)
+        GlassIslandService.sync(context, AppSettings.state.value)
         context.getSystemService(NotificationManager::class.java).cancel(CAPSULE_NOTIFICATION_ID)
         MediaCapsuleTracker.forget()
     }
@@ -621,13 +652,14 @@ object CapsuleMirror {
         }
     }
 
-    /** Posts a sample of [style] from H Origin itself, whatever app list is chosen. */
+    /** Posts a sample of [style] from Magic Capsule Noti itself, whatever app list is chosen. */
     fun sendTest(context: Context, style: CapsuleLook.Style, delayMs: Long) {
         main.postDelayed({ postTest(context.applicationContext, style) }, delayMs)
     }
 
     private fun postTest(context: Context, style: CapsuleLook.Style) {
-        if (!PermissionChecker.canPostNotifications(context)) {
+        val s = AppSettings.state.value
+        if (!GlassIsland.usable(context, s) && !PermissionChecker.canPostNotifications(context)) {
             _status.value = stamp(context.getString(R.string.capsule_diag_no_post))
             return
         }
@@ -842,6 +874,7 @@ object CapsuleMirror {
         } else {
             if (displayedKey != null) DebugLog.log("Capsule", "${Diag.id(displayedKey.orEmpty())} cleared")
             displayedKey = null
+            GlassIsland.hide(context)
             context.getSystemService(NotificationManager::class.java).cancel(CAPSULE_NOTIFICATION_ID)
         }
     }
@@ -854,13 +887,52 @@ object CapsuleMirror {
         countAsNewPost: Boolean = true,
         line: String? = null,
     ): Boolean {
+        val useChrono = item.hasChronometer && item.whenMs > 0L
+        val mainLine = line ?: CapsulePolicy.capsuleLine(
+            app = item.app,
+            title = item.title,
+            text = item.text,
+            progress = item.progress,
+            progressMax = item.progressMax,
+        )
+        if (GlassIsland.usable(context, s)) {
+            val progressFrac: Float? = when {
+                item.indeterminate -> -1f
+                item.progressMax > 0 -> (item.progress.toFloat() / item.progressMax).coerceIn(0f, 1f)
+                else -> null
+            }
+            val model = IslandModel(
+                key = item.key,
+                line = mainLine,
+                app = item.app,
+                title = item.title,
+                text = item.text,
+                art = if (s.capsuleRich) item.art else item.largeIcon,
+                accent = if (s.capsuleRich) item.accent else BRAND_COLOR,
+                progress = progressFrac,
+                chronoBaseMs = if (useChrono) item.whenMs else null,
+                countDown = item.countDown,
+                isMedia = item.key == MEDIA_KEY,
+                playing = item.playing,
+                tap = tapIntent(context, item),
+            )
+            if (GlassIsland.show(context, model)) {
+                context.getSystemService(NotificationManager::class.java).cancel(CAPSULE_NOTIFICATION_ID)
+                displayedKey = item.key
+                lastNotifyAt = SystemClock.uptimeMillis()
+                if (countAsNewPost && item.key != TEST_KEY) _postedCount.value += 1
+                if (countAsNewPost) _status.value = stamp(context.getString(R.string.capsule_diag_glass_ok))
+                return true
+            }
+        }
+        GlassIsland.hide(context)
+
         if (!PermissionChecker.canPostNotifications(context)) {
             _status.value = stamp(context.getString(R.string.capsule_diag_no_post))
             return false
         }
         val nm = context.getSystemService(NotificationManager::class.java)
         ensureChannel(context, nm)
-        val useChrono = item.hasChronometer && item.whenMs > 0L
         val effectiveWhen = if (useChrono) item.whenMs else System.currentTimeMillis()
         val mode = s.capsuleMode
 
@@ -917,13 +989,6 @@ object CapsuleMirror {
             notification = buildWithSmallIcon(useAppLogoSmallIcon = false)
         }
 
-        val mainLine = line ?: CapsulePolicy.capsuleLine(
-            app = item.app,
-            title = item.title,
-            text = item.text,
-            progress = item.progress,
-            progressMax = item.progressMax,
-        )
         val rich = if (s.capsuleRich) {
             HonorCapsule.Rich(
                 experimental = s.capsuleExperimental,
@@ -1252,7 +1317,7 @@ object CapsuleMirror {
             ?: run {
                 cacheable = false
                 iconToBitmap(context, n?.getLargeIcon())?.let(::trimAndRoundLogo)
-                    ?: iconToBitmap(context, n?.smallIcon)?.let(::trimTransparentMargin)
+                    ?: iconToBitmap(context, n?.smallIcon)?.let(::trimContentMargin)
                     ?: drawableToLogoBitmap(pm, safePkgIcon(pm, context.packageName), null)
                     ?: Bitmap.createBitmap(ICON_PX, ICON_PX, Bitmap.Config.ARGB_8888)
             }
@@ -1282,25 +1347,21 @@ object CapsuleMirror {
         if (raw == null) return null
         return try {
             if (raw is AdaptiveIconDrawable && user == null) {
-                val out = Bitmap.createBitmap(ICON_PX, ICON_PX, Bitmap.Config.ARGB_8888)
-                val canvas = Canvas(out)
-                val path = android.graphics.Path().apply {
-                    val r = ICON_PX * 0.24f
-                    addRoundRect(RectF(0f, 0f, ICON_PX.toFloat(), ICON_PX.toFloat()), r, r, android.graphics.Path.Direction.CW)
-                }
-                canvas.clipPath(path)
-                // AdaptiveIconDrawable expects a -18% bleed bounds so foreground fills the visible mask cleanly.
-                val bleed = (ICON_PX * 0.17f).toInt()
-                raw.setBounds(-bleed, -bleed, ICON_PX + bleed, ICON_PX + bleed)
+                val rawBmp = Bitmap.createBitmap(ICON_PX, ICON_PX, Bitmap.Config.ARGB_8888)
+                val canvas = Canvas(rawBmp)
+                val bgBleed = (ICON_PX * 0.18f).toInt()
                 raw.background?.let {
-                    it.setBounds(-bleed, -bleed, ICON_PX + bleed, ICON_PX + bleed)
+                    it.setBounds(-bgBleed, -bgBleed, ICON_PX + bgBleed, ICON_PX + bgBleed)
                     it.draw(canvas)
                 }
+                // Zoom foreground slightly (-24% bleed) so the central app symbol reads larger in small chips.
+                val fgBleed = (ICON_PX * 0.24f).toInt()
                 raw.foreground?.let {
-                    it.setBounds(-bleed, -bleed, ICON_PX + bleed, ICON_PX + bleed)
+                    it.setBounds(-fgBleed, -fgBleed, ICON_PX + fgBleed, ICON_PX + fgBleed)
                     it.draw(canvas)
                 }
-                return out
+                // Strip any dark/transparent outer frame (e.g. YT Music's dark background) and cut to a full-bleed circle.
+                return cutFullBleedCircle(trimContentMargin(rawBmp))
             }
             val badged = if (user != null) {
                 try {
@@ -1312,33 +1373,33 @@ object CapsuleMirror {
                 raw
             }
             val bmp = badged.toBitmap(ICON_PX, ICON_PX, Bitmap.Config.ARGB_8888)
-            trimAndRoundLogo(bmp)
+            if (user != null) trimAndRoundLogo(bmp) else cutFullBleedCircle(trimContentMargin(bmp))
         } catch (_: Exception) {
             null
         }
     }
 
-    private fun trimAndRoundLogo(src: Bitmap): Bitmap = roundIfOpaqueSquare(trimTransparentMargin(src))
+    private fun trimAndRoundLogo(src: Bitmap): Bitmap = roundIfOpaqueSquare(trimContentMargin(src))
 
-    /** Strips outer transparent padding around launcher/OEM icons so the logo fills 98% of [ICON_PX]. */
-    private fun trimTransparentMargin(src: Bitmap): Bitmap {
+    /** Strips transparent AND near-black outer frames so the visible emblem fills [ICON_PX] edge-to-edge. */
+    private fun trimContentMargin(src: Bitmap): Bitmap {
         val w = src.width
         val h = src.height
         if (w < 16 || h < 16) return src
         val px = IntArray(w * h)
         src.getPixels(px, 0, w, 0, 0, w, h)
-        val bounds = CapsuleLook.opaqueBounds(px, w, h, minAlpha = 24) ?: return src
+        val bounds = CapsuleLook.contentBounds(px, w, h, minAlpha = 24) ?: return src
         val bw = bounds[2] - bounds[0]
         val bh = bounds[3] - bounds[1]
         val span = maxOf(bw, bh)
-        if (span <= 0 || span >= (minOf(w, h) * 95) / 100) return src
-        // Cap zoom at 1.42x so minimal glyphs do not look over-inflated; keep 2px anti-alias edge.
-        val targetSpan = maxOf(span.toFloat(), minOf(w, h) / 1.42f)
+        if (span <= 0 || span >= (minOf(w, h) * 96) / 100) return src
+        // Cap zoom at 1.68x so thin marks are enlarged cleanly without pixelation.
+        val targetSpan = maxOf(span.toFloat(), minOf(w, h) / 1.68f)
         val cx = (bounds[0] + bounds[2]) * 0.5f
         val cy = (bounds[1] + bounds[3]) * 0.5f
         val half = targetSpan * 0.5f
         val srcRect = RectF(cx - half, cy - half, cx + half, cy + half)
-        val pad = 2f
+        val pad = 1.5f
         val dstRect = RectF(pad, pad, ICON_PX - pad, ICON_PX - pad)
         val out = Bitmap.createBitmap(ICON_PX, ICON_PX, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
@@ -1346,6 +1407,20 @@ object CapsuleMirror {
             setRectToRect(srcRect, dstRect, android.graphics.Matrix.ScaleToFit.CENTER)
         }
         canvas.drawBitmap(src, matrix, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+        return out
+    }
+
+    private fun cutFullBleedCircle(src: Bitmap): Bitmap {
+        val out = Bitmap.createBitmap(ICON_PX, ICON_PX, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        val dst = RectF(1f, 1f, ICON_PX - 1f, ICON_PX - 1f)
+        val matrix = android.graphics.Matrix().apply {
+            setRectToRect(RectF(0f, 0f, src.width.toFloat(), src.height.toFloat()), dst, android.graphics.Matrix.ScaleToFit.FILL)
+        }
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+            shader = BitmapShader(src, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply { setLocalMatrix(matrix) }
+        }
+        canvas.drawOval(dst, paint)
         return out
     }
 

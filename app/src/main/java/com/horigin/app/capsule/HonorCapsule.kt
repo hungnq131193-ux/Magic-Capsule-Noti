@@ -8,7 +8,7 @@ import android.os.Parcelable
 import java.lang.reflect.InvocationTargetException
 
 /**
- * Attaches HONOR's own Magic Capsule data to a notification that H Origin posts itself.
+ * Attaches HONOR's own Magic Capsule data to a notification that Magic Capsule Noti posts itself.
  *
  * MagicOS ships the classes below in its framework (they are not in the public Android SDK), so
  * everything is looked up by reflection and is simply absent on other phones. The class, method

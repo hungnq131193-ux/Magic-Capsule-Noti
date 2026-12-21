@@ -1,5 +1,6 @@
 package com.horigin.app.capsule
 
+import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
 import androidx.activity.ComponentActivity
@@ -42,6 +43,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.horigin.app.core.AppSettings
 import com.horigin.app.core.DebugLog
+import com.horigin.app.ui.common.LiquidGlass
 import com.horigin.app.ui.common.PlayerCard
 import com.horigin.app.ui.common.appColors
 import kotlinx.coroutines.delay
@@ -49,28 +51,41 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
- * The player that grows out of the capsule when it is tapped. It is a normal see-through screen,
- * not an overlay, so it needs no extra permission and does not depend on MagicOS drawing a card.
+ * The player that grows out of the capsule when it is tapped. Uses a see-through screen (no overlay
+ * permission) and supports live cross-window Liquid Glass blur + refraction on Android 12+.
  */
 class MediaPanelActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val clear = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         enableEdgeToEdge(clear, clear)
+        AppSettings.init(applicationContext)
+        LiquidGlass.applyWindowBlur(window, AppSettings.state.value.islandGlass, resources.displayMetrics.density)
         DebugLog.log("Media", "player opened, known=${MediaCapsuleTracker.now.value != null}")
         setContent {
+            val settings by AppSettings.state.collectAsState()
+            LaunchedEffect(settings.islandGlass) {
+                LiquidGlass.applyWindowBlur(window, settings.islandGlass, resources.displayMetrics.density)
+            }
             MaterialTheme(colorScheme = appColors(dark = true)) {
                 val now by MediaCapsuleTracker.now.collectAsState()
-                now?.let { Panel(it, onOpenApp = { openApp(it) }, onClosed = ::finish) }
+                now?.let {
+                    Panel(
+                        media = it,
+                        glass = settings.islandGlass,
+                        onOpenApp = { openApp(it) },
+                        onClosed = ::finish,
+                    )
+                }
             }
         }
         lifecycleScope.launch {
-            // After a process restart the player has to be found again.
             if (MediaCapsuleTracker.now.value == null) {
                 AppSettings.awaitLoaded()
                 MediaCapsuleTracker.refresh(this@MediaPanelActivity)
                 if (MediaCapsuleTracker.now.value == null) {
-                    startActivity(CapsuleMirror.openAppIntent(this@MediaPanelActivity, intent.getStringExtra(CapsuleOpenActivity.EXTRA_PACKAGE).orEmpty(), null))
+                    val pkg = intent.getStringExtra(CapsuleOpenActivity.EXTRA_PACKAGE).orEmpty()
+                    if (pkg.isNotEmpty()) startActivity(CapsuleMirror.openAppIntent(this@MediaPanelActivity, pkg, null))
                     finish()
                     return@launch
                 }
@@ -82,6 +97,11 @@ class MediaPanelActivity : ComponentActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+    }
+
     private fun openApp(media: MediaCapsuleTracker.NowPlaying) {
         startActivity(CapsuleMirror.openAppIntent(this, media.pkg, media.openIntent))
         finish()
@@ -89,7 +109,12 @@ class MediaPanelActivity : ComponentActivity() {
 }
 
 @Composable
-private fun Panel(media: MediaCapsuleTracker.NowPlaying, onOpenApp: () -> Unit, onClosed: () -> Unit) {
+private fun Panel(
+    media: MediaCapsuleTracker.NowPlaying,
+    glass: Boolean,
+    onOpenApp: () -> Unit,
+    onClosed: () -> Unit,
+) {
     val open = remember { Animatable(0f) }
     var closing by remember { mutableStateOf(false) }
     LaunchedEffect(closing) {
@@ -112,11 +137,12 @@ private fun Panel(media: MediaCapsuleTracker.NowPlaying, onOpenApp: () -> Unit, 
     }
     val cover = remember(media.cover) { media.cover?.asImageBitmap() }
     val logo = remember(media.logo) { media.logo.asImageBitmap() }
+    val scrimAlpha = (if (glass) 0.16f else 0.32f) * open.value.coerceIn(0f, 1f)
 
     Box(
         Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.32f * open.value.coerceIn(0f, 1f)))
+            .background(Color.Black.copy(alpha = scrimAlpha))
             .clickable(remember { MutableInteractionSource() }, indication = null) { closing = true },
         contentAlignment = Alignment.TopCenter,
     ) {
@@ -132,6 +158,7 @@ private fun Panel(media: MediaCapsuleTracker.NowPlaying, onOpenApp: () -> Unit, 
             ),
             durationMs = media.durationMs,
             canSeek = media.canSeek,
+            glass = glass,
             onOpenApp = onOpenApp,
             onPrevious = MediaCapsuleTracker::previous,
             onPlayPause = MediaCapsuleTracker::playPause,
@@ -142,14 +169,12 @@ private fun Panel(media: MediaCapsuleTracker.NowPlaying, onOpenApp: () -> Unit, 
                 .padding(horizontal = 10.dp, vertical = 4.dp)
                 .widthIn(max = 440.dp)
                 .graphicsLayer {
-                    // Starts about as small as the capsule, right under the camera.
                     val t = open.value
                     scaleX = 0.34f + 0.66f * t
                     scaleY = 0.16f + 0.84f * t
                     alpha = (t * 2.5f).coerceIn(0f, 1f)
                     transformOrigin = TransformOrigin(0.5f, 0f)
                 }
-                // Swallows taps between the buttons; a swipe up closes it like the phone's own card.
                 .clickable(remember { MutableInteractionSource() }, indication = null) {}
                 .pointerInput(Unit) {
                     detectVerticalDragGestures { _, dy -> if (dy < -12f) closing = true }

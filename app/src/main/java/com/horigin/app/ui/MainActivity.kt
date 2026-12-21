@@ -1,5 +1,6 @@
 package com.horigin.app.ui
 
+import android.app.Activity
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -17,6 +18,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -26,10 +29,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
@@ -53,6 +60,7 @@ import androidx.lifecycle.lifecycleScope
 import com.horigin.app.R
 import com.horigin.app.core.AppSettings
 import com.horigin.app.core.DebugLog
+import com.horigin.app.core.OtaUpdater
 import com.horigin.app.core.PermissionChecker
 import com.horigin.app.sources.NotifListener
 import com.horigin.app.tiles.MasterTile
@@ -63,6 +71,7 @@ import com.horigin.app.ui.common.panel
 import com.horigin.app.ui.home.HomeScreen
 import com.horigin.app.ui.onboarding.PermissionWizard
 import com.horigin.app.ui.settings.SettingsScreen
+import java.util.Locale
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -83,7 +92,7 @@ class MainActivity : ComponentActivity() {
             CompositionLocalProvider(LocalDarkUi provides dark) {
                 MaterialTheme(colorScheme = appColors(dark)) {
                     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                        AppContent(resumeTick.intValue)
+                        AppContent(this@MainActivity, resumeTick.intValue)
                     }
                 }
             }
@@ -94,6 +103,8 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         resumeTick.intValue++
         DebugLog.log("App", "H Origin opened")
+        OtaUpdater.onActivityResumed(this)
+        OtaUpdater.checkAuto(this)
         val ctx = this
         lifecycleScope.launch {
             val s = AppSettings.awaitLoaded()
@@ -119,11 +130,12 @@ private val tabs = listOf(
 )
 
 @Composable
-private fun AppContent(resumeTick: Int) {
+private fun AppContent(activity: Activity, resumeTick: Int) {
     val context = LocalContext.current
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val settings by AppSettings.state.collectAsState()
     val listenerConnected by NotifListener.connected.collectAsState()
+    val otaState by OtaUpdater.state.collectAsState()
     val notifAccess = remember(resumeTick, listenerConnected) { PermissionChecker.hasNotificationAccess(context) }
     val postGranted = remember(resumeTick) { PermissionChecker.canPostNotifications(context) }
     val active = settings.capsuleEnabled && notifAccess && postGranted && listenerConnected
@@ -149,7 +161,94 @@ private fun AppContent(resumeTick: Int) {
         }
         BottomBar(tab, Modifier.align(Alignment.BottomCenter)) { tab = it }
     }
+
+    OtaDialogs(activity, otaState)
 }
+
+@Composable
+private fun OtaDialogs(activity: Activity, state: OtaUpdater.UiState) {
+    when (state) {
+        is OtaUpdater.UiState.Available -> if (state.showDialog) {
+            val verLabel = if (state.info.buildCode > 0) "${state.info.version} (build ${state.info.buildCode})" else state.info.version
+            AlertDialog(
+                onDismissRequest = OtaUpdater::dismissDialog,
+                title = { Text(stringResource(R.string.ota_dialog_title, verLabel)) },
+                text = {
+                    if (state.info.notes.isNotBlank()) {
+                        Column(Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState())) {
+                            Text(state.info.notes, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    } else {
+                        Text(stringResource(R.string.ota_available_badge, verLabel))
+                    }
+                },
+                confirmButton = {
+                    Button(onClick = { OtaUpdater.startUpdate(activity, state.info) }) {
+                        Text(stringResource(R.string.ota_update_now))
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = OtaUpdater::dismissDialog) {
+                        Text(stringResource(R.string.ota_later))
+                    }
+                },
+            )
+        }
+        is OtaUpdater.UiState.Downloading -> {
+            AlertDialog(
+                onDismissRequest = {},
+                title = { Text(stringResource(R.string.ota_downloading_title, state.info.version)) },
+                text = {
+                    Column(Modifier.fillMaxWidth()) {
+                        if (state.totalBytes > 0L) {
+                            LinearProgressIndicator(
+                                progress = { (state.percent / 100f).coerceIn(0f, 1f) },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                stringResource(
+                                    R.string.ota_downloading_progress,
+                                    formatMb(state.downloadedBytes),
+                                    formatMb(state.totalBytes),
+                                    state.percent,
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        } else {
+                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = OtaUpdater::cancelDownload) {
+                        Text(stringResource(R.string.ota_cancel))
+                    }
+                },
+            )
+        }
+        is OtaUpdater.UiState.NeedsInstallPermission -> {
+            AlertDialog(
+                onDismissRequest = OtaUpdater::dismissDialog,
+                title = { Text(stringResource(R.string.ota_perm_title)) },
+                text = { Text(stringResource(R.string.ota_perm_desc)) },
+                confirmButton = {
+                    Button(onClick = { OtaUpdater.openInstallPermissionSettings(activity) }) {
+                        Text(stringResource(R.string.ota_perm_open))
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = OtaUpdater::dismissDialog) {
+                        Text(stringResource(R.string.ota_cancel))
+                    }
+                },
+            )
+        }
+        else -> Unit
+    }
+}
+
+private fun formatMb(bytes: Long): String = "%.1f MB".format(Locale.US, bytes.coerceAtLeast(0L) / (1024.0 * 1024.0))
 
 @Composable
 private fun Header(title: Int, on: Boolean) {

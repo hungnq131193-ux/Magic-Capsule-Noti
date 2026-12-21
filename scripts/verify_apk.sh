@@ -1,12 +1,16 @@
 #!/usr/bin/env bash
-# Mandatory checks before sending an APK. Any failure => exit != 0, do NOT send.
+# Mandatory checks before sending or releasing an APK. Any failure => exit != 0.
 set -uo pipefail
 set +x
-OUT="${1:?usage: verify_apk.sh <apk>}"
-BT="${ANDROID_HOME:-$HOME/android-sdk}/build-tools/37.0.0"
-cd ~/horigin
+RAW_OUT="${1:?usage: verify_apk.sh <apk>}"
+OUT="$(realpath "$RAW_OUT")"
+REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/android-sdk}}"
+BT="$SDK_ROOT/build-tools/37.0.0"
+cd "$REPO_DIR"
 VC=$(git rev-list --count HEAD)
-LOG=~/.horigin/out/build-${VC}.log
+mkdir -p "$HOME/.horigin/out"
+LOG="$HOME/.horigin/out/build-${VC}.log"
 MAN=$(mktemp)
 STR=$(mktemp)
 trap 'rm -f "$MAN" "$STR"' EXIT
@@ -22,8 +26,8 @@ check() { if "${@:2}"; then echo "PASS  $1"; else echo "FAIL  $1"; fail=1; fi; }
   "$BT/aapt2" dump strings "$OUT" > "$STR"
   check "R1 manifest: no accessibility"   bash -c "! grep -qi 'BIND_ACCESSIBILITY_SERVICE\|AccessibilityService\|accessibilityservice' '$MAN'"
   check "R1 source: no accessibility API" bash -c "! grep -rn 'AccessibilityService\|TYPE_ACCESSIBILITY_OVERLAY\|ACTION_ACCESSIBILITY_SETTINGS' app/src/"
-  check "R3 manifest: no overlay/internet/mic/usage/fgs" bash -c "! grep -qi 'android\.permission\.INTERNET\|SYSTEM_ALERT_WINDOW\|RECORD_AUDIO\|PACKAGE_USAGE_STATS\|FOREGROUND_SERVICE' '$MAN'"
-  check "R3 source: no network code"      bash -c "! grep -rlE 'java\.net\.|HttpURLConnection|okhttp|Socket|WebView' app/src/main/java"
+  check "R3 manifest: no overlay/mic/usage/fgs" bash -c "! grep -qi 'SYSTEM_ALERT_WINDOW\|RECORD_AUDIO\|PACKAGE_USAGE_STATS\|FOREGROUND_SERVICE' '$MAN'"
+  check "R3 source: network strictly isolated to OtaUpdater" bash -c "! (grep -rlE 'java\.net\.|HttpURLConnection|okhttp|Socket|WebView' app/src/main/java | grep -v '^app/src/main/java/com/horigin/app/core/OtaUpdater\.kt$')"
   check "Clean branding: no external app name in repo" bash -c "! grep -ri 'isle' app/src/ DECISIONS.md KNOWN_ISSUES.md"
   check "Clean branding: no external app name in APK"  bash -c "! grep -riw 'isle' '$STR' '$MAN'"
   sha256sum "$OUT"

@@ -38,8 +38,15 @@ object MediaCapsuleTracker {
 
     /** A paused song stays this long, so it can be resumed from the capsule. */
     private const val PAUSE_KEEP_MS = 60_000L
-    private const val COVER_PX = 320
+    private const val COVER_PX = 384
     private const val FALLBACK_COLOR = 0xFF4DA3FF.toInt()
+
+    // Monochrome text-presentation transport symbols (U+FE0E forces non-emoji crisp glyph rendering
+    // on OEM SystemUI cards that ignore Android 17's Notification.Action.STYLE_ICON_ONLY).
+    internal const val GLYPH_PREV = "\u23EE\uFE0E"
+    internal const val GLYPH_PAUSE = "\u23F8\uFE0E"
+    internal const val GLYPH_PLAY = "\u25B6\uFE0E"
+    internal const val GLYPH_NEXT = "\u23ED\uFE0E"
 
     /** What the capsule and the player show. */
     class NowPlaying(
@@ -192,11 +199,38 @@ object MediaCapsuleTracker {
     fun next() = control { skipToNext() }
 
     fun playPause() {
-        val playing = _now.value?.playing == true
+        val liveState = current?.playbackState?.state
+        val playing = if (liveState != null && liveState != PlaybackState.STATE_NONE) {
+            CapsulePolicy.isMediaPlaying(liveState)
+        } else {
+            _now.value?.playing == true
+        }
         control { if (playing) pause() else play() }
     }
 
-    fun seekTo(positionMs: Long) = control { seekTo(positionMs) }
+    fun seekTo(positionMs: Long) {
+        val target = positionMs.coerceAtLeast(0L)
+        _now.value?.let { cur ->
+            val bounded = if (cur.durationMs > 0L) target.coerceAtMost(cur.durationMs) else target
+            _now.value = NowPlaying(
+                pkg = cur.pkg,
+                app = cur.app,
+                title = cur.title,
+                artist = cur.artist,
+                cover = cur.cover,
+                logo = cur.logo,
+                accent = cur.accent,
+                openIntent = cur.openIntent,
+                durationMs = cur.durationMs,
+                playing = cur.playing,
+                positionMs = bounded,
+                positionAtMs = SystemClock.elapsedRealtime(),
+                speed = cur.speed,
+                canSeek = cur.canSeek,
+            )
+        }
+        control { seekTo(target) }
+    }
 
     private fun control(block: MediaController.TransportControls.() -> Unit) {
         try {
@@ -362,13 +396,29 @@ object MediaCapsuleTracker {
             context = context,
             media = next,
             actions = listOf(
-                buildAction(context, R.drawable.ic_media_prev, R.string.capsule_media_prev, ACTION_PREV, 1),
+                buildAction(context, R.drawable.ic_media_prev, GLYPH_PREV, ACTION_PREV, 1, primary = false, semantic = 0),
                 if (playing) {
-                    buildAction(context, R.drawable.ic_media_pause, R.string.capsule_media_pause, ACTION_PLAY_PAUSE, 2)
+                    buildAction(
+                        context,
+                        R.drawable.ic_media_pause,
+                        GLYPH_PAUSE,
+                        ACTION_PLAY_PAUSE,
+                        2,
+                        primary = true,
+                        semantic = if (android.os.Build.VERSION.SDK_INT >= 37) Notification.Action.SEMANTIC_ACTION_PAUSE else 0,
+                    )
                 } else {
-                    buildAction(context, R.drawable.ic_media_play, R.string.capsule_media_play, ACTION_PLAY_PAUSE, 2)
+                    buildAction(
+                        context,
+                        R.drawable.ic_media_play,
+                        GLYPH_PLAY,
+                        ACTION_PLAY_PAUSE,
+                        2,
+                        primary = true,
+                        semantic = if (android.os.Build.VERSION.SDK_INT >= 37) Notification.Action.SEMANTIC_ACTION_PLAY else 0,
+                    )
                 },
-                buildAction(context, R.drawable.ic_media_next, R.string.capsule_media_next, ACTION_NEXT, 3),
+                buildAction(context, R.drawable.ic_media_next, GLYPH_NEXT, ACTION_NEXT, 3, primary = false, semantic = 0),
             ),
             // The system clears a paused capsule by itself if this process is frozen or killed.
             holdMs = if (playing) null else PAUSE_KEEP_MS,
@@ -421,17 +471,36 @@ object MediaCapsuleTracker {
         )
     }
 
-    private fun buildAction(context: Context, icon: Int, title: Int, action: String, requestCode: Int): Notification.Action =
-        Notification.Action.Builder(
+    private fun buildAction(
+        context: Context,
+        icon: Int,
+        glyph: String,
+        action: String,
+        requestCode: Int,
+        primary: Boolean,
+        semantic: Int,
+    ): Notification.Action {
+        val builder = Notification.Action.Builder(
             Icon.createWithResource(context, icon),
-            context.getString(title),
+            glyph,
             PendingIntent.getBroadcast(
                 context,
                 requestCode,
                 Intent(context, MediaActionReceiver::class.java).setAction(action),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             ),
-        ).build()
+        )
+        if (semantic != 0) runCatching { builder.setSemanticAction(semantic) }
+        if (android.os.Build.VERSION.SDK_INT >= 37) {
+            runCatching {
+                builder.setStyleHint(Notification.Action.STYLE_ICON_ONLY)
+                builder.setEmphasisHint(
+                    if (primary) Notification.Action.EMPHASIS_PRIMARY else Notification.Action.EMPHASIS_SECONDARY,
+                )
+            }
+        }
+        return builder.build()
+    }
 
     private fun metaText(meta: MediaMetadata?, key: String): String = meta?.getText(key)?.toString().orEmpty().trim()
 

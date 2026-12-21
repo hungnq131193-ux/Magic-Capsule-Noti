@@ -118,4 +118,19 @@ class CapsuleLookTest {
         assertEquals(0L, gapDelayMs(nowMs = 5_000, lastMs = 0, gapMs = 1_000))
         assertEquals(400L, gapDelayMs(nowMs = 1_600, lastMs = 1_000, gapMs = 1_000))
     }
+
+    @Test
+    fun opaqueBoundsStripsOuterTransparentIconMargins() {
+        val w = 20
+        val h = 20
+        val px = IntArray(w * h)
+        for (y in 4 until 16) {
+            for (x in 5 until 17) {
+                px[y * w + x] = 0xFF2F80ED.toInt()
+            }
+        }
+        val bounds = CapsuleLook.opaqueBounds(px, w, h)
+        org.junit.Assert.assertArrayEquals(intArrayOf(5, 4, 17, 16), bounds)
+        org.junit.Assert.assertNull(CapsuleLook.opaqueBounds(IntArray(w * h), w, h))
+    }
 }

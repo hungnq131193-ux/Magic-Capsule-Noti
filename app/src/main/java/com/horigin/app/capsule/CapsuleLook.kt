@@ -126,6 +126,32 @@ object CapsuleLook {
     /** Near-black card colour that keeps a hint of [accent]. */
     fun tintedBlack(accent: Int): Int = mix(0xFF07080B.toInt(), accent, 0.12)
 
+    /**
+     * Bounding box `[left, top, rightExclusive, bottomExclusive]` of pixels with alpha >= [minAlpha],
+     * or null when the image is completely transparent. Used to strip outer transparent padding
+     * around launcher icons so the logo fills the status-bar island slot cleanly.
+     */
+    fun opaqueBounds(pixels: IntArray, width: Int, height: Int, minAlpha: Int = 24): IntArray? {
+        if (width <= 0 || height <= 0 || pixels.size < width * height) return null
+        var minX = width
+        var minY = height
+        var maxX = -1
+        var maxY = -1
+        for (y in 0 until height) {
+            val row = y * width
+            for (x in 0 until width) {
+                val a = (pixels[row + x] ushr 24) and 0xFF
+                if (a >= minAlpha) {
+                    if (x < minX) minX = x
+                    if (x > maxX) maxX = x
+                    if (y < minY) minY = y
+                    if (y > maxY) maxY = y
+                }
+            }
+        }
+        return if (maxX < minX || maxY < minY) null else intArrayOf(minX, minY, maxX + 1, maxY + 1)
+    }
+
     /** WCAG relative luminance, 0 (black) to 1 (white). */
     fun luminance(color: Int): Double {
         fun channel(v: Int): Double {

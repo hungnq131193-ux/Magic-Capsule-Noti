@@ -9,6 +9,15 @@ val gitCommitCount: Int = providers.exec {
     isIgnoreExitValue = true
 }.standardOutput.asText.map { it.trim().toIntOrNull() ?: 1 }.getOrElse(1)
 
+val releaseKeystoreFile = file(
+    System.getenv("HORIGIN_KS_FILE")
+        ?: (System.getenv("HOME") + "/.horigin/keystore/horigin-release.jks"),
+)
+val hasReleaseSigning = releaseKeystoreFile.isFile &&
+    !System.getenv("HORIGIN_KS_PASS").isNullOrEmpty() &&
+    !System.getenv("HORIGIN_KEY_ALIAS").isNullOrEmpty() &&
+    !System.getenv("HORIGIN_KEY_PASS").isNullOrEmpty()
+
 android {
     namespace = "com.horigin.app"
     compileSdk = 37
@@ -18,13 +27,13 @@ android {
         minSdk = 30
         targetSdk = 37
         versionCode = gitCommitCount.coerceAtLeast(1)
-        versionName = "0.8.7"
+        versionName = "0.8.8"
     }
 
     signingConfigs {
         create("release") {
-            // Secrets come from the environment only (~/.horigin/secrets.env); never hard-code.
-            storeFile = file(System.getenv("HOME") + "/.horigin/keystore/horigin-release.jks")
+            // Secrets come from the environment only (~/.horigin/secrets.env or GitHub Actions Secrets).
+            storeFile = releaseKeystoreFile
             storePassword = System.getenv("HORIGIN_KS_PASS")
             keyAlias = System.getenv("HORIGIN_KEY_ALIAS")
             keyPassword = System.getenv("HORIGIN_KEY_PASS")
@@ -35,7 +44,7 @@ android {
 
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("release")
+            signingConfig = signingConfigs.getByName(if (hasReleaseSigning) "release" else "debug")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")

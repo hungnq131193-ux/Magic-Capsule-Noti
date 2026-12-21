@@ -43,7 +43,6 @@ class NotifListener : NotificationListenerService() {
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             DebugLog.log("Screen", "${intent.action?.substringAfterLast('.')} ${Diag.screen(context)}")
-            Diag.watchFreezes(context, intent.action != Intent.ACTION_SCREEN_OFF)
             when (intent.action) {
                 Intent.ACTION_SCREEN_OFF -> CapsuleMirror.onScreenOff(context)
                 Intent.ACTION_USER_PRESENT -> CapsuleMirror.onScreenUsable(context)
@@ -67,7 +66,6 @@ class NotifListener : NotificationListenerService() {
     }
 
     override fun onDestroy() {
-        Diag.watchFreezes(this, false)
         unregisterReceiver(screenReceiver)
         MediaCapsuleTracker.stop()
         if (instance === this) instance = null
@@ -85,8 +83,6 @@ class NotifListener : NotificationListenerService() {
             AppSettings.awaitLoaded()
             BannerGuard.restoreAll(this@NotifListener)
             MediaCapsuleTracker.start(this@NotifListener)
-            Diag.state(this@NotifListener)
-            Diag.watchFreezes(this@NotifListener, true)
             HonorCapsule.capabilities().forEach { DebugLog.log("Honor", it) }
             reconcileActive(missedSinceMs = lastConnectedMs)
         }

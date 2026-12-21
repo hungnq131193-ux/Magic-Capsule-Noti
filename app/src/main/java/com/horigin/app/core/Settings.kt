@@ -45,6 +45,8 @@ data class SettingsData(
     val capsuleSubtitles: Boolean = true,
     /** HONOR extras not yet confirmed on a phone: system clock, tinted card. */
     val capsuleExperimental: Boolean = false,
+    /** True = Liquid Glass island surface (Lịch âm Widget engine); false = classic opaque black. */
+    val islandGlass: Boolean = true,
     /** Channels whose banner 0.8.5/0.8.6 turned off (`pkg|user|channel`); given back on connect. */
     val loweredChannels: Set<String> = emptySet(),
     /** 0 follow system, 1 light, 2 dark. */
@@ -68,6 +70,7 @@ object AppSettings {
     private val kCapsuleRich = booleanPreferencesKey("capsule_rich")
     private val kCapsuleSubtitles = booleanPreferencesKey("capsule_subtitles")
     private val kCapsuleExperimental = booleanPreferencesKey("capsule_experimental")
+    private val kIslandGlass = booleanPreferencesKey("island_glass")
     private val kLoweredChannels = stringSetPreferencesKey("lowered_channels")
     private val kTheme = intPreferencesKey("theme")
 
@@ -129,6 +132,7 @@ object AppSettings {
             capsuleRich = p[kCapsuleRich] ?: d.capsuleRich,
             capsuleSubtitles = p[kCapsuleSubtitles] ?: d.capsuleSubtitles,
             capsuleExperimental = p[kCapsuleExperimental] ?: d.capsuleExperimental,
+            islandGlass = p[kIslandGlass] ?: d.islandGlass,
             loweredChannels = p[kLoweredChannels] ?: d.loweredChannels,
             theme = (p[kTheme] ?: d.theme).coerceIn(0, 2),
         )
@@ -148,6 +152,7 @@ object AppSettings {
         p[kCapsuleRich] = s.capsuleRich
         p[kCapsuleSubtitles] = s.capsuleSubtitles
         p[kCapsuleExperimental] = s.capsuleExperimental
+        p[kIslandGlass] = s.islandGlass
         p[kLoweredChannels] = s.loweredChannels
         p[kTheme] = s.theme
     }

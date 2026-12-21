@@ -59,7 +59,7 @@ fun HomeScreen(
     val postGranted = remember(resumeTick) { PermissionChecker.canPostNotifications(context) }
 
     Warnings(notifAccess, postGranted, listenerConnected, resumeTick, openPermissions)
-    CapsuleDemo()
+    CapsuleDemo(glass = settings.islandGlass)
 
     SectionCard {
         SettingSwitch(

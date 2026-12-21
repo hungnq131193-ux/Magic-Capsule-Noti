@@ -1,0 +1,129 @@
+name: Build & Release H Origin APK
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: horigin-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout full git history (for monotonic versionCode)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Ensure Android SDK Platform 37 & Build-Tools 37.0.0
+        run: |
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDKM="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --sdk_root="$SDK" --licenses >/dev/null || true
+          if [ ! -f "$SDK/build-tools/37.0.0/apksigner" ] || [ ! -d "$SDK/platforms/android-37.0" ]; then
+            yes | "$SDKM" --sdk_root="$SDK" "platforms;android-37.0" "build-tools;37.0.0" >/dev/null
+          fi
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+
+      - name: Resolve version, commit build code & signing keystore
+        id: meta
+        env:
+          KS_B64: ${{ secrets.HORIGIN_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.HORIGIN_KS_PASS }}
+          KEY_ALIAS: ${{ secrets.HORIGIN_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.HORIGIN_KEY_PASS }}
+        run: |
+          VER=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n 1)
+          VC=$(git rev-list --count HEAD)
+          TAG="v${VER}"
+          APK_NAME="H-Origin-v${VER}-${VC}.apk"
+          echo "version=${VER}" >> "$GITHUB_OUTPUT"
+          echo "vc=${VC}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "apk_name=${APK_NAME}" >> "$GITHUB_OUTPUT"
+
+          SHOULD_RELEASE="false"
+          if [ -n "$KS_B64" ] && [ -n "$KS_PASS" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASS" ]; then
+            mkdir -p "$HOME/.horigin/keystore"
+            echo "$KS_B64" | base64 -d > "$HOME/.horigin/keystore/horigin-release.jks"
+            chmod 600 "$HOME/.horigin/keystore/horigin-release.jks"
+            if [[ "${GITHUB_REF}" == "refs/heads/main" || "${GITHUB_REF}" == refs/tags/v* ]]; then
+              SHOULD_RELEASE="true"
+            fi
+          else
+            echo "::warning::Signing secrets not configured yet — building debug-signed verification APK and skipping public GitHub Release so OTA package signatures stay consistent."
+          fi
+          echo "should_release=${SHOULD_RELEASE}" >> "$GITHUB_OUTPUT"
+
+      - name: Run unit tests, Android Lint & build release APK
+        env:
+          HORIGIN_KS_PASS: ${{ secrets.HORIGIN_KS_PASS }}
+          HORIGIN_KEY_ALIAS: ${{ secrets.HORIGIN_KEY_ALIAS }}
+          HORIGIN_KEY_PASS: ${{ secrets.HORIGIN_KEY_PASS }}
+        run: |
+          ./gradlew testReleaseUnitTest lintRelease assembleRelease --no-daemon
+          mkdir -p out
+          cp app/build/outputs/apk/release/app-release.apk "out/${{ steps.meta.outputs.apk_name }}"
+
+      - name: Verify APK signature, permissions & privacy isolation
+        run: bash scripts/verify_apk.sh "out/${{ steps.meta.outputs.apk_name }}"
+
+      - name: Upload APK build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: H-Origin-v${{ steps.meta.outputs.version }}-${{ steps.meta.outputs.vc }}
+          path: out/${{ steps.meta.outputs.apk_name }}
+
+      - name: Prepare release notes & clean older same-version APK assets
+        if: steps.meta.outputs.should_release == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          VER: ${{ steps.meta.outputs.version }}
+          VC: ${{ steps.meta.outputs.vc }}
+        run: |
+          {
+            echo "## H Origin v${VER} (build ${VC})"
+            echo ""
+            git log -n 5 --pretty=format:"- %s (\`%h\`)"
+            echo ""
+          } > release-notes.md
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            OLD_ASSETS=$(gh release view "$TAG" --json assets --jq '.assets[].name' | grep -E '\.apk$' || true)
+            for asset in $OLD_ASSETS; do
+              if [ "$asset" != "${{ steps.meta.outputs.apk_name }}" ]; then
+                gh release delete-asset "$TAG" "$asset" --yes || true
+              fi
+            done
+          fi
+
+      - name: Publish or update GitHub Release for OTA
+        if: steps.meta.outputs.should_release == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: H Origin v${{ steps.meta.outputs.version }} (build ${{ steps.meta.outputs.vc }})
+          target_commitish: ${{ github.sha }}
+          body_path: release-notes.md
+          draft: false
+          prerelease: false
+          files: out/${{ steps.meta.outputs.apk_name }}

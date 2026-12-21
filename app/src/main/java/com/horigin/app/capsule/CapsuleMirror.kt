@@ -14,9 +14,11 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Shader
+import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.Icon
 import android.media.ThumbnailUtils
+import android.util.LruCache
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -81,7 +83,7 @@ object CapsuleMirror {
     private const val GROUP_CHILD_WINDOW_MS = 1_500L
     private const val FRESH_POST_WINDOW_MS = 5_000L
     private const val BANNER_REFRESH_DELAY_MS = 4_200L
-    const val ICON_PX = 96
+    const val ICON_PX = 192
     private const val SUMMARY_KEY = "horigin:missed"
     private const val MEDIA_KEY = "horigin:media"
 
@@ -139,6 +141,9 @@ object CapsuleMirror {
 
     /** Timestamp of the latest non-summary child notification per `pkg|groupKey`. */
     private val recentGroupChildAt = HashMap<String, Long>()
+
+    /** Cached full-bleed 192x192 app logo + dominant accent colour per `pkg|user`. */
+    private val logoCache = LruCache<String, Pair<Bitmap, Int>>(32)
 
     /** Active ongoing live activities (calls, timers, navigation, downloads) in arrival order. */
     private val ongoingByKey = LinkedHashMap<String, Item>()
@@ -273,6 +278,9 @@ object CapsuleMirror {
                 return@runOnMain
             }
         } else if (hasContent) {
+            if (recentGroupChildAt.size > 128) {
+                recentGroupChildAt.entries.removeAll { (now - it.value) > 60_000L }
+            }
             recentGroupChildAt[groupId] = now
         }
 
@@ -291,7 +299,7 @@ object CapsuleMirror {
             )
         }
 
-        val appLogo = resolveAppLogo(context, sbn.packageName, n, sbn.user)
+        val (appLogo, accent) = resolveAppLogoAndAccent(context, sbn.packageName, n, sbn.user)
         val sourceLarge = iconToBitmap(context, n.getLargeIcon()) ?: senderPicture(context, extras)
         val largeIcon = if (hide) appLogo else sourceLarge?.let(::roundIfOpaqueSquare) ?: appLogo
         val style = CapsuleLook.styleFor(
@@ -301,7 +309,6 @@ object CapsuleMirror {
             hasChronometer = hasChronometer,
             callType = callType,
         )
-        val accent = CapsuleArt.accent(appLogo, BRAND_COLOR)
         val progress = extras.getInt(Notification.EXTRA_PROGRESS, 0).coerceIn(0, maxOf(max, 0))
         val item = Item(
             key = sbn.key,
@@ -359,7 +366,7 @@ object CapsuleMirror {
     fun showMedia(context: Context, media: MediaCapsuleTracker.NowPlaying, actions: List<Notification.Action>, holdMs: Long?) = runOnMain {
         val s = AppSettings.state.value
         if (!s.capsuleEnabled || MEDIA_KEY in dismissedOngoing) return@runOnMain
-        val small = scaleBitmapSafe(media.cover)
+        val coverArt = scaleBitmapSafe(media.cover, ICON_PX)
         val item = Item(
             key = MEDIA_KEY,
             pkg = media.pkg,
@@ -367,7 +374,7 @@ object CapsuleMirror {
             title = media.title,
             text = media.artist,
             appLogo = media.logo,
-            largeIcon = small ?: media.logo,
+            largeIcon = coverArt ?: media.logo,
             contentIntent = null,
             kind = CapsulePolicy.Kind.ONGOING,
             progress = 0,
@@ -379,7 +386,7 @@ object CapsuleMirror {
             couldPopBanner = false,
             style = CapsuleLook.Style.PLAIN,
             accent = media.accent,
-            art = small?.let { CapsuleArt.avatarWithBadge(it, media.logo) } ?: media.logo,
+            art = media.cover?.let { CapsuleArt.avatarWithBadge(it, media.logo) } ?: media.logo,
             actions = actions,
             holdMs = holdMs,
         )
@@ -1217,30 +1224,41 @@ object CapsuleMirror {
     }
 
     /**
-     * Resolves the source app's full-color launcher logo as a 96x96 ARGB_8888 Bitmap, using the
-     * Notification's embedded `ApplicationInfo` first so even non-launcher and App Twin packages
-     * render their real logo without `QUERY_ALL_PACKAGES`.
+     * Resolves the source app's full-color launcher logo as a crisp, full-bleed 192x192 ARGB_8888
+     * Bitmap (transparent outer padding stripped so the logo fills the island slot cleanly).
      */
     fun resolveAppLogo(
         context: Context,
         pkg: String,
         n: Notification? = null,
         user: UserHandle? = null,
-    ): Bitmap {
+    ): Bitmap = resolveAppLogoAndAccent(context, pkg, n, user).first
+
+    fun resolveAppLogoAndAccent(
+        context: Context,
+        pkg: String,
+        n: Notification? = null,
+        user: UserHandle? = null,
+    ): Pair<Bitmap, Int> {
+        val cacheKey = "$pkg|${user?.hashCode() ?: 0}"
+        logoCache.get(cacheKey)?.let { cached ->
+            if (!cached.first.isRecycled) return cached
+        }
         val pm = context.packageManager
         val embedded = NotifListener.extractAppInfo(n) ?: NotifListener.cachedAppInfo(pkg)
-        val candidates = listOf<() -> Bitmap?>(
-            { drawableToLogoBitmap(pm, embedded?.let { safeLoadIcon(pm, it) }, user) },
-            { drawableToLogoBitmap(pm, safePkgIcon(pm, pkg), user) },
-            { iconToBitmap(context, n?.getLargeIcon())?.let(::roundIfOpaqueSquare) },
-            { iconToBitmap(context, n?.smallIcon) },
-        )
-        for (attempt in candidates) {
-            val bmp = attempt()
-            if (bmp != null) return bmp
-        }
-        return drawableToLogoBitmap(pm, safePkgIcon(pm, context.packageName), null)
-            ?: Bitmap.createBitmap(ICON_PX, ICON_PX, Bitmap.Config.ARGB_8888)
+        var cacheable = true
+        val bmp = drawableToLogoBitmap(pm, embedded?.let { safeLoadIcon(pm, it) }, user)
+            ?: drawableToLogoBitmap(pm, safePkgIcon(pm, pkg), user)
+            ?: run {
+                cacheable = false
+                iconToBitmap(context, n?.getLargeIcon())?.let(::trimAndRoundLogo)
+                    ?: iconToBitmap(context, n?.smallIcon)?.let(::trimTransparentMargin)
+                    ?: drawableToLogoBitmap(pm, safePkgIcon(pm, context.packageName), null)
+                    ?: Bitmap.createBitmap(ICON_PX, ICON_PX, Bitmap.Config.ARGB_8888)
+            }
+        val pair = bmp to CapsuleArt.accent(bmp, BRAND_COLOR)
+        if (cacheable) logoCache.put(cacheKey, pair)
+        return pair
     }
 
     private fun safeLoadIcon(pm: android.content.pm.PackageManager, info: android.content.pm.ApplicationInfo): Drawable? =
@@ -1263,6 +1281,27 @@ object CapsuleMirror {
     ): Bitmap? {
         if (raw == null) return null
         return try {
+            if (raw is AdaptiveIconDrawable && user == null) {
+                val out = Bitmap.createBitmap(ICON_PX, ICON_PX, Bitmap.Config.ARGB_8888)
+                val canvas = Canvas(out)
+                val path = android.graphics.Path().apply {
+                    val r = ICON_PX * 0.24f
+                    addRoundRect(RectF(0f, 0f, ICON_PX.toFloat(), ICON_PX.toFloat()), r, r, android.graphics.Path.Direction.CW)
+                }
+                canvas.clipPath(path)
+                // AdaptiveIconDrawable expects a -18% bleed bounds so foreground fills the visible mask cleanly.
+                val bleed = (ICON_PX * 0.17f).toInt()
+                raw.setBounds(-bleed, -bleed, ICON_PX + bleed, ICON_PX + bleed)
+                raw.background?.let {
+                    it.setBounds(-bleed, -bleed, ICON_PX + bleed, ICON_PX + bleed)
+                    it.draw(canvas)
+                }
+                raw.foreground?.let {
+                    it.setBounds(-bleed, -bleed, ICON_PX + bleed, ICON_PX + bleed)
+                    it.draw(canvas)
+                }
+                return out
+            }
             val badged = if (user != null) {
                 try {
                     pm.getUserBadgedIcon(raw, user)
@@ -1273,10 +1312,41 @@ object CapsuleMirror {
                 raw
             }
             val bmp = badged.toBitmap(ICON_PX, ICON_PX, Bitmap.Config.ARGB_8888)
-            roundIfOpaqueSquare(bmp)
+            trimAndRoundLogo(bmp)
         } catch (_: Exception) {
             null
         }
+    }
+
+    private fun trimAndRoundLogo(src: Bitmap): Bitmap = roundIfOpaqueSquare(trimTransparentMargin(src))
+
+    /** Strips outer transparent padding around launcher/OEM icons so the logo fills 98% of [ICON_PX]. */
+    private fun trimTransparentMargin(src: Bitmap): Bitmap {
+        val w = src.width
+        val h = src.height
+        if (w < 16 || h < 16) return src
+        val px = IntArray(w * h)
+        src.getPixels(px, 0, w, 0, 0, w, h)
+        val bounds = CapsuleLook.opaqueBounds(px, w, h, minAlpha = 24) ?: return src
+        val bw = bounds[2] - bounds[0]
+        val bh = bounds[3] - bounds[1]
+        val span = maxOf(bw, bh)
+        if (span <= 0 || span >= (minOf(w, h) * 95) / 100) return src
+        // Cap zoom at 1.42x so minimal glyphs do not look over-inflated; keep 2px anti-alias edge.
+        val targetSpan = maxOf(span.toFloat(), minOf(w, h) / 1.42f)
+        val cx = (bounds[0] + bounds[2]) * 0.5f
+        val cy = (bounds[1] + bounds[3]) * 0.5f
+        val half = targetSpan * 0.5f
+        val srcRect = RectF(cx - half, cy - half, cx + half, cy + half)
+        val pad = 2f
+        val dstRect = RectF(pad, pad, ICON_PX - pad, ICON_PX - pad)
+        val out = Bitmap.createBitmap(ICON_PX, ICON_PX, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        val matrix = android.graphics.Matrix().apply {
+            setRectToRect(srcRect, dstRect, android.graphics.Matrix.ScaleToFit.CENTER)
+        }
+        canvas.drawBitmap(src, matrix, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+        return out
     }
 
     private fun iconToBitmap(context: Context, icon: Icon?): Bitmap? = try {

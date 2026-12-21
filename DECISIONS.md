@@ -510,3 +510,5 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
 - Bỏ MediaSession proxy: mọi app có MediaSession dùng chung một đường. Tạm dừng thì giữ viên nang 60 giây.
 - Bỏ tính năng tắt biểu ngữ; lần kết nối đầu trả lại các kênh 0.8.5/0.8.6 đã tắt.
 - `setClickOpenActivity(true)`: ý nghĩa suy từ tên hàm, chưa xác nhận trên máy thật.
+- Kiểm chứng: 26 test, lint, `RESULT: ALL PASS` (`H-Origin-v0.8.7-88.apk`, SHA-256 `db6320d6…8100b`, 2.6 MB). Máy ảo: kênh đặt mức 4
+  thì chỉ app nguồn bung biểu ngữ; trình phát mở và điều khiển được, kể cả khi tiến trình đã bị tắt. Đã gửi qua Telegram (tin nhắn 3462).

@@ -560,3 +560,4 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
   Khi ẩn nội dung hoặc tin trống thì hiện tên app + loại tin (`kindChip`) thay cho câu chung.
 - **Bên phải ưu tiên điều có ích** (`messageFrames`): mã OTP, số tiền cộng/trừ, rồi người gửi, rồi nội dung. Mã và số tiền đứng 2,3 giây. Bật ẩn nội dung thì không hiện mã, số tiền.
 - Chưa xác nhận trên BRT-AN00.
+- Kiểm chứng: 35 test PASS, lint, `RESULT: ALL PASS` (`Magic-Capsule-Noti-v1.0.0-100.apk`, SHA-256 `9756945e…6cd345`). Đã gửi qua Telegram (ảnh 3468–3469, báo cáo 3470, APK 3471).

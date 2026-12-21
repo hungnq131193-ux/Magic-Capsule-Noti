@@ -53,6 +53,14 @@ object CapsuleLook {
         return tail.ifEmpty { safeTake(words.last(), CHIP_CHARS - 1) + "…" }
     }
 
+    /** Song for the small chip: unlike a person's name, a title is recognised by its first words. */
+    fun shortSong(raw: String): String {
+        val title = collapse(raw)
+        if (title.length <= CHIP_CHARS) return title
+        val space = title.lastIndexOf(' ', CHIP_CHARS)
+        return if (space > 0) title.substring(0, space) else safeTake(title, CHIP_CHARS - 1) + "…"
+    }
+
     /** The name, then the message in whole-word pieces, like film subtitles. */
     fun subtitleFrames(title: String, body: String): List<String> {
         val name = collapse(title)

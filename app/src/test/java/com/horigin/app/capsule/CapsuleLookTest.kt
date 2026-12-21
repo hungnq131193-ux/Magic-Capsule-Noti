@@ -86,6 +86,13 @@ class CapsuleLookTest {
     }
 
     @Test
+    fun keepsTheStartOfASongTitle() {
+        assertEquals("Nơi Này", CapsuleLook.shortSong("Nơi Này Có Anh"))
+        assertEquals("Lạc Trôi", CapsuleLook.shortSong("Lạc Trôi"))
+        assertEquals("Despaci…", CapsuleLook.shortSong("Despacitooo"))
+    }
+
+    @Test
     fun picksAStyleFromTheKindOfEvent() {
         fun style(category: String? = null, progress: Boolean = false, chrono: Boolean = false, call: Int = 0, short: Boolean = false) =
             CapsuleLook.styleFor(short, category, progress, chrono, call)

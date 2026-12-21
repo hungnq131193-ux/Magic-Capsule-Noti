@@ -894,7 +894,7 @@ object CapsuleMirror {
                 builder.setProgress(item.progressMax, item.progress, item.indeterminate)
             }
             if (holdMs != null) builder.setTimeoutAfter(holdMs + TIMEOUT_MARGIN_MS)
-            val chip = CapsulePolicy.chipText(
+            val chip = if (item.key == MEDIA_KEY) CapsuleLook.shortSong(item.title) else CapsulePolicy.chipText(
                 title = item.title,
                 progress = item.progress,
                 progressMax = item.progressMax,

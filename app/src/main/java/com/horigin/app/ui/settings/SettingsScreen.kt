@@ -91,33 +91,29 @@ private fun LookCard(settings: SettingsData) {
     val status by CapsuleMirror.status.collectAsState()
     SectionCard {
         CardTitle(stringResource(R.string.look_section))
-        Spacer(Modifier.height(8.dp))
-        Text(
-            stringResource(R.string.island_style_label),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        Segments(
-            listOf(stringResource(R.string.island_style_black), stringResource(R.string.island_style_glass)),
-            if (settings.islandGlass) 1 else 0,
-            Modifier.padding(top = 6.dp, bottom = 4.dp),
-        ) { idx ->
-            AppSettings.edit(onSaved = { CapsuleMirror.onLookChanged(appContext) }) { copy(islandGlass = idx == 1) }
-        }
-        Hint(stringResource(R.string.island_style_desc))
-
-        HorizontalDivider(Modifier.padding(vertical = 10.dp))
+        Spacer(Modifier.height(6.dp))
         SettingSwitch(
             title = stringResource(R.string.look_rich),
             description = stringResource(R.string.look_rich_desc),
             checked = settings.capsuleRich,
-        ) { AppSettings.edit { copy(capsuleRich = it) } }
+        ) {
+            AppSettings.edit(onSaved = { CapsuleMirror.onLookChanged(appContext) }) { copy(capsuleRich = it) }
+        }
         if (settings.capsuleRich) {
             SettingSwitch(
                 title = stringResource(R.string.look_experimental),
                 description = stringResource(R.string.look_experimental_desc),
                 checked = settings.capsuleExperimental,
-            ) { AppSettings.edit { copy(capsuleExperimental = it) } }
+            ) {
+                AppSettings.edit(onSaved = { CapsuleMirror.onLookChanged(appContext) }) { copy(capsuleExperimental = it) }
+            }
+        }
+        SettingSwitch(
+            title = stringResource(R.string.media_shade_actions),
+            description = stringResource(R.string.media_shade_actions_desc),
+            checked = settings.mediaShadeActions,
+        ) {
+            AppSettings.edit(onSaved = { CapsuleMirror.onLookChanged(appContext) }) { copy(mediaShadeActions = it) }
         }
         HorizontalDivider(Modifier.padding(vertical = 8.dp))
         Hint(stringResource(R.string.look_try))

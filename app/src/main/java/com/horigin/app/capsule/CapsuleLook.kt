@@ -20,6 +20,10 @@ object CapsuleLook {
     const val MIN_LUMINANCE = 0.18
 
     private const val CHIP_CHARS = 8
+    private const val MEDIA_CHIP_SONG_CHARS = 8
+
+    /** Crisp vertical equalizer wave bars built from core Latin stems (100% present, never emoji/tofu). */
+    val WAVE_FRAMES: List<String> = listOf("\u0131l\u0131", "\u0131|l", "l|\u0131", "\u0131l\u0131")
 
     fun styleFor(
         isShort: Boolean,
@@ -54,11 +58,18 @@ object CapsuleLook {
     }
 
     /** Song for the small chip: unlike a person's name, a title is recognised by its first words. */
-    fun shortSong(raw: String): String {
+    fun shortSong(raw: String, maxChars: Int = CHIP_CHARS): String {
         val title = collapse(raw)
-        if (title.length <= CHIP_CHARS) return title
-        val space = title.lastIndexOf(' ', CHIP_CHARS)
-        return if (space > 0) title.substring(0, space) else safeTake(title, CHIP_CHARS - 1) + "…"
+        if (title.length <= maxChars) return title
+        val space = title.lastIndexOf(' ', maxChars)
+        return if (space > 0) title.substring(0, space) else safeTake(title, maxChars - 1) + "…"
+    }
+
+    /** Right-side status-bar chip text for media: sound-wave equalizer bars (or `||` paused) + song start. */
+    fun mediaChip(rawTitle: String, playing: Boolean, waveFrame: Int = 0): String {
+        val prefix = if (playing) WAVE_FRAMES[waveFrame.mod(WAVE_FRAMES.size)] else "||"
+        val song = shortSong(rawTitle, MEDIA_CHIP_SONG_CHARS)
+        return if (song.isEmpty()) prefix else "$prefix $song"
     }
 
     /** The name, then the message in whole-word pieces, like film subtitles. */

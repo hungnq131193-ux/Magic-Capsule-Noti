@@ -43,8 +43,6 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.horigin.app.core.AppSettings
 import com.horigin.app.core.DebugLog
-import com.horigin.app.overlay.GlassIsland
-import com.horigin.app.ui.common.LiquidGlass
 import com.horigin.app.ui.common.PlayerCard
 import com.horigin.app.ui.common.appColors
 import kotlinx.coroutines.delay
@@ -52,8 +50,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
- * The player that grows out of the capsule when it is tapped. Uses a see-through screen (no overlay
- * permission) and supports live cross-window Liquid Glass blur + refraction on Android 12+.
+ * The floating media player that grows out of the native capsule when tapped. Uses a see-through
+ * Activity (no overlay permission needed).
  */
 class MediaPanelActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -61,19 +59,13 @@ class MediaPanelActivity : ComponentActivity() {
         val clear = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         enableEdgeToEdge(clear, clear)
         AppSettings.init(applicationContext)
-        LiquidGlass.applyWindowBlur(window, AppSettings.state.value.islandGlass, resources.displayMetrics.density)
         DebugLog.log("Media", "player opened, known=${MediaCapsuleTracker.now.value != null}")
         setContent {
-            val settings by AppSettings.state.collectAsState()
-            LaunchedEffect(settings.islandGlass) {
-                LiquidGlass.applyWindowBlur(window, settings.islandGlass, resources.displayMetrics.density)
-            }
             MaterialTheme(colorScheme = appColors(dark = true)) {
                 val now by MediaCapsuleTracker.now.collectAsState()
                 now?.let {
                     Panel(
                         media = it,
-                        glass = settings.islandGlass,
                         onOpenApp = { openApp(it) },
                         onClosed = ::finish,
                     )
@@ -98,16 +90,6 @@ class MediaPanelActivity : ComponentActivity() {
         }
     }
 
-    override fun onStart() {
-        super.onStart()
-        GlassIsland.setPanelOpen(true)
-    }
-
-    override fun onStop() {
-        GlassIsland.setPanelOpen(false)
-        super.onStop()
-    }
-
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -122,7 +104,6 @@ class MediaPanelActivity : ComponentActivity() {
 @Composable
 private fun Panel(
     media: MediaCapsuleTracker.NowPlaying,
-    glass: Boolean,
     onOpenApp: () -> Unit,
     onClosed: () -> Unit,
 ) {
@@ -148,7 +129,7 @@ private fun Panel(
     }
     val cover = remember(media.cover) { media.cover?.asImageBitmap() }
     val logo = remember(media.logo) { media.logo.asImageBitmap() }
-    val scrimAlpha = (if (glass) 0.16f else 0.32f) * open.value.coerceIn(0f, 1f)
+    val scrimAlpha = 0.32f * open.value.coerceIn(0f, 1f)
 
     Box(
         Modifier
@@ -169,7 +150,6 @@ private fun Panel(
             ),
             durationMs = media.durationMs,
             canSeek = media.canSeek,
-            glass = glass,
             onOpenApp = onOpenApp,
             onPrevious = MediaCapsuleTracker::previous,
             onPlayPause = MediaCapsuleTracker::playPause,

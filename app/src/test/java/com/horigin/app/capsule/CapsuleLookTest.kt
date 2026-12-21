@@ -93,6 +93,17 @@ class CapsuleLookTest {
     }
 
     @Test
+    fun formatsMediaChipWithSoundWavesAndPausedBars() {
+        assertEquals("\u0131l\u0131 Lưu Niên", CapsuleLook.mediaChip("Lưu Niên", playing = true, waveFrame = 0))
+        assertEquals("\u0131|l Nơi Này", CapsuleLook.mediaChip("Nơi Này Có Anh", playing = true, waveFrame = 1))
+        assertEquals("l|\u0131 Lạc Trôi", CapsuleLook.mediaChip("Lạc Trôi", playing = true, waveFrame = 2))
+        assertEquals("\u0131l\u0131 Despaci…", CapsuleLook.mediaChip("Despacitooo", playing = true, waveFrame = 3))
+        assertEquals("|| Nơi Này", CapsuleLook.mediaChip("Nơi Này Có Anh", playing = false, waveFrame = 1))
+        assertEquals("\u0131l\u0131", CapsuleLook.mediaChip("   ", playing = true, waveFrame = 0))
+        assertEquals("||", CapsuleLook.mediaChip("", playing = false))
+    }
+
+    @Test
     fun picksAStyleFromTheKindOfEvent() {
         fun style(category: String? = null, progress: Boolean = false, chrono: Boolean = false, call: Int = 0, short: Boolean = false) =
             CapsuleLook.styleFor(short, category, progress, chrono, call)

@@ -28,10 +28,10 @@ object CapsuleArt {
         val out = Bitmap.createBitmap(ICON_PX, ICON_PX, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
         drawRound(canvas, avatar, RectF(0f, 0f, size, size))
-        val badge = size * 0.46f
+        val badge = size * 0.48f
         val rect = RectF(size - badge, size - badge, size, size)
         val clear = Paint(Paint.ANTI_ALIAS_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR) }
-        canvas.drawCircle(rect.centerX(), rect.centerY(), badge / 2f + size * 0.032f, clear)
+        canvas.drawCircle(rect.centerX(), rect.centerY(), badge / 2f + size * 0.038f, clear)
         drawRound(canvas, logo, rect)
         return out
     }

@@ -1,7 +1,6 @@
 package com.horigin.app.ui.home
 
 import android.content.Intent
-import android.net.Uri
 import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -39,7 +38,6 @@ import com.horigin.app.core.Diag
 import com.horigin.app.core.PermissionChecker
 import com.horigin.app.core.SettingsData
 import com.horigin.app.oem.OemIntents
-import com.horigin.app.overlay.GlassIslandService
 import com.horigin.app.sources.NotifListener
 import com.horigin.app.tiles.MasterTile
 import com.horigin.app.ui.common.AppPickerDialog
@@ -59,10 +57,9 @@ fun HomeScreen(
     val context = LocalContext.current
     val notifAccess = remember(resumeTick, listenerConnected) { PermissionChecker.hasNotificationAccess(context) }
     val postGranted = remember(resumeTick) { PermissionChecker.canPostNotifications(context) }
-    val overlayGranted = remember(resumeTick) { PermissionChecker.canDrawOverlays(context) }
 
-    Warnings(notifAccess, postGranted, overlayGranted, settings.islandGlass, listenerConnected, resumeTick, openPermissions)
-    CapsuleDemo(glass = settings.islandGlass)
+    Warnings(notifAccess, postGranted, listenerConnected, resumeTick, openPermissions)
+    CapsuleDemo()
 
     SectionCard {
         SettingSwitch(
@@ -72,8 +69,7 @@ fun HomeScreen(
             ),
             checked = settings.capsuleEnabled,
         ) { on ->
-            val app = context.applicationContext
-            AppSettings.edit(onSaved = { GlassIslandService.sync(app) }) { copy(capsuleEnabled = on) }
+            AppSettings.edit { copy(capsuleEnabled = on) }
             MasterTile.requestUpdate(context)
             if (!on) {
                 CapsuleMirror.clearAll(context)
@@ -119,23 +115,11 @@ fun HomeScreen(
 private fun Warnings(
     notifAccess: Boolean,
     postGranted: Boolean,
-    overlayGranted: Boolean,
-    islandGlass: Boolean,
     listenerConnected: Boolean,
     resumeTick: Int,
     openPermissions: () -> Unit,
 ) {
     val context = LocalContext.current
-    if (islandGlass && !overlayGranted) {
-        WarningCard(stringResource(R.string.home_no_overlay_glass)) {
-            TextButton(onClick = {
-                OemIntents.startOrDetails(
-                    context,
-                    Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.fromParts("package", context.packageName, null)),
-                )
-            }) { Text(stringResource(R.string.home_grant_overlay)) }
-        }
-    }
     if (!notifAccess) {
         WarningCard(stringResource(R.string.home_no_notif_access)) {
             TextButton(onClick = openPermissions) { Text(stringResource(R.string.home_open_perms)) }

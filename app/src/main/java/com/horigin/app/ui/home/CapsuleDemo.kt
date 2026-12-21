@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -36,7 +35,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -45,23 +43,19 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.horigin.app.R
-import com.horigin.app.capsule.CapsuleMirror
-import com.horigin.app.core.AppSettings
-import com.horigin.app.ui.common.Cover
+import com.horigin.app.capsule.CapsuleLook
 import com.horigin.app.ui.common.PlayerCard
 import com.horigin.app.ui.common.SectionCard
 import com.horigin.app.ui.common.Segments
 import com.horigin.app.ui.common.Waves
-import com.horigin.app.ui.common.islandSurface
 import kotlinx.coroutines.delay
 
 private const val DEMO_LENGTH_MS = 214_000L
 private val DemoAccent = Color(0xFFFF8A4C)
 
-/** Interactive top-of-phone preview demonstrating message capsule, media player & Black vs Liquid Glass style. */
+/** Interactive top-of-phone preview matching the real native status-bar Magic Capsule & expanded player. */
 @Composable
-fun CapsuleDemo(glass: Boolean) {
-    val appContext = LocalContext.current.applicationContext
+fun CapsuleDemo() {
     var kind by rememberSaveable { mutableIntStateOf(1) }
     var open by rememberSaveable { mutableStateOf(false) }
     var playing by rememberSaveable { mutableStateOf(true) }
@@ -115,7 +109,6 @@ fun CapsuleDemo(glass: Boolean) {
                     positionMs = position,
                     durationMs = DEMO_LENGTH_MS,
                     canSeek = true,
-                    glass = glass,
                     onOpenApp = { open = false },
                     onPrevious = { position = 0L },
                     onPlayPause = { playing = !playing },
@@ -123,7 +116,7 @@ fun CapsuleDemo(glass: Boolean) {
                     onSeek = { position = it },
                 )
             } else {
-                AnimatedContent(kind, label = "pill") { DemoPill(it, playing, glass) { if (it == 1) open = true } }
+                AnimatedContent(kind, label = "pill") { DemoPill(it, playing) { if (it == 1) open = true } }
             }
         }
         Text(
@@ -143,74 +136,111 @@ fun CapsuleDemo(glass: Boolean) {
             kind = it
             open = false
         }
-        Spacer(Modifier.height(8.dp))
-        Segments(
-            listOf(stringResource(R.string.island_style_black), stringResource(R.string.island_style_glass)),
-            if (glass) 1 else 0,
-        ) { idx ->
-            AppSettings.edit(onSaved = { CapsuleMirror.onLookChanged(appContext) }) { copy(islandGlass = idx == 1) }
-        }
     }
 }
 
 @Composable
-private fun DemoPill(kind: Int, playing: Boolean, glass: Boolean, onTap: () -> Unit) {
-    val accent = if (kind == 1) DemoAccent else Color(0xFF2F80ED)
+private fun DemoPill(kind: Int, playing: Boolean, onTap: () -> Unit) {
     Row(
         Modifier
-            .width(248.dp)
-            .islandSurface(glass = glass, cornerRadius = 26.dp, accent = accent, strong = false)
+            .width(236.dp)
+            .clip(CircleShape)
+            .background(Color.Black)
+            .border(0.8.dp, Color.White.copy(alpha = 0.14f), CircleShape)
             .clickable(onClick = onTap)
             .padding(horizontal = 6.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (kind == 1) {
-            Cover(null, null, DemoAccent, 30.dp)
-        } else {
-            Box(
-                Modifier
-                    .size(30.dp)
-                    .background(Brush.linearGradient(listOf(Color(0xFF4296FF), Color(0xFF1F6FEB))), CircleShape)
-                    .border(0.8.dp, Color.White.copy(alpha = 0.28f), CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painterResource(R.drawable.ic_kind_message),
-                    contentDescription = null,
-                    modifier = Modifier.size(17.dp),
-                    tint = Color.White,
-                )
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            if (kind == 1) {
+                DemoAlbumWithAppBadge()
+            } else {
+                Box(
+                    Modifier
+                        .size(30.dp)
+                        .background(Brush.linearGradient(listOf(Color(0xFF4296FF), Color(0xFF1F6FEB))), CircleShape)
+                        .border(0.8.dp, Color.White.copy(alpha = 0.28f), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_kind_message),
+                        contentDescription = null,
+                        modifier = Modifier.size(17.dp),
+                        tint = Color.White,
+                    )
+                }
             }
         }
-        Text(
-            stringResource(if (kind == 1) R.string.demo_song else R.string.capsule_test_title),
-            Modifier.weight(1f),
-            color = Color.White,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        // Front camera punch-hole lens.
+        // Front camera punch-hole lens in the center of the native Magic Capsule.
         Box(
             Modifier
                 .size(15.dp)
                 .background(Color(0xFF0C0E12), CircleShape)
-                .border(1.dp, Color.White.copy(alpha = if (glass) 0.22f else 0.14f), CircleShape),
+                .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape),
         )
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
             if (kind == 1) {
-                Waves(playing, if (glass) Color.White else DemoAccent, 16.dp)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Waves(playing, DemoAccent, 14.dp)
+                    Text(
+                        CapsuleLook.shortSong(stringResource(R.string.demo_song), 8),
+                        color = Color.White,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             } else {
                 Text(
                     stringResource(R.string.demo_message_text),
-                    color = if (glass) Color(0xEBFFFFFF) else Color(0xFFB9C0CC),
+                    color = Color(0xFFD0D6E0),
                     fontSize = 12.sp,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
         Spacer(Modifier.width(4.dp))
+    }
+}
+
+/** Album cover circle + bottom-right app icon badge, matching `CapsuleArt.avatarWithBadge` on the real island. */
+@Composable
+private fun DemoAlbumWithAppBadge() {
+    Box(Modifier.size(31.dp)) {
+        Box(
+            Modifier
+                .size(30.dp)
+                .clip(CircleShape)
+                .background(Brush.linearGradient(listOf(DemoAccent, Color(0xFF7A5CFF))))
+                .border(0.8.dp, Color.White.copy(alpha = 0.25f), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                Modifier
+                    .size(9.dp)
+                    .background(Color.Black.copy(alpha = 0.36f), CircleShape)
+                    .border(0.8.dp, Color.White.copy(alpha = 0.32f), CircleShape),
+            )
+        }
+        Box(
+            Modifier
+                .align(Alignment.BottomEnd)
+                .size(14.dp)
+                .background(Color(0xFFFF3B30), CircleShape)
+                .border(1.3.dp, Color.Black, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_kind_audio),
+                contentDescription = null,
+                modifier = Modifier.size(8.dp),
+                tint = Color.White,
+            )
+        }
     }
 }

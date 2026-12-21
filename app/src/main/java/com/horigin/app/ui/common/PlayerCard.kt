@@ -54,11 +54,10 @@ import com.horigin.app.R
 import com.horigin.app.capsule.CapsulePolicy
 
 private val Soft = Color(0xFFB4BCC8)
-private val SoftGlass = Color(0xDFEEF3FC)
 
 /**
- * The expanded media island player: supports classic opaque Black (`glass = false`) or
- * Lịch âm Widget's optical Liquid Glass (`glass = true`), with icon-only player transport controls.
+ * The expanded media island player: matches the native black Magic Capsule aesthetic with subtle
+ * album-accent tinting and crisp icon-only transport controls.
  */
 @Composable
 fun PlayerCard(
@@ -71,7 +70,6 @@ fun PlayerCard(
     positionMs: Long,
     durationMs: Long,
     canSeek: Boolean,
-    glass: Boolean,
     onOpenApp: () -> Unit,
     onPrevious: () -> Unit,
     onPlayPause: () -> Unit,
@@ -79,11 +77,14 @@ fun PlayerCard(
     onSeek: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val subColor = if (glass) SoftGlass else Soft
+    val cardShape = RoundedCornerShape(36.dp)
     Column(
         modifier
             .fillMaxWidth()
-            .islandSurface(glass = glass, cornerRadius = 36.dp, accent = accent, strong = true)
+            .clip(cardShape)
+            .background(Color.Black)
+            .background(Brush.verticalGradient(listOf(accent.copy(alpha = 0.26f), accent.copy(alpha = 0.06f))))
+            .border(1.dp, Color.White.copy(alpha = 0.14f), cardShape)
             .padding(horizontal = 20.dp, vertical = 18.dp),
     ) {
         Row(
@@ -106,18 +107,18 @@ fun PlayerCard(
                 Spacer(Modifier.height(3.dp))
                 Text(
                     artist,
-                    color = subColor,
+                    color = Soft,
                     fontSize = 14.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
             Spacer(Modifier.width(10.dp))
-            Waves(playing, if (glass) Color.White else accent, 22.dp)
+            Waves(playing, accent, 22.dp)
         }
         if (durationMs > 0L) {
             Spacer(Modifier.height(10.dp))
-            SeekRow(positionMs, durationMs, canSeek, subColor, onSeek)
+            SeekRow(positionMs, durationMs, canSeek, onSeek)
         } else {
             Spacer(Modifier.height(14.dp))
         }
@@ -139,7 +140,6 @@ fun PlayerCard(
                     buttonSize = 50.dp,
                     iconSize = 28.dp,
                     primary = false,
-                    glass = glass,
                     accent = accent,
                     onClick = onPrevious,
                 )
@@ -149,7 +149,6 @@ fun PlayerCard(
                     buttonSize = 58.dp,
                     iconSize = 30.dp,
                     primary = true,
-                    glass = glass,
                     accent = accent,
                     onClick = onPlayPause,
                 )
@@ -159,7 +158,6 @@ fun PlayerCard(
                     buttonSize = 50.dp,
                     iconSize = 28.dp,
                     primary = false,
-                    glass = glass,
                     accent = accent,
                     onClick = onNext,
                 )
@@ -170,9 +168,8 @@ fun PlayerCard(
                 buttonSize = 42.dp,
                 iconSize = 20.dp,
                 primary = false,
-                glass = glass,
                 accent = accent,
-                tint = subColor,
+                tint = Soft,
                 onClick = onOpenApp,
             )
         }
@@ -263,7 +260,6 @@ private fun SeekRow(
     positionMs: Long,
     durationMs: Long,
     canSeek: Boolean,
-    subColor: Color,
     onSeek: (Long) -> Unit,
 ) {
     var dragged by remember { mutableStateOf<Float?>(null) }
@@ -288,8 +284,8 @@ private fun SeekRow(
         },
     )
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(CapsulePolicy.clockText((fraction * durationMs).toLong()), color = subColor, fontSize = 12.sp)
-        Text(CapsulePolicy.clockText(durationMs), color = subColor, fontSize = 12.sp)
+        Text(CapsulePolicy.clockText((fraction * durationMs).toLong()), color = Soft, fontSize = 12.sp)
+        Text(CapsulePolicy.clockText(durationMs), color = Soft, fontSize = 12.sp)
     }
 }
 
@@ -300,19 +296,16 @@ private fun TransportIconButton(
     buttonSize: Dp,
     iconSize: Dp,
     primary: Boolean,
-    glass: Boolean,
     accent: Color,
     tint: Color = Color.White,
     onClick: () -> Unit,
 ) {
-    val bgMod = when {
-        primary && glass -> Modifier
-            .background(Color.White.copy(alpha = 0.20f), CircleShape)
-            .border(1.dp, Color.White.copy(alpha = 0.42f), CircleShape)
-        primary -> Modifier
-            .background(accent.copy(alpha = 0.26f), CircleShape)
-            .border(1.dp, Color.White.copy(alpha = 0.18f), CircleShape)
-        else -> Modifier
+    val bgMod = if (primary) {
+        Modifier
+            .background(accent.copy(alpha = 0.28f), CircleShape)
+            .border(1.dp, Color.White.copy(alpha = 0.20f), CircleShape)
+    } else {
+        Modifier
     }
     Box(
         Modifier

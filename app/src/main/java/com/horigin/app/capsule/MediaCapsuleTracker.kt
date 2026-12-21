@@ -41,12 +41,11 @@ object MediaCapsuleTracker {
     private const val COVER_PX = 384
     private const val FALLBACK_COLOR = 0xFF4DA3FF.toInt()
 
-    // Pure geometric Unicode glyphs with Emoji=No (never fall back to NotoColorEmoji yellow icons
-    // on MagicOS SystemUI cards that display Action.title instead of Action.STYLE_ICON_ONLY).
-    internal const val GLYPH_PREV = "\u2759\u25C4"
-    internal const val GLYPH_PAUSE = "\u275A\u275A"
+    // Pure ASCII + WGL4 non-emoji, non-Dingbats glyphs (zero yellow emoji, zero missing-glyph tofu).
+    internal const val GLYPH_PREV = "|\u25C4"
+    internal const val GLYPH_PAUSE = "||"
     internal const val GLYPH_PLAY = "\u25BA"
-    internal const val GLYPH_NEXT = "\u25BA\u2759"
+    internal const val GLYPH_NEXT = "\u25BA|"
 
     /** What the capsule and the player show. */
     class NowPlaying(
@@ -387,15 +386,13 @@ object MediaCapsuleTracker {
             }.also { main.postDelayed(it, PAUSE_KEEP_MS) }
         }
 
-        // The position moves all the time but is only drawn in the player, not on the capsule.
-        val hash = listOf(pkg, next.title, next.artist, next.accent, next.cover != null, playing).hashCode()
+        val s = AppSettings.state.value
+        val hash = listOf(pkg, next.title, next.artist, next.accent, next.cover != null, playing, s.mediaShadeActions, s.capsuleRich).hashCode()
         if (hash == capsuleHash) return
         capsuleHash = hash
         decide("capsule for $pkg playing=$playing cover=${next.cover != null}")
-        CapsuleMirror.showMedia(
-            context = context,
-            media = next,
-            actions = listOf(
+        val actions = if (s.mediaShadeActions) {
+            listOf(
                 buildAction(context, R.drawable.ic_media_prev, GLYPH_PREV, ACTION_PREV, 1, primary = false, semantic = 0),
                 if (playing) {
                     buildAction(
@@ -419,7 +416,14 @@ object MediaCapsuleTracker {
                     )
                 },
                 buildAction(context, R.drawable.ic_media_next, GLYPH_NEXT, ACTION_NEXT, 3, primary = false, semantic = 0),
-            ),
+            )
+        } else {
+            emptyList()
+        }
+        CapsuleMirror.showMedia(
+            context = context,
+            media = next,
+            actions = actions,
             // The system clears a paused capsule by itself if this process is frozen or killed.
             holdMs = if (playing) null else PAUSE_KEEP_MS,
         )

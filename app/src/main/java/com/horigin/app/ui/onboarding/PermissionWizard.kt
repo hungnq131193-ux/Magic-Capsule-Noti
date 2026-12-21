@@ -54,7 +54,6 @@ fun PermissionWizard(resumeTick: Int) {
 
     val notifAccess = remember(key) { PermissionChecker.hasNotificationAccess(context) }
     val post = remember(key) { PermissionChecker.canPostNotifications(context) }
-    val overlay = remember(key) { PermissionChecker.canDrawOverlays(context) }
     val battery = remember(key) { PermissionChecker.ignoresBatteryOptimizations(context) }
     val honorApi = remember { HonorCapsule.available() }
     val liveAllowed = remember(key) { LiveUpdate.canPost(context) }
@@ -91,10 +90,6 @@ fun PermissionWizard(resumeTick: Int) {
         } else {
             OemIntents.openAppDetails(context)
         }
-    }
-
-    Step(R.string.perm_overlay, R.string.perm_overlay_desc, overlay) {
-        OemIntents.startOrDetails(context, Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, pkgUri))
     }
 
     Step(

@@ -1,7 +1,6 @@
 package com.horigin.app.core
 
 import android.app.KeyguardManager
-import android.app.Notification
 import android.content.Context
 import android.os.PowerManager
 import android.service.notification.NotificationListenerService
@@ -10,8 +9,8 @@ import java.util.Collections
 
 /**
  * Zero-timer freeze detector & lightweight diagnostics.
- * Instead of waking the main thread every 2 seconds, detects MagicOS iAware background freezes
- * passively whenever a fresh incoming notification arrives >3.5s after its `postTime`.
+ * Passively detects MagicOS iAware background freezes whenever a fresh incoming notification
+ * arrives >3.5s after its `postTime`.
  */
 object Diag {
     private const val WORRY_MS = 3_500L
@@ -65,15 +64,4 @@ object Diag {
             }
         }
     }
-
-    fun style(n: Notification): String =
-        n.extras.getString(Notification.EXTRA_TEMPLATE)?.substringAfterLast('$')?.substringAfterLast('.') ?: "-"
-
-    fun vendorKeys(n: Notification): List<String> = try {
-        n.extras.keySet().filter { key -> VENDOR.any { key.contains(it, ignoreCase = true) } }.sorted()
-    } catch (_: RuntimeException) {
-        emptyList()
-    }
-
-    private val VENDOR = listOf("honor", "huawei", "hn_", "hw_", "capsule", "island")
 }

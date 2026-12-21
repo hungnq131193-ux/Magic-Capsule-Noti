@@ -42,7 +42,6 @@ object CapsulePolicy {
 
     private const val CALL_STYLE_SUFFIX = "\$CallStyle"
     private const val PROGRESS_STYLE_SUFFIX = "\$ProgressStyle"
-    private const val PLAYBACK_STATE_PLAYING = 3
     private const val IMPORTANCE_NONE = 0
     private const val IMPORTANCE_MIN = 1
     private const val IMPORTANCE_HIGH = 4
@@ -172,39 +171,11 @@ object CapsulePolicy {
         return finalTitle to finalBody
     }
 
-    /** True when MediaSession playback state is actively playing (`PlaybackState.STATE_PLAYING == 3`). */
-    fun isMediaPlaying(playbackState: Int): Boolean = playbackState == PLAYBACK_STATE_PLAYING
-
-    /**
-     * True while the player of the current capsule only pauses for a moment: fast forward, rewind,
-     * buffering or changing track.
-     */
-    fun isMediaBetween(playbackState: Int): Boolean = playbackState in 4..6 || playbackState in 8..11
-
-    /** Where the song is now, from the last position the player reported. */
-    fun mediaPositionMs(reportedMs: Long, reportedAtMs: Long, nowMs: Long, speed: Float, playing: Boolean, durationMs: Long): Long {
-        val moved = if (playing) ((nowMs - reportedAtMs).coerceAtLeast(0L) * speed).toLong() else 0L
-        val pos = (reportedMs + moved).coerceAtLeast(0L)
-        return if (durationMs > 0L) pos.coerceAtMost(durationMs) else pos
-    }
-
     /** `3:07`, or `1:02:09` from one hour on. */
     fun clockText(ms: Long): String {
         val s = ms.coerceAtLeast(0L) / 1000
         val tail = "%02d:%02d".format(java.util.Locale.ROOT, s / 60 % 60, s % 60)
         return if (s >= 3600) "${s / 3600}:$tail" else tail.removePrefix("0")
-    }
-
-    /** Formats `(title, subtitle)` for an active music session. */
-    fun formatMediaText(
-        songTitle: String,
-        artist: String,
-        appName: String,
-        fallbackTitle: String,
-    ): Pair<String, String> {
-        val cleanSong = collapse(songTitle).ifEmpty { fallbackTitle }
-        val cleanSub = collapse(artist).ifEmpty { collapse(appName).ifEmpty { fallbackTitle } }
-        return cleanSong to cleanSub
     }
 
     /** Single compact line for HONOR Magic Capsule (`Title: text` or `Title 45%`). */

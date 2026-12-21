@@ -41,8 +41,6 @@ import com.horigin.app.core.DebugLog
 import com.horigin.app.core.Diag
 import com.horigin.app.core.PermissionChecker
 import com.horigin.app.core.SettingsData
-import com.horigin.app.overlay.BlackIsland
-import com.horigin.app.overlay.IslandModel
 import com.horigin.app.sources.NotifListener
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -85,9 +83,9 @@ object CapsuleMirror {
     private const val GROUP_CHILD_WINDOW_MS = 1_500L
     private const val FRESH_POST_WINDOW_MS = 5_000L
     private const val BANNER_REFRESH_DELAY_MS = 4_200L
+    private const val LIVE_FRAME_STEP_MS = 1_150L
     const val ICON_PX = 192
     private const val SUMMARY_KEY = "horigin:missed"
-    private const val MEDIA_KEY = "horigin:media"
 
     /** Messages that arrive while the screen is off or locked wait this long at most. */
     private const val UNSEEN_TTL_MS = 10 * 60_000L
@@ -123,12 +121,8 @@ object CapsuleMirror {
         /** Picture drawn for the new look: avatar with badge, progress ring or turn arrow. */
         val art: Bitmap = appLogo,
         val monoIcon: Bitmap? = null,
-        val actions: List<Notification.Action> = emptyList(),
-        val playing: Boolean = false,
         val textHidden: Boolean = false,
         val postedAtMs: Long = System.currentTimeMillis(),
-        /** Ongoing items only: the system removes the capsule after this time (paused media). */
-        val holdMs: Long? = null,
     )
 
     private data class ExtractedText(
@@ -179,9 +173,6 @@ object CapsuleMirror {
     /** Delayed post of [currentShort] while a burst of messages is being merged. */
     private var pendingShortRunnable: Runnable? = null
 
-    /** Short 3-step sound-wave equalizer pulse on the media chip when a track starts or changes. */
-    private var mediaWaveRunnable: Runnable? = null
-
     /** `SystemClock.uptimeMillis()` of the last successful capsule notify. */
     private var lastNotifyAt = 0L
 
@@ -204,11 +195,10 @@ object CapsuleMirror {
         val n = sbn.notification ?: return@runOnMain
         val extras = n.extras
 
-        // Media playback notifications route to MediaCapsuleTracker so they use a real MediaSession player.
+        // Leave media playback notifications completely to the phone's own native media capsule & shade player.
         if (extras.containsKey(Notification.EXTRA_MEDIA_SESSION) ||
             n.category == Notification.CATEGORY_TRANSPORT
         ) {
-            MediaCapsuleTracker.onMediaNotification(context, sbn)
             return@runOnMain
         }
 
@@ -366,51 +356,6 @@ object CapsuleMirror {
     }
 
     /**
-     * The song or video that is playing. It is the least important live item, so messages, calls
-     * and timers go first. A paused one stays for [holdMs], so it can be resumed from the capsule.
-     */
-    fun showMedia(context: Context, media: MediaCapsuleTracker.NowPlaying, actions: List<Notification.Action>, holdMs: Long?) = runOnMain {
-        val s = AppSettings.state.value
-        if (!s.capsuleEnabled || MEDIA_KEY in dismissedOngoing) return@runOnMain
-        val coverArt = scaleBitmapSafe(media.cover, ICON_PX)
-        val item = Item(
-            key = MEDIA_KEY,
-            pkg = media.pkg,
-            app = media.app,
-            title = media.title,
-            text = media.artist,
-            appLogo = media.logo,
-            largeIcon = coverArt ?: media.logo,
-            contentIntent = null,
-            kind = CapsulePolicy.Kind.ONGOING,
-            progress = 0,
-            progressMax = 0,
-            indeterminate = false,
-            hasChronometer = false,
-            countDown = false,
-            whenMs = 0L,
-            couldPopBanner = false,
-            style = CapsuleLook.Style.PLAIN,
-            accent = media.accent,
-            art = media.cover?.let { CapsuleArt.avatarWithBadge(it, media.logo) } ?: media.logo,
-            actions = actions,
-            playing = media.playing,
-            holdMs = holdMs,
-        )
-        presentItem(context, item, s)
-    }
-
-    /** The user pressed play again: a capsule swiped away while paused may come back. */
-    fun allowMedia() = runOnMain { dismissedOngoing.remove(MEDIA_KEY) }
-
-    /** Playback stopped: the music capsule goes, and a swipe-away no longer blocks the next song. */
-    fun hideMedia(context: Context) = runOnMain {
-        if (MEDIA_KEY in ongoingByKey || MEDIA_KEY in dismissedOngoing || displayedKey == MEDIA_KEY) {
-            finishRemoval(context, MEDIA_KEY)
-        }
-    }
-
-    /**
      * Restores ongoing activities. With [missedSinceMs] it also shows messages that were posted
      * after that time, while the listener was disconnected.
      */
@@ -428,7 +373,8 @@ object CapsuleMirror {
             val n = sbn.notification ?: continue
             val isMedia = n.extras.containsKey(Notification.EXTRA_MEDIA_SESSION) ||
                 n.category == Notification.CATEGORY_TRANSPORT
-            if ((sbn.isOngoing && s.capsuleOngoingEnabled) || (isMedia && s.capsuleMusicEnabled) ||
+            if (isMedia) continue
+            if ((sbn.isOngoing && s.capsuleOngoingEnabled) ||
                 (missedSinceMs != null && CapsulePolicy.shouldReplayShort(now, sbn.postTime, missedSinceMs))
             ) {
                 onPosted(context, sbn, rankingMap)
@@ -446,12 +392,6 @@ object CapsuleMirror {
             // REASON_CLICK / REASON_CANCEL / REASON_CANCEL_ALL: the user is done with this capsule.
             if (sbn.id == CAPSULE_NOTIFICATION_ID && reason in 1..3) dismissShown(context)
             return@runOnMain
-        }
-        val n = sbn.notification
-        if (n != null && (n.extras.containsKey(Notification.EXTRA_MEDIA_SESSION) ||
-                n.category == Notification.CATEGORY_TRANSPORT)
-        ) {
-            MediaCapsuleTracker.refresh(context)
         }
         val key = sbn.key
         val isShort = currentShort?.key == key || key in missed
@@ -507,30 +447,13 @@ object CapsuleMirror {
         if (currentShort != null) dismissShown(context)
     }
 
-    /** User swiped the black island capsule away. */
-    fun onIslandDismissed(context: Context) = runOnMain {
-        dismissShown(context)
-    }
-
-    /** Watchdog callback when the black island's elapsedRealtime hold duration ends. */
-    fun onOverlayExpired(context: Context) = runOnMain {
-        if (currentShort != null) {
-            lastHash.remove(currentShort?.key)
-            cancelShortTimers()
-            currentShort = null
-            restoreNextOrClear(context)
-        }
-    }
-
-    /** Re-renders the active capsule immediately when visual preferences or permissions change. */
+    /** Re-renders the active capsule immediately when visual preferences change. */
     fun onLookChanged(context: Context) = runOnMain {
         val s = AppSettings.state.value
         if (!s.capsuleEnabled) {
-            BlackIsland.hide()
             context.getSystemService(NotificationManager::class.java).cancel(CAPSULE_NOTIFICATION_ID)
             return@runOnMain
         }
-        MediaCapsuleTracker.refresh(context)
         val short = currentShort
         if (short != null) {
             val elapsed = (SystemClock.uptimeMillis() - shortShownAt).coerceAtLeast(0L)
@@ -606,10 +529,7 @@ object CapsuleMirror {
         displayedKey = null
         lastHash.clear()
         recentGroupChildAt.clear()
-        cancelMediaWave()
-        BlackIsland.hide()
         context.getSystemService(NotificationManager::class.java).cancel(CAPSULE_NOTIFICATION_ID)
-        MediaCapsuleTracker.forget()
     }
 
     /** Cancels capsules belonging to apps that are no longer allowed. */
@@ -640,7 +560,6 @@ object CapsuleMirror {
         if (currentShort == null) {
             restoreNextOrClear(context)
         }
-        MediaCapsuleTracker.refresh(context)
     }
 
     /** Cancels active capsules of a specific kind when toggled off. */
@@ -651,7 +570,7 @@ object CapsuleMirror {
     ) = runOnMain {
         if (ongoing) {
             for (key in ongoingByKey.keys) lastHash.remove(key)
-            ongoingByKey.keys.removeAll { it != MEDIA_KEY }
+            ongoingByKey.clear()
         }
         if (short) {
             currentShort?.let { lastHash.remove(it.key) }
@@ -725,13 +644,13 @@ object CapsuleMirror {
             }
             cancelPendingOngoing()
             if (waitMs == 0L) {
-                notifyCapsule(context, item, s, holdMs = item.holdMs)
+                notifyCapsule(context, item, s, holdMs = null)
             } else {
                 val task = Runnable {
                     pendingOngoingRunnable = null
                     val latest = ongoingByKey[item.key]
                     if (latest != null && currentShort == null && displayedKey == item.key) {
-                        notifyCapsule(context, latest, AppSettings.state.value, holdMs = latest.holdMs, countAsNewPost = false)
+                        notifyCapsule(context, latest, AppSettings.state.value, holdMs = null, countAsNewPost = false)
                     }
                 }
                 pendingOngoingRunnable = task
@@ -775,8 +694,7 @@ object CapsuleMirror {
         forcedHoldMs: Long?,
         replay: Boolean = false,
     ) {
-        val useOverlay = BlackIsland.usable(context, s)
-        val frames = if (!useOverlay && s.capsuleSubtitles && !item.textHidden &&
+        val frames = if (s.capsuleSubtitles && !item.textHidden &&
             item.style == CapsuleLook.Style.MESSAGE
         ) {
             CapsuleLook.liveChipFrames(item.title, item.text)
@@ -784,13 +702,13 @@ object CapsuleMirror {
             emptyList()
         }
         val animated = frames.size > 1
-        val bannerMs = if (!useOverlay && item.couldPopBanner && forcedHoldMs == null && !replay) BANNER_REFRESH_DELAY_MS else 0L
+        val bannerPadMs = if (item.couldPopBanner && forcedHoldMs == null && !replay) BANNER_REFRESH_DELAY_MS else 0L
         val chosenMs = forcedHoldMs ?: (s.capsuleSeconds.coerceIn(3, 60) * 1000L)
-        val readMs = if (animated) frames.size * 1_350L else 0L
-        val endAt = SystemClock.uptimeMillis() + bannerMs + maxOf(chosenMs, readMs)
+        val readMs = if (animated) (frames.size + 1) * LIVE_FRAME_STEP_MS else 0L
+        val endAt = SystemClock.uptimeMillis() + bannerPadMs + maxOf(chosenMs, readMs)
         shortShownAt = SystemClock.uptimeMillis()
 
-        val firstLine = if (animated && bannerMs == 0L) frames[0] else null
+        val firstLine = if (animated) frames[0] else null
         if (!notifyCapsule(context, item, s, endAt - SystemClock.uptimeMillis(), line = firstLine)) {
             currentShort = null
             restoreNextOrClear(context)
@@ -798,12 +716,12 @@ object CapsuleMirror {
         }
         scheduleShortExpiry(context, item.key, endAt - SystemClock.uptimeMillis())
         when {
-            bannerMs > 0L -> scheduleFrame(context, item, frames, 0, endAt, bannerMs)
-            animated -> scheduleFrame(context, item, frames, 1, endAt, 1_350L)
+            animated -> scheduleFrame(context, item, frames, index = 1, endAt = endAt, delayMs = LIVE_FRAME_STEP_MS)
+            bannerPadMs > 0L -> scheduleFrame(context, item, emptyList(), index = 0, endAt = endAt, delayMs = BANNER_REFRESH_DELAY_MS)
         }
     }
 
-    /** Shows subtitle [index] after [delayMs]; past the last one it returns to the full line. */
+    /** Steps through message content chunks on the native island and loops the body while time remains. */
     private fun scheduleFrame(
         context: Context,
         item: Item,
@@ -816,9 +734,19 @@ object CapsuleMirror {
             frameRunnable = null
             val leftMs = endAt - SystemClock.uptimeMillis()
             if (currentShort !== item || leftMs < BURST_GAP_MS) return@Runnable
-            val line = if (frames.size > 1) frames.getOrNull(index) else null
+            if (frames.size <= 1) {
+                notifyCapsule(context, item, AppSettings.state.value, leftMs, countAsNewPost = false, line = null)
+                return@Runnable
+            }
+            val safeIdx = index.coerceIn(0, frames.lastIndex)
+            val line = frames[safeIdx]
             notifyCapsule(context, item, AppSettings.state.value, leftMs, countAsNewPost = false, line = line)
-            if (line != null) scheduleFrame(context, item, frames, index + 1, endAt, 1_350L)
+            when {
+                safeIdx + 1 < frames.size ->
+                    scheduleFrame(context, item, frames, safeIdx + 1, endAt, LIVE_FRAME_STEP_MS)
+                leftMs >= 2 * LIVE_FRAME_STEP_MS ->
+                    scheduleFrame(context, item, frames, 1, endAt, 1_500L)
+            }
         }
         frameRunnable = task
         main.postDelayed(task, delayMs)
@@ -850,25 +778,22 @@ object CapsuleMirror {
     private fun cancelPendingOngoing() {
         pendingOngoingRunnable?.let { main.removeCallbacks(it) }
         pendingOngoingRunnable = null
-        cancelMediaWave()
-    }
-
-    private fun cancelMediaWave() {
-        mediaWaveRunnable?.let { main.removeCallbacks(it) }
-        mediaWaveRunnable = null
     }
 
     /** Calls first, then directions, timers and downloads; the newest wins within one kind. */
-    private fun topOngoing(s: SettingsData = AppSettings.state.value): Item? = ongoingByKey.values.reversed().filter {
-        if (it.key == MEDIA_KEY) s.capsuleMusicEnabled else s.capsuleOngoingEnabled
-    }.maxByOrNull {
-        when (it.style) {
-            CapsuleLook.Style.CALL -> 4
-            CapsuleLook.Style.NAVIGATION -> 3
-            CapsuleLook.Style.TIMER -> 2
-            else -> if (it.key == MEDIA_KEY) 0 else 1
+    private fun topOngoing(s: SettingsData = AppSettings.state.value): Item? =
+        if (!s.capsuleOngoingEnabled) {
+            null
+        } else {
+            ongoingByKey.values.reversed().maxByOrNull {
+                when (it.style) {
+                    CapsuleLook.Style.CALL -> 4
+                    CapsuleLook.Style.NAVIGATION -> 3
+                    CapsuleLook.Style.TIMER -> 2
+                    else -> 1
+                }
+            }
         }
-    }
 
     private fun isScreenUsable(context: Context): Boolean =
         context.getSystemService(PowerManager::class.java).isInteractive &&
@@ -885,14 +810,12 @@ object CapsuleMirror {
                 context = context,
                 item = nextOngoing,
                 s = s,
-                holdMs = nextOngoing.holdMs,
+                holdMs = null,
                 countAsNewPost = false,
             )
         } else {
             if (displayedKey != null) DebugLog.log("Capsule", "${Diag.id(displayedKey.orEmpty())} cleared")
             displayedKey = null
-            cancelMediaWave()
-            BlackIsland.hide()
             context.getSystemService(NotificationManager::class.java).cancel(CAPSULE_NOTIFICATION_ID)
         }
     }
@@ -904,62 +827,18 @@ object CapsuleMirror {
         holdMs: Long?,
         countAsNewPost: Boolean = true,
         line: String? = null,
-        waveFrame: Int = 0,
     ): Boolean {
-        val nm = context.getSystemService(NotificationManager::class.java)
-        val useChrono = item.hasChronometer && item.whenMs > 0L
-        val isMedia = item.key == MEDIA_KEY
-        val useRichArt = isMedia || s.capsuleRich
-
-        // Primary path: native-black 1-tap Magic Capsule window (matches demo 1:1, opens player directly on
-        // 1 tap, scrolls message content horizontally, and posts 0 duplicate notifications in the shade).
-        if (BlackIsland.usable(context, s)) {
-            val prog = when {
-                item.indeterminate -> -1f
-                item.progressMax > 0 -> (item.progress.toFloat() / item.progressMax).coerceIn(0f, 1f)
-                else -> null
-            }
-            val model = IslandModel(
-                key = item.key,
-                pkg = item.pkg,
-                app = item.app,
-                title = item.title,
-                text = item.text,
-                marqueeText = CapsuleLook.marqueeMessage(item.app, item.title, item.text),
-                art = if (useRichArt) item.art else item.appLogo,
-                accent = item.accent,
-                progress = prog,
-                chronoBaseMs = if (useChrono) item.whenMs else null,
-                countDown = item.countDown,
-                isMedia = isMedia,
-                playing = item.playing,
-                scrollText = s.capsuleSubtitles,
-                expireAtElapsedMs = holdMs?.let { SystemClock.elapsedRealtime() + it },
-                tap = tapIntent(context, item),
-            )
-            if (BlackIsland.show(context, model)) {
-                cancelMediaWave()
-                nm.cancel(CAPSULE_NOTIFICATION_ID)
-                displayedKey = item.key
-                lastNotifyAt = SystemClock.uptimeMillis()
-                if (countAsNewPost && item.key != TEST_KEY) _postedCount.value += 1
-                if (countAsNewPost) _status.value = stamp(context.getString(R.string.capsule_diag_overlay_ok))
-                DebugLog.log("Capsule", "${Diag.id(item.key)} posted overlay kind=${item.kind} style=${item.style} hold=$holdMs")
-                return true
-            }
-        }
-        BlackIsland.hide()
-
         if (!PermissionChecker.canPostNotifications(context)) {
             _status.value = stamp(context.getString(R.string.capsule_diag_no_post))
             return false
         }
+        val nm = context.getSystemService(NotificationManager::class.java)
         ensureChannel(context, nm)
+        val useChrono = item.hasChronometer && item.whenMs > 0L
         val effectiveWhen = if (useChrono) item.whenMs else System.currentTimeMillis()
         val mode = s.capsuleMode
-        val minimalMediaShade = isMedia
 
-        fun buildCandidate(useCustomSmallIcon: Boolean, includeLargeIcon: Boolean): Notification {
+        fun buildCandidate(useCustomSmallIcon: Boolean): Notification {
             val builder = Notification.Builder(context, CHANNEL_ID)
                 .setContentTitle(item.title)
                 .setContentText(item.text)
@@ -967,7 +846,7 @@ object CapsuleMirror {
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .setLocalOnly(true)
-                .setShowWhen(!minimalMediaShade)
+                .setShowWhen(true)
                 .setWhen(effectiveWhen)
                 .setCategory(Notification.CATEGORY_STATUS)
                 // Only the capsule, never our own banner: a child of a group whose summary does the
@@ -975,18 +854,15 @@ object CapsuleMirror {
                 .setGroup(GROUP_KEY)
                 .setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY)
                 .setContentIntent(tapIntent(context, item))
-            if (includeLargeIcon) {
-                builder.setLargeIcon(Icon.createWithBitmap(if (useRichArt) item.art else item.largeIcon))
-            }
+                .setLargeIcon(Icon.createWithBitmap(if (s.capsuleRich) item.art else item.largeIcon))
             if (s.capsuleRich) builder.setColor(item.accent)
-            item.actions.forEach { builder.addAction(it) }
             // On MagicOS / Android 17 Live Updates, smallIcon IS the left-side picture of the native capsule:
-            // pass item.art (album art + app badge / sender avatar + app badge / progress ring) so it renders directly!
-            val mono = item.monoIcon.takeIf { !isMedia && !HonorCapsule.available() && !s.capsuleRich }
+            // pass item.art (sender avatar + app badge / progress ring / full-bleed app logo).
+            val mono = item.monoIcon.takeIf { !HonorCapsule.available() && !s.capsuleRich }
             if (mono != null) {
                 builder.setSmallIcon(Icon.createWithBitmap(mono))
             } else if (useCustomSmallIcon) {
-                builder.setSmallIcon(Icon.createWithBitmap(if (useRichArt) item.art else item.appLogo))
+                builder.setSmallIcon(Icon.createWithBitmap(if (s.capsuleRich) item.art else item.appLogo))
             } else {
                 builder.setSmallIcon(R.drawable.ic_stat_island)
             }
@@ -998,10 +874,10 @@ object CapsuleMirror {
                 builder.setProgress(item.progressMax, item.progress, item.indeterminate)
             }
             if (holdMs != null) builder.setTimeoutAfter(holdMs + TIMEOUT_MARGIN_MS)
-            val chip = when {
-                isMedia -> CapsuleLook.mediaChip(item.title, item.playing, waveFrame)
-                !line.isNullOrBlank() -> line
-                else -> CapsulePolicy.chipText(
+            val chip = if (!line.isNullOrBlank()) {
+                line
+            } else {
+                CapsulePolicy.chipText(
                     title = item.title,
                     progress = item.progress,
                     progressMax = item.progressMax,
@@ -1011,14 +887,11 @@ object CapsuleMirror {
             return builder.build()
         }
 
-        var notification = buildCandidate(useCustomSmallIcon = true, includeLargeIcon = !minimalMediaShade)
+        var notification = buildCandidate(useCustomSmallIcon = true)
         if (mode != MODE_HONOR && LiveUpdate.supported() &&
             LiveUpdate.hasPromotableCharacteristics(notification) == false
         ) {
-            notification = buildCandidate(useCustomSmallIcon = true, includeLargeIcon = true)
-            if (LiveUpdate.hasPromotableCharacteristics(notification) == false) {
-                notification = buildCandidate(useCustomSmallIcon = false, includeLargeIcon = true)
-            }
+            notification = buildCandidate(useCustomSmallIcon = false)
         }
 
         val mainLine = line ?: CapsulePolicy.capsuleLine(
@@ -1041,10 +914,9 @@ object CapsuleMirror {
             HonorCapsule.attach(
                 notification,
                 appName = item.app.ifEmpty { item.title },
-                // The system draws the running clock next to the name, so the status text is not needed.
                 mainText = if (rich?.clock != null) item.title else mainLine,
                 subText = item.app,
-                icon = if (useRichArt) item.art else item.appLogo,
+                icon = if (s.capsuleRich) item.art else item.appLogo,
                 color = if (s.capsuleRich) item.accent else BRAND_COLOR,
                 holdMs = holdMs,
                 rich = rich,
@@ -1068,28 +940,7 @@ object CapsuleMirror {
             "sinceRecv=${System.currentTimeMillis() - item.postedAtMs}ms first=$countAsNewPost subtitle=${line != null} " +
             "hold=$holdMs mayBanner=${item.couldPopBanner} ${Diag.screen(context)}")
         if (countAsNewPost) main.postDelayed({ _status.value = describe(context, nm, CAPSULE_NOTIFICATION_ID, mode, honor) }, CHECK_DELAY_MS)
-        if (isMedia && item.playing && countAsNewPost && waveFrame == 0) {
-            scheduleMediaWave(context.applicationContext, item, step = 1)
-        } else if (isMedia && !item.playing) {
-            cancelMediaWave()
-        }
         return true
-    }
-
-    private fun scheduleMediaWave(appContext: Context, item: Item, step: Int) {
-        cancelMediaWave()
-        if (step >= CapsuleLook.WAVE_FRAMES.size) return
-        val task = Runnable {
-            mediaWaveRunnable = null
-            val latest = ongoingByKey[MEDIA_KEY] ?: return@Runnable
-            if (currentShort != null || displayedKey != MEDIA_KEY || !latest.playing || latest.title != item.title) return@Runnable
-            notifyCapsule(appContext, latest, AppSettings.state.value, holdMs = latest.holdMs, countAsNewPost = false, waveFrame = step)
-            if (step + 1 < CapsuleLook.WAVE_FRAMES.size) {
-                scheduleMediaWave(appContext, latest, step + 1)
-            }
-        }
-        mediaWaveRunnable = task
-        main.postDelayed(task, 1_100L)
     }
 
     private fun drawArt(
@@ -1298,17 +1149,11 @@ object CapsuleMirror {
         OLD_CHANNELS.forEach(nm::deleteNotificationChannel)
     }
 
-    /** Media opens the player card; everything else goes straight to its app. */
+    /** Opens the notification's source app directly when the capsule is tapped. */
     private fun tapIntent(context: Context, item: Item): PendingIntent = PendingIntent.getActivity(
         context,
         CAPSULE_NOTIFICATION_ID,
-        if (item.key == MEDIA_KEY) {
-            Intent(context, MediaPanelActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                .putExtra(CapsuleOpenActivity.EXTRA_PACKAGE, item.pkg)
-        } else {
-            openAppIntent(context, item.pkg, item.contentIntent)
-        },
+        openAppIntent(context, item.pkg, item.contentIntent),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 

@@ -21,7 +21,7 @@ import kotlinx.coroutines.launch
 data class SettingsData(
     /** Master switch: enabled by default since Magic Capsule is the sole function of the app. */
     val capsuleEnabled: Boolean = true,
-    /** Forward notifications/music from all user & system apps (excluding [capsuleBlockedApps]). */
+    /** Forward notifications from all user & system apps (excluding [capsuleBlockedApps]). */
     val capsuleAllApps: Boolean = true,
     /** Specific apps allowed when [capsuleAllApps] is false. */
     val capsuleApps: Set<String> = emptySet(),
@@ -31,8 +31,6 @@ data class SettingsData(
     val capsuleShortEnabled: Boolean = true,
     /** Forward ongoing live activities (calls, navigation, timers, progress) until finished. */
     val capsuleOngoingEnabled: Boolean = true,
-    /** Show active music/audio playback (`MediaSession`) on Magic Capsule while playing. */
-    val capsuleMusicEnabled: Boolean = true,
     /** 0 = automatic (HONOR capsule data + Live Update), 1 = HONOR data only, 2 = Live Update only. */
     val capsuleMode: Int = 0,
     /** Seconds a short message stays in the capsule (3–30); ongoing events stay until they end. */
@@ -41,7 +39,7 @@ data class SettingsData(
     val capsuleHideText: Boolean = false,
     /** New look: app colours, avatars, progress ring and system clock. Off = plain 0.8.4 capsule. */
     val capsuleRich: Boolean = true,
-    /** Messages play as scrolling/subtitle text instead of only the sender name. */
+    /** Messages run through their words on the capsule instead of showing only the sender name. */
     val capsuleSubtitles: Boolean = true,
     /** HONOR extras not yet confirmed on a phone: system clock, tinted card. */
     val capsuleExperimental: Boolean = false,
@@ -60,7 +58,6 @@ object AppSettings {
     private val kCapsuleBlockedApps = stringSetPreferencesKey("capsule_blocked_apps")
     private val kCapsuleShort = booleanPreferencesKey("capsule_short_enabled")
     private val kCapsuleOngoing = booleanPreferencesKey("capsule_ongoing_enabled")
-    private val kCapsuleMusic = booleanPreferencesKey("capsule_music_enabled")
     private val kCapsuleMode = intPreferencesKey("capsule_mode")
     private val kCapsuleSeconds = intPreferencesKey("capsule_seconds")
     private val kCapsuleHideText = booleanPreferencesKey("capsule_hide_text")
@@ -121,7 +118,6 @@ object AppSettings {
             capsuleBlockedApps = blocked,
             capsuleShortEnabled = p[kCapsuleShort] ?: d.capsuleShortEnabled,
             capsuleOngoingEnabled = p[kCapsuleOngoing] ?: d.capsuleOngoingEnabled,
-            capsuleMusicEnabled = p[kCapsuleMusic] ?: d.capsuleMusicEnabled,
             capsuleMode = safeMode,
             capsuleSeconds = (p[kCapsuleSeconds] ?: d.capsuleSeconds).coerceIn(3, 60),
             capsuleHideText = p[kCapsuleHideText] ?: d.capsuleHideText,
@@ -140,7 +136,6 @@ object AppSettings {
         p[kCapsuleBlockedApps] = s.capsuleBlockedApps
         p[kCapsuleShort] = s.capsuleShortEnabled
         p[kCapsuleOngoing] = s.capsuleOngoingEnabled
-        p[kCapsuleMusic] = s.capsuleMusicEnabled
         p[kCapsuleMode] = s.capsuleMode
         p[kCapsuleSeconds] = s.capsuleSeconds
         p[kCapsuleHideText] = s.capsuleHideText

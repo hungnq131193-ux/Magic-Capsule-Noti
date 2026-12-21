@@ -5,10 +5,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- Android 16+ Live Updates fallback when overlay permission has not been granted yet. -->
+    <!-- Android 16+ Live Updates: lets the re-posted capsule notification become a status-bar chip. -->
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
-    <!-- Draws the native-black 1-tap Magic Capsule with colored sound waves & horizontal text marquee. -->
-    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
@@ -63,15 +61,6 @@
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
-        <!-- Player card that opens immediately on 1 tap when the media capsule is tapped. -->
-        <activity
-            android:name=".capsule.MediaPanelActivity"
-            android:excludeFromRecents="true"
-            android:exported="false"
-            android:launchMode="singleTask"
-            android:taskAffinity=""
-            android:theme="@style/PanelTheme" />
-
         <service
             android:name=".sources.NotifListener"
             android:exported="true"
@@ -103,10 +92,6 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/ota_paths" />
         </provider>
-
-        <receiver
-            android:name=".capsule.MediaActionReceiver"
-            android:exported="false" />
 
         <receiver
             android:name=".core.BootReceiver"

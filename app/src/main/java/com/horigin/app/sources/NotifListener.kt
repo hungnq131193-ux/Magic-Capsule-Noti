@@ -17,7 +17,6 @@ import androidx.core.os.BundleCompat
 import com.horigin.app.capsule.CapsuleMirror
 import com.horigin.app.capsule.CapsulePolicy
 import com.horigin.app.capsule.HonorCapsule
-import com.horigin.app.capsule.MediaCapsuleTracker
 import com.horigin.app.core.AppSettings
 import com.horigin.app.core.DebugLog
 import com.horigin.app.core.Diag
@@ -67,7 +66,6 @@ class NotifListener : NotificationListenerService() {
 
     override fun onDestroy() {
         unregisterReceiver(screenReceiver)
-        MediaCapsuleTracker.stop()
         if (instance === this) instance = null
         _connected.value = false
         scope.cancel()
@@ -82,7 +80,6 @@ class NotifListener : NotificationListenerService() {
         scope.launch {
             AppSettings.awaitLoaded()
             BannerGuard.restoreAll(this@NotifListener)
-            MediaCapsuleTracker.start(this@NotifListener)
             HonorCapsule.capabilities().forEach { DebugLog.log("Honor", it) }
             reconcileActive(missedSinceMs = lastConnectedMs)
         }
@@ -90,7 +87,6 @@ class NotifListener : NotificationListenerService() {
 
     override fun onListenerDisconnected() {
         lastConnectedMs = System.currentTimeMillis()
-        MediaCapsuleTracker.stop()
         if (instance === this) instance = null
         _connected.value = false
         DebugLog.log("Notif", "listener disconnected")
@@ -125,9 +121,6 @@ class NotifListener : NotificationListenerService() {
             for (sbn in list) {
                 if (sbn.packageName != packageName) rememberSeenApp(sbn)
             }
-        }
-        MediaCapsuleTracker.refresh(this)
-        if (list != null) {
             CapsuleMirror.reconcileOngoing(this, list, currentRankingSafe(), missedSinceMs)
         }
     }

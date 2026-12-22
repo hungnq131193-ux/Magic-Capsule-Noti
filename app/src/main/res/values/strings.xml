@@ -149,7 +149,7 @@
     <string name="demo_message_hint">Vòng hào quang màu app rút dần bên trái và băng chuyền chữ trượt mượt bên phải camera.</string>
     <string name="demo_live_hint">Cuộc gọi, hẹn giờ và tiến trình tải bám trên đảo tới khi kết thúc.</string>
     <string name="feat_weather">Thời tiết trên đảo</string>
-    <string name="feat_weather_desc">Nhiệt độ nằm thường trực trên đảo, tải lại 30 giây một lần khi màn hình sáng. Đảo tự đổi sang cảnh báo khi sắp mưa (đếm ngược phút), không khí bẩn (AQI từ 150) hoặc tia UV cao (từ 8). Nguồn Open-Meteo, chỉ gửi tọa độ địa điểm bạn chọn.</string>
+    <string name="feat_weather_desc">Nhiệt độ nằm thường trực trên đảo, tải lại 30 giây một lần khi màn hình sáng. Sắp mưa thì đảo đếm ngược phút tới mưa; không khí bẩn (AQI từ 150) hoặc tia UV cao (từ 8) thì hiện xen kẽ với nhiệt độ, 30 giây đổi một lần. Nguồn Open-Meteo, chỉ gửi tọa độ địa điểm bạn chọn.</string>
     <string name="feat_weather_place">Địa điểm: %1$s</string>
     <string name="feat_weather_place_none">chưa chọn</string>
     <string name="feat_weather_choose">Chọn địa điểm</string>

@@ -629,12 +629,18 @@ object CapsuleMirror {
         val rainAt = w.rainAtMs.takeIf { it - nowMs >= 60_000L } ?: 0L
         val aqiBad = (w.aqi ?: 0) >= WeatherSource.AQI_ALERT
         val uvHigh = w.isDay && w.uv >= WeatherSource.UV_ALERT
-        // Warnings first: rain soon (the system counts the minutes), bad air, strong sun; else the temperature.
-        val (emoji, chip, head) = when {
-            rainAt > 0L -> Triple("🌧️", null, context.getString(R.string.weather_rain_soon))
-            aqiBad -> Triple("😷", "AQI ${w.aqi}", context.getString(R.string.weather_aqi_bad, w.aqi ?: 0))
-            uvHigh -> Triple("🕶️", "UV ${w.uv}", context.getString(R.string.weather_uv_high, w.uv))
-            else -> Triple(WeatherSource.emoji(w), "${w.tempC}° $label", null)
+        // Rain soon takes the chip (the system counts the minutes). Bad air and strong sun take turns with
+        // the temperature, one per 30 s refresh, so the weather itself stays visible (Hà Nội AQI is often > 150).
+        val temp = Triple(WeatherSource.emoji(w), "${w.tempC}° $label", null as String?)
+        val alerts = listOfNotNull(
+            if (aqiBad) Triple("😷", "AQI ${w.aqi}", context.getString(R.string.weather_aqi_bad, w.aqi ?: 0)) else null,
+            if (uvHigh) Triple("🕶️", "UV ${w.uv}", context.getString(R.string.weather_uv_high, w.uv)) else null,
+        )
+        val turns = listOf(temp) + alerts
+        val (emoji, chip, head) = if (rainAt > 0L) {
+            Triple("🌧️", null, context.getString(R.string.weather_rain_soon))
+        } else {
+            turns[weatherTurn(nowMs, turns.size)]
         }
         val details = listOfNotNull(
             context.getString(R.string.weather_feels, w.feelsC),
@@ -646,6 +652,10 @@ object CapsuleMirror {
         val title = listOfNotNull(head, "${w.tempC}°C $label", w.place).joinToString(" · ")
         showStatus(context, WEATHER_KEY, emoji, title, details, chip, countdownTo = rainAt)
     }
+
+    /** Which of [count] weather lines is on the chip now; changes every refresh. */
+    internal fun weatherTurn(nowMs: Long, count: Int): Int =
+        if (count <= 1) 0 else ((nowMs / WeatherSource.REFRESH_MS) % count).toInt()
 
     /**
      * A live item of this app itself (weather, pin, timer): waits behind messages and comes back after them.

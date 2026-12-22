@@ -644,3 +644,4 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
 - Cách của widget lịch (`feature_support_transparent_card`) do launcher vẽ, chỉ dùng cho widget.
 - Thẻ nhận mọi thông báo vuốt bỏ được (trước đây đã vậy, chỉ chữ ghi "tin nhắn"); thêm tải xuống, chỉ đường, hẹn giờ của app khác: ra thẻ một lần lúc bắt đầu. Trừ cuộc gọi, nhạc và mục của chính app.
 - Người dùng hỏi viên nang nổi khi có thông báo đâu mất: từ test1 tin đã ra thẻ thì không lên viên nang nữa. Sửa: thẻ và viên nang cùng hiện; mở từ một bên thì bên kia cũng đóng; vuốt thẻ thì viên nang ở lại tới hết giờ.
+- Kiểm chứng: 49 test PASS, lint, ALL PASS (`Magic-Capsule-Noti-v1.0.2-test5.apk`, vc125, SHA-256 `37f5e7b2…fa9bff7`). Telegram: APK 3497. Chưa đẩy GitHub.

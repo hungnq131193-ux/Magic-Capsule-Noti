@@ -619,3 +619,4 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
 - Nghi vấn chính: cửa sổ kính mờ `Glass` (Dialog + blur), phần duy nhất khác đường tạo cửa sổ của đảo 1.0.0 từng chạy trên máy này. Bỏ hẳn; ghi chú 0.4.x cũng cho thấy máy báo hỗ trợ blur nhưng không mờ.
 - Lỗi thì thử lại bằng display context thường; vẫn lỗi thì hiện tên lỗi trong Tùy chỉnh và bằng Toast khi xem thử.
 - Từ `consult/antigravity-1.0.2.md`: bàn phím mở khi cửa sổ có focus, chạm ngoài thì thôi gõ, sáng ở vành trong, giọt trong, không rung khi thu về, mở thẳng cuộc trò chuyện, tự mở bảng chọn app. Không làm `FLAG_NOT_TOUCHABLE` khi hoạt ảnh: từ Android 12 hệ thống chặn chạm xuyên qua lớp phủ có alpha trên 0.8 nên không có tác dụng.
+- Kiểm chứng: 46 test PASS, lint, ALL PASS (`Magic-Capsule-Noti-v1.0.2-test2.apk`, vc118, SHA-256 `ca20cb77…e0d1410`). Telegram: APK 3494. Chưa đẩy GitHub.

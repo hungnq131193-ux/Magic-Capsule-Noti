@@ -96,6 +96,11 @@ object CapsuleMirror {
     private const val TIMEOUT_MARGIN_MS = 2_000L
     private const val ONGOING_GAP_MS = 1_000L
     private const val READ_ENOUGH_MS = 4_000L
+
+    /** The countdown stays this long after the arrival time, then the capsule ends. */
+    private const val ETA_GRACE_MS = 60_000L
+    private const val ETA_MAX_MS = 3 * 60 * 60_000L
+    private const val MAX_SOURCE_ACTIONS = 3
     private const val BRAND_COLOR = 0xFF1F6FEB.toInt()
     private const val EXTRA_CALL_TYPE = "android.callType"
 
@@ -129,6 +134,10 @@ object CapsuleMirror {
         val chips: List<String> = emptyList(),
         val textHidden: Boolean = false,
         val postedAtMs: Long = System.currentTimeMillis(),
+        /** Arrival time of a delivery or ride: the system counts down to it (`setWhen`); 0 = none. */
+        val etaAtMs: Long = 0L,
+        /** The source's own Reply / Mark-as-read buttons, fired with its own PendingIntents. */
+        val actions: List<Notification.Action> = emptyList(),
     ) {
         /** Dynamic left-slot artwork: smart stamp, pulsing voice ring, or brand countdown halo + shimmer. */
         fun chipIconAt(frameIndex: Int = 0, fractionLeft: Float = 1f): Bitmap {
@@ -281,7 +290,7 @@ object CapsuleMirror {
             skip("kind rejected ongoing=${sbn.isOngoing} importance=$importance category=${n.category}")
             return@runOnMain
         }
-        if (kind == CapsulePolicy.Kind.ONGOING && sbn.key in dismissedOngoing) {
+        if (sbn.key in dismissedOngoing) {
             skip("dismissed by user")
             return@runOnMain
         }
@@ -349,6 +358,9 @@ object CapsuleMirror {
         } else {
             0
         }
+        val etaAtMs = if (hide) 0L else arrivalAt(now, sbn.postTime, n, hasChronometer, extracted)
+        // A countdown is a live event: it waits behind new messages and comes back after them.
+        val itemKind = if (etaAtMs > 0L && s.capsuleOngoingEnabled) CapsulePolicy.Kind.ONGOING else kind
         val progress = if (synthDeliveryPct > 0) synthDeliveryPct else rawProgress
         val effMax = if (synthDeliveryPct > 0) 100 else maxOf(max, 0)
 
@@ -362,6 +374,7 @@ object CapsuleMirror {
             hasChronometer,
             callType,
             if (kind == CapsulePolicy.Kind.ONGOING) n.`when` else 0L,
+            etaAtMs / 60_000L,
         ).hashCode()
         // The same notification is back, so the removal it was waiting for is void.
         pendingRemovals.remove(sbn.key)?.let { main.removeCallbacks(it) }
@@ -395,7 +408,7 @@ object CapsuleMirror {
             appLogo = appLogo,
             largeIcon = largeIcon,
             contentIntent = n.contentIntent,
-            kind = kind,
+            kind = itemKind,
             progress = progress,
             progressMax = effMax,
             indeterminate = indeterminate,
@@ -412,9 +425,43 @@ object CapsuleMirror {
             monoIcon = iconToBitmap(context, n.smallIcon),
             chips = (comboHead + baseChips).filter { it.isNotEmpty() },
             textHidden = hide,
+            etaAtMs = etaAtMs,
+            actions = if (kind == CapsulePolicy.Kind.SHORT) sourceActions(n) else emptyList(),
         )
         presentItem(context, item, s)
     }
+
+    /**
+     * Arrival time of a delivery or ride, or 0: the source's own future `when`, else "còn N phút" in
+     * its text counted from when the source posted it.
+     */
+    private fun arrivalAt(
+        now: Long,
+        postTime: Long,
+        n: Notification,
+        hasChronometer: Boolean,
+        text: ExtractedText,
+    ): Long {
+        val sourceWhen = n.`when`
+        if (!hasChronometer && sourceWhen - now in ETA_GRACE_MS..ETA_MAX_MS &&
+            (n.category == Notification.CATEGORY_NAVIGATION || CapsuleLook.isTrip(text.title, text.body))
+        ) {
+            return sourceWhen
+        }
+        val minutes = CapsuleLook.etaMinutes(text.title, text.body) ?: return 0L
+        return (postTime + minutes * 60_000L).takeIf { it > now } ?: 0L
+    }
+
+    /** Reply (with its quick replies) and Mark-as-read buttons of the source, at most three. */
+    private fun sourceActions(n: Notification): List<Notification.Action> =
+        n.actions.orEmpty().filter { a ->
+            a.actionIntent != null && (
+                !a.remoteInputs.isNullOrEmpty() ||
+                    a.semanticAction == Notification.Action.SEMANTIC_ACTION_REPLY ||
+                    a.semanticAction == Notification.Action.SEMANTIC_ACTION_MARK_AS_READ ||
+                    CapsuleLook.isReplyOrReadLabel(a.title?.toString().orEmpty())
+                )
+        }.take(MAX_SOURCE_ACTIONS)
 
     /**
      * Restores ongoing activities. With [missedSinceMs] it also shows messages that were posted
@@ -696,6 +743,16 @@ object CapsuleMirror {
     ) {
         if (item.kind == CapsulePolicy.Kind.ONGOING) {
             ongoingByKey[item.key] = item
+            if (item.etaAtMs > 0L) {
+                // The countdown ends by itself; a new post of the same source re-arms it (onPosted).
+                val endTask = Runnable {
+                    pendingRemovals.remove(item.key)
+                    if (ongoingByKey[item.key] === item) finishRemoval(context, item.key)
+                }
+                pendingRemovals.remove(item.key)?.let { main.removeCallbacks(it) }
+                pendingRemovals[item.key] = endTask
+                main.postDelayed(endTask, (item.etaAtMs - System.currentTimeMillis()).coerceAtLeast(0L) + ETA_GRACE_MS)
+            }
             if (currentShort != null) return
             // Two live events must not take turns on the capsule; the more important one stays.
             if (topOngoing()?.key != item.key) return
@@ -931,14 +988,17 @@ object CapsuleMirror {
         }
         val nm = context.getSystemService(NotificationManager::class.java)
         ensureChannel(context, nm)
-        val useChrono = item.hasChronometer && item.whenMs > 0L
-        val effectiveWhen = if (useChrono) item.whenMs else System.currentTimeMillis()
+        val nowMs = System.currentTimeMillis()
+        val eta = item.etaAtMs.takeIf { it > nowMs }
+        val useChrono = eta == null && item.hasChronometer && item.whenMs > 0L
+        val effectiveWhen = eta ?: if (useChrono) item.whenMs else nowMs
         val mode = s.capsuleMode
         val dynamicChipIcon = if (s.capsuleRich) item.chipIconAt(frameIndex, haloFraction) else item.appLogo
         val hasProgressBar = item.progressMax > 0 || item.indeterminate
         val isDelivery = item.stamp == CapsuleLook.Stamp.DELIVERY
 
         fun buildCandidate(useCustomSmallIcon: Boolean, useProgressStyle: Boolean): Notification {
+            var progressStyled = false
             val builder = Notification.Builder(context, CHANNEL_ID)
                 .setContentTitle(item.title)
                 .setContentText(item.text)
@@ -988,9 +1048,23 @@ object CapsuleMirror {
                 if (!styled) {
                     builder.setProgress(item.progressMax, item.progress, item.indeterminate)
                 }
+                progressStyled = styled
             }
-            if (holdMs != null) builder.setTimeoutAfter(holdMs + TIMEOUT_MARGIN_MS)
-            val chip = if (!line.isNullOrBlank()) {
+            // Live Update cards are always expanded, so a long message is shown whole.
+            if (!progressStyled && item.text.isNotBlank() && !item.textHidden) {
+                builder.setStyle(Notification.BigTextStyle().bigText(item.text))
+            }
+            item.actions.forEach(builder::addAction)
+            if (holdMs != null) {
+                builder.setTimeoutAfter(holdMs + TIMEOUT_MARGIN_MS)
+            } else if (eta != null) {
+                // Cleans up even if MagicOS has frozen this app by the time the countdown ends.
+                builder.setTimeoutAfter(eta - nowMs + ETA_GRACE_MS)
+            }
+            // No short text: with a future `when` the system writes "4 phút" itself and counts down.
+            val chip = if (eta != null) {
+                null
+            } else if (!line.isNullOrBlank()) {
                 line
             } else {
                 CapsulePolicy.chipText(

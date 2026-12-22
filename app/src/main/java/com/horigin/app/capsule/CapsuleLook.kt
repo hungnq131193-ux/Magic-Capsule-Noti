@@ -105,6 +105,27 @@ object CapsuleLook {
         }
     }
 
+    /**
+     * Minutes to arrival in a delivery or ride message ("còn 4 phút", "đến trong 5 phút", "4 phút nữa"),
+     * or null. The capsule turns it into a system-run countdown (`setWhen`), so the app never re-posts.
+     */
+    fun etaMinutes(title: String, body: String): Int? {
+        val combined = "${collapse(title)} ${collapse(body)}".trim()
+        if (DELIVERED_REGEX.containsMatchIn(combined)) return null
+        val m = ARRIVING_MIN_REGEX.find(combined) ?: ARRIVING_IN_REGEX.find(combined) ?: return null
+        return m.groupValues.drop(1).firstOrNull { it.isNotEmpty() }?.toIntOrNull()?.takeIf { it in 1..90 }
+    }
+
+    /** A delivery or ride status, used to trust a future `when` of the source as an arrival time. */
+    fun isTrip(title: String, body: String): Boolean {
+        val combined = "${collapse(title)} ${collapse(body)}".trim()
+        return deliveryChip(collapse(title), collapse(body)) != null || RIDE_WORDS.containsMatchIn(combined) ||
+            TRIP_WORDS.containsMatchIn(combined)
+    }
+
+    /** Labels of the source's "Reply" and "Mark as read" buttons. */
+    fun isReplyOrReadLabel(label: String): Boolean = REPLY_READ_LABEL.containsMatchIn(collapse(label))
+
     private fun deliveryChip(title: String, body: String): String? {
         val combined = "$title $body".trim()
         if (DELIVERED_REGEX.containsMatchIn(combined)) {
@@ -553,6 +574,13 @@ object CapsuleLook {
         Regex("(?iu)(đơn hàng|kiện hàng|bưu kiện|gói hàng)\\s*(đã giao|giao thành công)|giao hàng thành công|tài xế đã đến|đã tới điểm đón")
     private val ARRIVING_MIN_REGEX =
         Regex("(?iu)(?:giao|tài xế|xe|đơn|shipper).*?còn\\s*~?\\s*(\\d{1,2})\\s*phút")
+    private val ARRIVING_IN_REGEX = Regex(
+        "(?iu)\\b(?:giao|tài xế|xe|đơn|shipper)\\b.*?(?:trong|khoảng|sau)\\s*~?\\s*(\\d{1,2})\\s*phút|" +
+            "\\b(?:giao|tài xế|xe|đơn|shipper)\\b.*?(\\d{1,2})\\s*phút\\s*nữa|arriv\\w*\\s+in\\s+(\\d{1,2})\\s*min",
+    )
+    private val TRIP_WORDS = Regex("(?iu)\\b(giao hàng|đơn hàng|shipper|driver|delivery|arriving)\\b")
+    private val REPLY_READ_LABEL =
+        Regex("(?iu)^(trả lời|phản hồi|reply|đã đọc|đánh dấu (là )?đã đọc|mark as read|read)$")
     private val OUT_FOR_DELIVERY_REGEX =
         Regex("(?iu)(đơn hàng|kiện hàng|tài xế|shipper)\\s*(đang giao|sắp giao|đang đến|đang trên đường)|đang giao tới bạn")
     private val SHIPPED_REGEX =

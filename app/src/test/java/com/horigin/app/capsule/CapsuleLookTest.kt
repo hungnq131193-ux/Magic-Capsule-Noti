@@ -250,4 +250,25 @@ class CapsuleLookTest {
         assertEquals(1f, CapsuleLook.symbolZoom(intArrayOf(60, 60, 190, 120), 192), 0.001f)
         assertEquals(1.45f, CapsuleLook.symbolZoom(intArrayOf(90, 90, 102, 102), 192), 0.001f)
     }
+
+    @Test
+    fun arrivalMinutesComeOnlyFromDeliveryOrRideText() {
+        assertEquals(4, CapsuleLook.etaMinutes("GrabFood", "Tài xế còn 4 phút nữa là tới"))
+        assertEquals(5, CapsuleLook.etaMinutes("Be", "Tài xế sẽ đến trong 5 phút"))
+        assertEquals(7, CapsuleLook.etaMinutes("Shopee", "Đơn hàng sẽ giao 7 phút nữa"))
+        assertEquals(null, CapsuleLook.etaMinutes("Lan", "5 phút nữa em gọi lại"))
+        assertEquals(null, CapsuleLook.etaMinutes("Lan", "Anh xem 5 phút nữa nhé"))
+        assertEquals(null, CapsuleLook.etaMinutes("Shopee", "Đơn hàng đã giao thành công"))
+        assertTrue(CapsuleLook.isTrip("Grab", "Tài xế đang đến điểm đón"))
+        assertFalse(CapsuleLook.isTrip("Lịch", "Họp nhóm lúc 15:00"))
+    }
+
+    @Test
+    fun onlyReplyAndReadButtonsAreCopied() {
+        assertTrue(CapsuleLook.isReplyOrReadLabel("Trả lời"))
+        assertTrue(CapsuleLook.isReplyOrReadLabel("Đánh dấu là đã đọc"))
+        assertTrue(CapsuleLook.isReplyOrReadLabel("Mark as read"))
+        assertFalse(CapsuleLook.isReplyOrReadLabel("Tắt tiếng"))
+        assertFalse(CapsuleLook.isReplyOrReadLabel("Xóa"))
+    }
 }

@@ -597,3 +597,8 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
 - Ghim: thẻ "Ghim và hẹn giờ" + `PinShareActivity` (Chia sẻ chữ); lưu trong settings; vuốt viên nang = bỏ ghim.
 - Hẹn giờ: `setWhen` đếm ngược + `USE_EXACT_ALARM` → `TimerDoneReceiver` → thông báo kênh `timer_done` (HIGH, âm báo thức), lần duy nhất app tự kêu.
 - Kiểm chứng: 39 test PASS, lint, ALL PASS (`Magic-Capsule-Noti-v1.0.1-test4.apk`, SHA-256 `28fbe4e0…80dc43a6`). Telegram: báo cáo 3487, APK 3488. Chưa đẩy GitHub.
+
+## 2026-12-22 — 1.0.1 test5 (thời tiết chỉ thấy AQI)
+- Người dùng: đảo thời tiết chỉ hiện AQI. Đo: Hà Nội US AQI 172, dự báo trên 150 gần cả ngày → test4 cho AQI đứng trước nhiệt độ nên chiếm đảo suốt.
+- Sửa: AQI/UV xen kẽ với nhiệt độ theo `CapsuleLook.weatherTurn` (đổi mỗi 30 s refresh); chỉ sắp mưa mới chiếm hẳn (đếm ngược).
+- Kiểm chứng: 40 test PASS, lint, ALL PASS (`Magic-Capsule-Noti-v1.0.1-test5.apk`, SHA-256 `4eb692c9…effe39f40`). Telegram: báo cáo 3489, APK 3490. Chưa đẩy GitHub.

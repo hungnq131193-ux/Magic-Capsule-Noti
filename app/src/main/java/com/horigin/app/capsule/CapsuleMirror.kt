@@ -1047,7 +1047,6 @@ object CapsuleMirror {
         val isDelivery = item.stamp == CapsuleLook.Stamp.DELIVERY
 
         fun buildCandidate(useCustomSmallIcon: Boolean, useProgressStyle: Boolean): Notification {
-            var progressStyled = false
             val builder = Notification.Builder(context, CHANNEL_ID)
                 .setContentTitle(item.title)
                 .setContentText(item.text)
@@ -1055,7 +1054,7 @@ object CapsuleMirror {
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .setLocalOnly(true)
-                .setShowWhen(true)
+                .setShowWhen(eta != null || useChrono)
                 .setWhen(effectiveWhen)
                 .setCategory(Notification.CATEGORY_STATUS)
                 // Only the capsule, never our own banner: a child of a group whose summary does the
@@ -1063,7 +1062,7 @@ object CapsuleMirror {
                 .setGroup(GROUP_KEY)
                 .setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY)
                 .setContentIntent(tapIntent(context, item))
-                .setLargeIcon(Icon.createWithBitmap(if (s.capsuleRich) item.art else item.largeIcon))
+            // Compact row in the shade (user, 1.0.1): no large picture, no long text.
             if (s.capsuleRich) builder.setColor(item.accent)
             // On MagicOS / Android 17 Live Updates, smallIcon IS the left-side picture of the native capsule:
             // smart context stamp, pulsing voice ring, countdown halo logo, or live-event progress ring.
@@ -1097,11 +1096,6 @@ object CapsuleMirror {
                 if (!styled) {
                     builder.setProgress(item.progressMax, item.progress, item.indeterminate)
                 }
-                progressStyled = styled
-            }
-            // Live Update cards are always expanded, so a long message is shown whole.
-            if (!progressStyled && item.text.isNotBlank() && !item.textHidden) {
-                builder.setStyle(Notification.BigTextStyle().bigText(item.text))
             }
             item.actions.forEach(builder::addAction)
             if (holdMs != null) {

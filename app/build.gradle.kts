@@ -26,8 +26,8 @@ android {
         applicationId = "com.horigin.app"
         minSdk = 30
         targetSdk = 37
-        versionCode = maxOf(gitCommitCount, 132)
-        versionName = "1.0.4"
+        versionCode = maxOf(gitCommitCount, 134)
+        versionName = "1.0.5"
     }
 
     signingConfigs {

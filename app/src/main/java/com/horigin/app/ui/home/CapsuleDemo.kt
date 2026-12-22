@@ -30,6 +30,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -73,12 +74,15 @@ fun CapsuleDemo() {
         while (kind == 0 && frames.size > 1) {
             val line = frames.getOrElse(frameIdx) { title }
             delay(CapsuleLook.chipFrameMs(line, frameIdx, frames.size))
+            // Frames stop coming when the app is left; `delay` alone kept this loop awake in the background.
+            withFrameNanos { }
             frameIdx = (frameIdx + 1) % frames.size
         }
     }
     LaunchedEffect(kind) {
         while (kind == 1) {
             delay(1_000)
+            withFrameNanos { }
             callSec += 1_000L
         }
     }

@@ -397,4 +397,22 @@ class CapsulePolicyTest {
             ),
         )
     }
+
+    @Test
+    fun codeOutlivesTheNextMessageButFinishedEventsDoNot() {
+        assertTrue(CapsulePolicy.outlivesItsSource(isOtp = true, endAtMs = 2_000L, nowMs = 1_000L))
+        assertFalse(CapsulePolicy.outlivesItsSource(isOtp = true, endAtMs = 1_000L, nowMs = 1_000L))
+        assertFalse(CapsulePolicy.outlivesItsSource(isOtp = false, endAtMs = 2_000L, nowMs = 1_000L))
+        assertTrue(CapsulePolicy.staysDismissed(liveAgain = true, sameContent = false))
+        assertTrue(CapsulePolicy.staysDismissed(liveAgain = false, sameContent = true))
+        assertFalse(CapsulePolicy.staysDismissed(liveAgain = false, sameContent = false))
+    }
+
+    @Test
+    fun newChannelOfAnAppIsNotTakenAsSwitchedOff() {
+        val done = CapsulePolicy.migrateBannerDone(setOf("com.zing.zalo", "com.x"), "com.zing.zalo", "com.zing.zalo|chat")
+        assertEquals(setOf("com.x", "com.zing.zalo|chat"), done)
+        assertEquals(done, CapsulePolicy.migrateBannerDone(done, "com.zing.zalo", "com.zing.zalo|chat_v2"))
+        assertFalse("com.zing.zalo|chat_v2" in done)
+    }
 }

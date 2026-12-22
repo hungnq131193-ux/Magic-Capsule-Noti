@@ -211,6 +211,9 @@ object CapsuleMirror {
     /** Cached full-bleed 192x192 app logo + dominant accent colour per `pkg|user`. */
     private val logoCache = LruCache<String, Pair<Bitmap, Int>>(32)
 
+    /** App names per `pkg|user|language`: a download posts many times a second and each lookup asks the system. */
+    private val labelCache = LruCache<String, String>(64)
+
     /** Tracks consecutive burst messages per `pkg|sender` within 30s for A2 Combo ×N badges. */
     private val comboTracker = CapsuleLook.ComboTracker()
 
@@ -224,10 +227,10 @@ object CapsuleMirror {
     private var cardItem: Item? = null
     private var cardShownAt = 0L
 
-    private val _bannerOverCard = kotlinx.coroutines.flow.MutableStateFlow<Map<String, String>>(emptyMap())
+    private val _bannerOverCard = kotlinx.coroutines.flow.MutableStateFlow<Set<String>>(emptySet())
 
-    /** Package to channel of messages whose own banner may have covered the card since the app started. */
-    val bannerOverCard: kotlinx.coroutines.flow.StateFlow<Map<String, String>> = _bannerOverCard
+    /** `pkg|channel` of messages whose own banner may have covered the card since the app started. */
+    val bannerOverCard: kotlinx.coroutines.flow.StateFlow<Set<String>> = _bannerOverCard
 
     private val _cardLog = kotlinx.coroutines.flow.MutableStateFlow<List<String>>(emptyList())
 
@@ -348,11 +351,13 @@ object CapsuleMirror {
             isFreshAlert = isFreshAlert,
         )
         if (kind == CapsulePolicy.Kind.REJECT) {
+            // The live event was replaced by something that is no capsule ("Downloaded", silent): its last state is over.
+            ongoingByKey[sbn.key]?.let { if (!outlivesItsSource(it)) finishRemoval(context, sbn.key) }
             if (!sbn.isOngoing) cardNote(context, s, resolveAppLabel(context, sbn.packageName, n, sbn.user), context.getString(R.string.drop_log_off))
             skip("kind rejected ongoing=${sbn.isOngoing} importance=$importance category=${n.category}")
             return@runOnMain
         }
-        if (sbn.key in dismissedOngoing) {
+        if (kind == CapsulePolicy.Kind.ONGOING && sbn.key in dismissedOngoing) {
             skip("dismissed by user")
             return@runOnMain
         }
@@ -403,9 +408,6 @@ object CapsuleMirror {
             )
         }
 
-        val (appLogo, accent) = resolveAppLogoAndAccent(context, sbn.packageName, n, sbn.user)
-        val sourceLarge = iconToBitmap(context, n.getLargeIcon()) ?: senderPicture(context, extras)
-        val largeIcon = if (hide) appLogo else sourceLarge?.let(::roundIfOpaqueSquare) ?: appLogo
         val style = CapsuleLook.styleFor(
             isShort = kind == CapsulePolicy.Kind.SHORT && callType !in 1..3 && n.category != Notification.CATEGORY_CALL,
             category = n.category,
@@ -463,8 +465,18 @@ object CapsuleMirror {
         // The same notification is back, so the removal it was waiting for is void.
         pendingRemovals.remove(sbn.key)?.let { main.removeCallbacks(it) }
         val prev = lastHash[sbn.key]
+        if (sbn.key in dismissedOngoing) {
+            val liveAgain = itemKind == CapsulePolicy.Kind.ONGOING && stamp != CapsuleLook.Stamp.OTP
+            if (CapsulePolicy.staysDismissed(liveAgain, sameContent = prev?.hash == hash)) {
+                skip("dismissed by user")
+                return@runOnMain
+            }
+            dismissedOngoing.remove(sbn.key)
+        }
         if (prev != null && prev.hash == hash) {
             if (kind == CapsulePolicy.Kind.ONGOING || (now - prev.atMs) < SHORT_DEDUP_WINDOW_MS) {
+                // The wait for its own end was voided a few lines up.
+                ongoingByKey[sbn.key]?.let { scheduleEnd(context, it) }
                 skip("unchanged")
                 return@runOnMain
             }
@@ -483,6 +495,10 @@ object CapsuleMirror {
         } else {
             CapsuleLook.messageFrames(resolvedTitle, resolvedBody, person = isMessage)
         }
+        // Pictures only for what is really shown: decoding them for every unchanged post cost battery.
+        val (appLogo, accent) = resolveAppLogoAndAccent(context, sbn.packageName, n, sbn.user)
+        val sourceLarge = iconToBitmap(context, n.getLargeIcon()) ?: senderPicture(context, extras)
+        val largeIcon = if (hide) appLogo else sourceLarge?.let(::roundIfOpaqueSquare) ?: appLogo
         @Suppress("DEPRECATION")
         val primaryIntent = n.contentIntent ?: n.fullScreenIntent
         val item = Item(
@@ -622,6 +638,7 @@ object CapsuleMirror {
         val isShort = currentShort?.key == key || key in missed || onCard
         if (!isShort && key !in ongoingByKey && key !in dismissedOngoing && displayedKey != key) {
             lastHash.remove(key)
+            dismissedCardKeys.remove(key)
             return@runOnMain
         }
         val shownMs = when {
@@ -642,6 +659,26 @@ object CapsuleMirror {
             pendingRemovals[key] = task
             main.postDelayed(task, delayMs)
         }
+    }
+
+    /** A code stays until it expires, even after the next message of the same chat has replaced its notification. */
+    private fun outlivesItsSource(item: Item): Boolean =
+        CapsulePolicy.outlivesItsSource(item.stamp == CapsuleLook.Stamp.OTP, item.endAtMs, System.currentTimeMillis())
+
+    /** Ends a code or countdown on time. Call it again whenever its entry in [pendingRemovals] was voided. */
+    private fun scheduleEnd(context: Context, item: Item) {
+        if (item.endAtMs <= 0L) return
+        val key = item.key
+        pendingRemovals.remove(key)?.let { main.removeCallbacks(it) }
+        val task = Runnable {
+            pendingRemovals.remove(key)
+            if (ongoingByKey[key] !== item) return@Runnable
+            // A newer message of the same chat may be on screen right now; only the old code goes.
+            val newer = currentShort?.key == key || cardItem?.let { it.key == key && it !== item } == true
+            if (newer) ongoingByKey.remove(key) else finishRemoval(context, key)
+        }
+        pendingRemovals[key] = task
+        main.postDelayed(task, (item.endAtMs - System.currentTimeMillis()).coerceAtLeast(0L))
     }
 
     private fun finishRemoval(context: Context, key: String) {
@@ -914,7 +951,8 @@ object CapsuleMirror {
         val it = ongoingByKey.entries.iterator()
         while (it.hasNext()) {
             val (key, item) = it.next()
-            if (!CapsulePolicy.isAppAllowed(item.pkg, selfPkg, allApps, allowedApps, blockedApps)) {
+            // Weather, pin and timer belong to no app in the list.
+            if (item.pkg != selfPkg && !CapsulePolicy.isAppAllowed(item.pkg, selfPkg, allApps, allowedApps, blockedApps)) {
                 lastHash.remove(key)
                 it.remove()
             }
@@ -929,7 +967,7 @@ object CapsuleMirror {
             DropCard.hide()
         }
         val short = currentShort
-        if (short != null && short.key != TEST_KEY &&
+        if (short != null && short.pkg != selfPkg &&
             !CapsulePolicy.isAppAllowed(short.pkg, selfPkg, allApps, allowedApps, blockedApps)
         ) {
             cancelShortTimers()
@@ -1077,16 +1115,7 @@ object CapsuleMirror {
             ) {
                 showOnCard(context, item, s, forcedHoldMs)
             }
-            if (item.endAtMs > 0L) {
-                // The countdown ends by itself; a new post of the same source re-arms it (onPosted).
-                val endTask = Runnable {
-                    pendingRemovals.remove(item.key)
-                    if (ongoingByKey[item.key] === item) finishRemoval(context, item.key)
-                }
-                pendingRemovals.remove(item.key)?.let { main.removeCallbacks(it) }
-                pendingRemovals[item.key] = endTask
-                main.postDelayed(endTask, (item.endAtMs - System.currentTimeMillis()).coerceAtLeast(0L))
-            }
+            scheduleEnd(context, item)
             if (currentShort != null) return
             // Two live events must not take turns on the capsule; the more important one stays.
             if (topOngoing()?.key != item.key) return
@@ -1112,20 +1141,30 @@ object CapsuleMirror {
             return
         }
 
+        // This message took the place of a live event of the same source ("90%" became "Downloaded").
+        val replaced = ongoingByKey[item.key]
+        if (replaced != null) {
+            if (outlivesItsSource(replaced)) scheduleEnd(context, replaced) else ongoingByKey.remove(item.key)
+        }
+
         if (forcedHoldMs == null && !isScreenUsable(context)) {
             // Nobody is looking: wait for the unlock and leave the capsule to calls and music.
             missed.remove(item.key)
             missed[item.key] = item
             cardNote(context, s, item.app, context.getString(R.string.drop_log_locked))
             DebugLog.log("Capsule", "${Diag.id(item.key)} screen not in use, waiting=${missed.size}")
+            if (replaced != null && currentShort == null) restoreNextOrClear(context)
             return
         }
 
         // Short notification: preempts any ongoing activity or media playback immediately.
         missed.clear()
         // The card comes on top of the capsule, not instead of it; the user's own reply shows on neither.
-        if (showOnCard(context, item, s, forcedHoldMs) && cardItem !== item) return
-        if (item.cardOnly) return
+        val ownReply = showOnCard(context, item, s, forcedHoldMs) && cardItem !== item
+        if (ownReply || item.cardOnly) {
+            if (replaced != null && currentShort == null) restoreNextOrClear(context)
+            return
+        }
         cancelShortTimers()
         cancelPendingOngoing()
         currentShort = item
@@ -1190,7 +1229,13 @@ object CapsuleMirror {
         val markRead = item.actions.firstOrNull {
             it !== reply && it.remoteInputs.isNullOrEmpty() && it.semanticAction != Notification.Action.SEMANTIC_ACTION_REPLY
         }
-        val underBanner = fresh && item.couldPopBanner && item.pkg !in s.dropBannerDone
+        // Per channel: an app can bring its banner back by making a new channel, which the user never switched off.
+        val channelKey = "${item.pkg}|${item.channelId}"
+        val bannerDone = CapsulePolicy.migrateBannerDone(s.dropBannerDone, item.pkg, channelKey)
+        if (item.couldPopBanner && bannerDone != s.dropBannerDone) {
+            AppSettings.edit { copy(dropBannerDone = CapsulePolicy.migrateBannerDone(dropBannerDone, item.pkg, channelKey)) }
+        }
+        val underBanner = fresh && item.couldPopBanner && channelKey !in bannerDone
         val holdMs = forcedHoldMs ?: if (item.incomingCall) CALL_CARD_HOLD_MS else (s.capsuleSeconds.coerceIn(3, 60) * 1000L)
         val shown = DropCard.show(
             app,
@@ -1231,7 +1276,7 @@ object CapsuleMirror {
             cardItem = item
             cardShownAt = SystemClock.uptimeMillis()
             if (item.key != TEST_KEY) _postedCount.value += 1
-            if (item.couldPopBanner) _bannerOverCard.value += item.pkg to item.channelId
+            if (item.couldPopBanner) _bannerOverCard.value += channelKey
             if (fresh && item.sourcePostMs > 0L) {
                 val late = (System.currentTimeMillis() - item.sourcePostMs).coerceAtLeast(0L)
                 cardNote(context, s, item.app, context.getString(if (underBanner) R.string.drop_log_low else R.string.drop_log_shown, late))
@@ -1295,7 +1340,7 @@ object CapsuleMirror {
                 totalMs = totalMs,
                 delayMs = CapsuleLook.chipFrameMs(frames[0], 0, frames.size),
             )
-            s.capsuleRich || bannerPadMs > 0L -> scheduleFrame(
+            (s.capsuleRich && !isPowerSaving(context)) || bannerPadMs > 0L -> scheduleFrame(
                 context = context,
                 item = item,
                 frames = frames,
@@ -1325,7 +1370,7 @@ object CapsuleMirror {
             val frac = CapsuleLook.haloFraction(leftMs, totalMs)
             if (frames.size <= 1) {
                 notifyCapsule(context, item, s, leftMs, countAsNewPost = false, line = frames.firstOrNull(), frameIndex = index, haloFraction = frac)
-                if (s.capsuleRich && leftMs >= HALO_IDLE_TICK_MS + CapsuleLook.RIBBON_FRAME_MS) {
+                if (s.capsuleRich && !isPowerSaving(context) && leftMs >= HALO_IDLE_TICK_MS + CapsuleLook.RIBBON_FRAME_MS) {
                     scheduleFrame(context, item, frames, index + 1, endAt, totalMs, HALO_IDLE_TICK_MS)
                 }
                 return@Runnable
@@ -1337,6 +1382,8 @@ object CapsuleMirror {
             when {
                 safeIdx + 1 < frames.size ->
                     scheduleFrame(context, item, frames, safeIdx + 1, endAt, totalMs, stepMs)
+                // Battery saver: the words run through once and then stand still.
+                isPowerSaving(context) -> Unit
                 item.stamp == CapsuleLook.Stamp.VOICE && leftMs >= 2 * CapsuleLook.RIBBON_FRAME_MS -> {
                     val waveStart = frames.indexOfFirst { it.startsWith("ılılı ") }.coerceAtLeast(0)
                     scheduleFrame(context, item, frames, waveStart, endAt, totalMs, stepMs)
@@ -1397,6 +1444,8 @@ object CapsuleMirror {
     private fun isScreenUsable(context: Context): Boolean =
         context.getSystemService(PowerManager::class.java).isInteractive &&
             !context.getSystemService(KeyguardManager::class.java).isKeyguardLocked
+
+    private fun isPowerSaving(context: Context): Boolean = context.getSystemService(PowerManager::class.java).isPowerSaveMode
 
     private fun skip(why: String) = DebugLog.log("Skip", why)
 
@@ -1844,12 +1893,17 @@ object CapsuleMirror {
         n: Notification? = null,
         user: UserHandle? = null,
     ): String {
+        val cacheKey = "$pkg|${user?.hashCode() ?: 0}|${context.resources.configuration.locales[0]}"
+        labelCache.get(cacheKey)?.let { return it }
         val pm = context.packageManager
         val info = resolveVerifiedAppInfo(context, pkg, n, user)
         if (info != null) {
             try {
                 val label = info.loadLabel(pm).toString().trim()
-                if (label.isNotEmpty()) return label
+                if (label.isNotEmpty()) {
+                    labelCache.put(cacheKey, label)
+                    return label
+                }
             } catch (_: Exception) {
             }
         }

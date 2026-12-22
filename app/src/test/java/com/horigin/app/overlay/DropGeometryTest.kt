@@ -104,18 +104,27 @@ class DropGeometryTest {
 
     @Test
     fun showsDistinctFallingDropletBeforeSpreadingQuicklyEnoughToRead() {
-        // At ~300 ms into the animation, the shape is still a compact falling water droplet tethered to the camera.
-        val dropT = 300f / DropGeometry.ENTER_MS
+        // At a quarter of the way, whatever the chosen speed, the shape is still a compact falling water droplet tethered to the camera.
+        val dropT = 300f / 1_250f
         val drop = at(dropT)
         val dropW = drop.right - drop.left
         assertTrue("droplet should stay compact ($dropW px)", dropW <= hole.radius * 3.4f)
         assertTrue("droplet must have fallen below camera center", (drop.top + drop.bottom) / 2f > hole.cy + hole.radius)
         assertTrue("liquid neck must still tether droplet to camera", drop.neck > 2f)
 
-        // Total motion is slower than 1.1 s so the drop is clearly visible, yet readable within ~800 ms.
-        assertTrue(DropGeometry.ENTER_MS in 1_150L..1_350L)
-        val readable = at(800f / DropGeometry.ENTER_MS)
+        val readable = at(0.64f)
         assertTrue(size(readable) > 0.9f * size(at(1f)))
+    }
+
+    @Test
+    fun speedIsLimitedAndTheRestKeepsPace() {
+        assertEquals(DropGeometry.ENTER_MS, DropGeometry.enterMs(DropGeometry.ENTER_MS))
+        assertEquals(760, DropGeometry.enterMs(757))
+        assertEquals(DropGeometry.FASTEST_MS, DropGeometry.enterMs(0))
+        assertEquals(DropGeometry.SLOWEST_MS, DropGeometry.enterMs(99_999))
+        assertEquals(480L, DropGeometry.paced(480L, DropGeometry.ENTER_MS))
+        assertEquals(288L, DropGeometry.paced(480L, DropGeometry.FASTEST_MS))
+        assertEquals(720L, DropGeometry.paced(480L, DropGeometry.SLOWEST_MS))
     }
 
     @Test

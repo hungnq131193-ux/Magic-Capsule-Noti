@@ -30,6 +30,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -53,6 +54,7 @@ import com.horigin.app.core.AppSettings
 import com.horigin.app.core.SettingsData
 import com.horigin.app.overlay.DropCard
 import com.horigin.app.overlay.DropContrast
+import com.horigin.app.overlay.DropGeometry
 import com.horigin.app.overlay.HonorGlass
 import com.horigin.app.ui.common.AppPickerDialog
 import com.horigin.app.ui.common.CardDivider
@@ -61,10 +63,12 @@ import com.horigin.app.ui.common.HintText
 import com.horigin.app.ui.common.LocalDarkUi
 import com.horigin.app.ui.common.SectionCard
 import com.horigin.app.ui.common.Segments
+import com.horigin.app.ui.common.SettingSlider
 import com.horigin.app.ui.common.SettingSwitch
 import com.horigin.app.ui.common.WarningCard
 
 private const val BANNER_TEST_DELAY_MS = 3_000L
+private const val SPEED_TEST_DELAY_MS = 250L
 
 @Composable
 fun BannerScreen(settings: SettingsData, resumeTick: Int) {
@@ -169,6 +173,8 @@ fun BannerScreen(settings: SettingsData, resumeTick: Int) {
         }
     }
 
+    SpeedCard(settings, canPlay = settings.dropEnabled && allowed)
+
     SectionCard {
         CardTitle(stringResource(R.string.drop_style_card))
         Text(
@@ -248,13 +254,15 @@ fun BannerScreen(settings: SettingsData, resumeTick: Int) {
         }
 
         val pendingBanners = remember(banners, settings.dropBannerDone) {
-            banners.entries.filter { it.key !in settings.dropBannerDone }
+            banners.filter { it !in settings.dropBannerDone }
         }
         if (pendingBanners.isNotEmpty()) {
             CardDivider()
             CardTitle(stringResource(R.string.drop_banner_overlap_title, pendingBanners.size))
             HintText(stringResource(R.string.drop_banner_hint))
-            for ((pkg, channel) in pendingBanners) {
+            for (key in pendingBanners) {
+                val pkg = key.substringBefore('|')
+                val channel = key.substringAfter('|')
                 val name = remember(pkg) { CapsuleMirror.resolveAppLabel(context, pkg).ifEmpty { pkg } }
                 Row(
                     Modifier.fillMaxWidth(),
@@ -270,7 +278,7 @@ fun BannerScreen(settings: SettingsData, resumeTick: Int) {
                         },
                         modifier = Modifier.weight(1f),
                     ) { Text(stringResource(R.string.drop_banner_open, name)) }
-                    TextButton(onClick = { AppSettings.edit { copy(dropBannerDone = dropBannerDone + pkg) } }) {
+                    TextButton(onClick = { AppSettings.edit { copy(dropBannerDone = dropBannerDone + key) } }) {
                         Text(stringResource(R.string.drop_banner_done))
                     }
                 }
@@ -317,6 +325,41 @@ fun BannerScreen(settings: SettingsData, resumeTick: Int) {
             onUpdate = ::updateDropApps,
             onClose = { picking = false },
         )
+    }
+}
+
+/** Fast to slow; letting go saves the pace and plays the real card once. */
+@Composable
+private fun SpeedCard(settings: SettingsData, canPlay: Boolean) {
+    val appContext = LocalContext.current.applicationContext
+    var speed by remember(settings.dropSpeedMs) { mutableIntStateOf(settings.dropSpeedMs) }
+
+    fun apply(ms: Int) {
+        speed = ms
+        // A card that is still open would only swap its words instead of dripping in again.
+        DropCard.hide(animated = false)
+        AppSettings.edit(
+            onSaved = { if (canPlay) CapsuleMirror.sendTest(appContext, CapsuleLook.Style.MESSAGE, SPEED_TEST_DELAY_MS) },
+        ) { copy(dropSpeedMs = ms) }
+    }
+
+    SectionCard {
+        CardTitle(stringResource(R.string.drop_speed_card))
+        SettingSlider(
+            title = stringResource(R.string.drop_speed),
+            valueLabel = stringResource(R.string.drop_speed_val, speed / 1000f),
+            value = speed,
+            range = DropGeometry.FASTEST_MS..DropGeometry.SLOWEST_MS,
+            onDone = { apply(speed) },
+        ) { speed = DropGeometry.enterMs(it) }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            HintText(stringResource(R.string.drop_speed_fast))
+            HintText(stringResource(R.string.drop_speed_slow))
+        }
+        HintText(stringResource(if (canPlay) R.string.drop_speed_hint else R.string.drop_speed_hint_off))
+        if (speed != DropGeometry.ENTER_MS) {
+            TextButton(onClick = { apply(DropGeometry.ENTER_MS) }) { Text(stringResource(R.string.drop_speed_reset)) }
+        }
     }
 }
 

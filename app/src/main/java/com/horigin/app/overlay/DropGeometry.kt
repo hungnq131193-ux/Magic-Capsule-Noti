@@ -5,6 +5,7 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -35,8 +36,18 @@ data class DropFrame(
 
 /** The whole motion as a function of time, free of Android classes so it can be checked on the JVM. */
 object DropGeometry {
-    /** Lets the falling droplet show clearly out of the camera (~300 ms), yet reaches readable size by ~800 ms. */
-    const val ENTER_MS = 1_250L
+    /** Time of the way in, chosen by the user; the default is the pace of 1.0.3 (1.0.4 took 1250 ms). */
+    const val ENTER_MS = 760
+    const val FASTEST_MS = 400
+    const val SLOWEST_MS = 1_600
+    private const val SPEED_STEP_MS = 20
+
+    fun enterMs(chosen: Int): Int =
+        ((chosen.toFloat() / SPEED_STEP_MS).roundToInt() * SPEED_STEP_MS).coerceIn(FASTEST_MS, SLOWEST_MS)
+
+    /** The way out and the text keep pace with the way in, but never so slow that the card is in the way. */
+    fun paced(ms: Long, enterMs: Int): Long = (ms * enterMs / ENTER_MS).coerceIn(ms * 3 / 5, ms * 3 / 2)
+
     const val EXIT_MS = 480L
 
     /** The droplet falls out as a compact bead first, then blooms continuously before slowing down. */

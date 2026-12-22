@@ -14,6 +14,9 @@ import com.horigin.app.core.DebugLog
 import com.horigin.app.core.PermissionChecker
 import com.horigin.app.sources.NotifListener
 import com.horigin.app.ui.MainActivity
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 /** Control Center tile that turns Magic Capsule notification forwarding on and off. */
 class MasterTile : TileService() {
@@ -22,7 +25,8 @@ class MasterTile : TileService() {
         DebugLog.log("Panel", "tile visible: control panel opened, or a tile refresh was requested")
         AppSettings.init(applicationContext)
         val ready = PermissionChecker.hasNotificationAccess(this) && PermissionChecker.canPostNotifications(this)
-        render(AppSettings.state.value.capsuleEnabled && ready)
+        // Opened in a fresh process, the settings are not read yet and would show their defaults.
+        CoroutineScope(Dispatchers.Main.immediate).launch { render(AppSettings.awaitLoaded().capsuleEnabled && ready) }
     }
 
     override fun onClick() {
@@ -32,15 +36,12 @@ class MasterTile : TileService() {
             openApp()
             return
         }
-        val next = !AppSettings.state.value.capsuleEnabled
-        AppSettings.edit { copy(capsuleEnabled = next) }
-        if (next) {
-            NotifListener.ensureBound(this)
-            NotifListener.reconcileNow()
-        } else {
-            CapsuleMirror.clearAll(this)
+        CoroutineScope(Dispatchers.Main.immediate).launch {
+            val next = !AppSettings.awaitLoaded().capsuleEnabled
+            AppSettings.edit(onSaved = { if (next) NotifListener.reconcileNow() }) { copy(capsuleEnabled = next) }
+            if (next) NotifListener.ensureBound(applicationContext) else CapsuleMirror.clearAll(applicationContext)
+            render(next)
         }
-        render(next)
     }
 
     private fun render(on: Boolean) {

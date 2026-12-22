@@ -114,8 +114,9 @@ fun HomeScreen(
             R.string.capsule_ongoing_desc,
             settings.capsuleOngoingEnabled,
         ) { on ->
-            AppSettings.edit { copy(capsuleOngoingEnabled = on) }
-            if (on) NotifListener.reconcileNow() else CapsuleMirror.clearByKind(context, ongoing = true)
+            // Only after the new value is in place: reconcileNow reads it at once.
+            AppSettings.edit(onSaved = { if (on) NotifListener.reconcileNow() }) { copy(capsuleOngoingEnabled = on) }
+            if (!on) CapsuleMirror.clearByKind(context, ongoing = true)
         }
 
         CardDivider()
@@ -170,7 +171,7 @@ private fun MasterAndScopeCard(
             ),
             checked = settings.capsuleEnabled,
         ) { on ->
-            AppSettings.edit { copy(capsuleEnabled = on) }
+            AppSettings.edit(onSaved = { if (on) NotifListener.reconcileNow() }) { copy(capsuleEnabled = on) }
             MasterTile.requestUpdate(context)
             if (!on) {
                 CapsuleMirror.clearAll(context)
@@ -178,7 +179,6 @@ private fun MasterAndScopeCard(
                 openPermissions()
             } else {
                 NotifListener.ensureBound(context)
-                NotifListener.reconcileNow()
             }
         }
 

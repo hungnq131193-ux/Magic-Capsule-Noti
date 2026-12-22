@@ -2,21 +2,25 @@ package com.horigin.app.core
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.horigin.app.overlay.DropGeometry
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** Magic Capsule & app theme configuration persisted in DataStore. */
@@ -45,8 +49,6 @@ data class SettingsData(
     val capsuleSubtitles: Boolean = true,
     /** HONOR extras not yet confirmed on a phone: system clock, tinted card. */
     val capsuleExperimental: Boolean = false,
-    /** Channels whose banner 0.8.5/0.8.6 turned off (`pkg|user|channel`); given back on connect. */
-    val loweredChannels: Set<String> = emptySet(),
     /** 0 follow system, 1 light, 2 dark. */
     val theme: Int = 0,
     /** Weather capsule (Open-Meteo); off by default, the only feature besides OTA that uses the network. */
@@ -70,15 +72,21 @@ data class SettingsData(
     val dropGlass: Int = 1,
     /** Lenses of the liquid glass (dropGlass 0), see LiquidShapes: 0 dome, 1 waves, 2 rim only. */
     val dropLiquid: Int = 0,
+    /** How long the drop takes to become the card, see DropGeometry. */
+    val dropSpeedMs: Int = DropGeometry.ENTER_MS,
     /** Text contrast on the glass card: 0 auto (wallpaper + dark mode), 1 light ink, 2 dark ink. */
     val dropInkMode: Int = 0,
     /** Suppresses the glass drop banner while the screen is in landscape (games, full-screen video). */
     val dropHideLandscape: Boolean = false,
-    /** Apps whose banner the user says is off; the phone may still report it as on. */
+    /** Channels (`pkg|channel`) whose banner the user says is off; the phone may still report it as on. Up to 1.0.4: whole apps. */
     val dropBannerDone: Set<String> = emptySet(),
 )
 
-private val Context.settingsStore: DataStore<Preferences> by preferencesDataStore("settings")
+private val Context.settingsStore: DataStore<Preferences> by preferencesDataStore(
+    "settings",
+    // A damaged file (battery pulled while saving) would otherwise crash every start.
+    corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
+)
 
 object AppSettings {
     private val kCapsuleEnabled = booleanPreferencesKey("capsule_enabled_v2")
@@ -93,7 +101,6 @@ object AppSettings {
     private val kCapsuleRich = booleanPreferencesKey("capsule_rich")
     private val kCapsuleSubtitles = booleanPreferencesKey("capsule_subtitles")
     private val kCapsuleExperimental = booleanPreferencesKey("capsule_experimental")
-    private val kLoweredChannels = stringSetPreferencesKey("lowered_channels")
     private val kTheme = intPreferencesKey("theme")
     private val kWeather = booleanPreferencesKey("weather")
     private val kWeatherPlace = stringPreferencesKey("weather_place")
@@ -108,6 +115,7 @@ object AppSettings {
     private val kDropAllApps = booleanPreferencesKey("drop_card_all_apps")
     private val kDropGlass = intPreferencesKey("drop_card_glass")
     private val kDropLiquid = intPreferencesKey("drop_card_liquid_style")
+    private val kDropSpeed = intPreferencesKey("drop_card_speed_ms")
     private val kDropInkMode = intPreferencesKey("drop_card_ink")
     private val kDropHideLandscape = booleanPreferencesKey("drop_card_hide_landscape")
     private val kDropBannerDone = stringSetPreferencesKey("drop_card_banner_done")
@@ -125,10 +133,10 @@ object AppSettings {
         if (::store.isInitialized) return
         store = context.applicationContext.settingsStore
         scope.launch {
-            store.data.collect {
-                _state.value = read(it)
-                loaded.complete(Unit)
-            }
+            // Only the first read: this process is the sole writer, and a late echo of an older save would
+            // undo a switch the user has just touched.
+            _state.value = read(store.data.first())
+            loaded.complete(Unit)
         }
     }
 
@@ -169,7 +177,6 @@ object AppSettings {
             capsuleRich = p[kCapsuleRich] ?: d.capsuleRich,
             capsuleSubtitles = p[kCapsuleSubtitles] ?: d.capsuleSubtitles,
             capsuleExperimental = p[kCapsuleExperimental] ?: d.capsuleExperimental,
-            loweredChannels = p[kLoweredChannels] ?: d.loweredChannels,
             theme = (p[kTheme] ?: d.theme).coerceIn(0, 2),
             weatherEnabled = p[kWeather] ?: d.weatherEnabled,
             weatherPlace = p[kWeatherPlace] ?: d.weatherPlace,
@@ -184,6 +191,7 @@ object AppSettings {
             dropAllApps = p[kDropAllApps] ?: d.dropAllApps,
             dropGlass = (p[kDropGlass] ?: d.dropGlass).coerceIn(0, 2),
             dropLiquid = (p[kDropLiquid] ?: d.dropLiquid).coerceIn(0, 2),
+            dropSpeedMs = DropGeometry.enterMs(p[kDropSpeed] ?: d.dropSpeedMs),
             dropInkMode = (p[kDropInkMode] ?: d.dropInkMode).coerceIn(0, 2),
             dropHideLandscape = p[kDropHideLandscape] ?: d.dropHideLandscape,
             dropBannerDone = p[kDropBannerDone] ?: d.dropBannerDone,
@@ -203,7 +211,6 @@ object AppSettings {
         p[kCapsuleRich] = s.capsuleRich
         p[kCapsuleSubtitles] = s.capsuleSubtitles
         p[kCapsuleExperimental] = s.capsuleExperimental
-        p[kLoweredChannels] = s.loweredChannels
         p[kTheme] = s.theme
         p[kWeather] = s.weatherEnabled
         p[kWeatherPlace] = s.weatherPlace
@@ -218,6 +225,7 @@ object AppSettings {
         p[kDropAllApps] = s.dropAllApps
         p[kDropGlass] = s.dropGlass
         p[kDropLiquid] = s.dropLiquid
+        p[kDropSpeed] = s.dropSpeedMs
         p[kDropInkMode] = s.dropInkMode
         p[kDropHideLandscape] = s.dropHideLandscape
         p[kDropBannerDone] = s.dropBannerDone

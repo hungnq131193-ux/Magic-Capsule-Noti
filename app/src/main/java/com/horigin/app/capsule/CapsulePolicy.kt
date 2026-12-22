@@ -273,6 +273,16 @@ object CapsulePolicy {
         else -> REPOST_GRACE_MS
     }
 
+    /** A code keeps its place until it expires; a download, ride or call is over once its notification says something else. */
+    fun outlivesItsSource(isOtp: Boolean, endAtMs: Long, nowMs: Long): Boolean = isOtp && endAtMs > nowMs
+
+    /** After a swipe a live event stays away while it ticks on; a new message under the same key is shown. */
+    fun staysDismissed(liveAgain: Boolean, sameContent: Boolean): Boolean = liveAgain || sameContent
+
+    /** [done] after a notification of [channelKey] (`pkg|channel`): an app marked by 1.0.4 becomes that one channel. */
+    fun migrateBannerDone(done: Set<String>, pkg: String, channelKey: String): Set<String> =
+        if (pkg in done) done - pkg + channelKey else done
+
     /** The chat came back only because it now contains the reply the user just sent from the card. */
     fun isOwnReply(key: String, text: String, nowMs: Long, replyKey: String, reply: String, repliedMs: Long): Boolean =
         key == replyKey && nowMs - repliedMs in 0..OWN_REPLY_MS && reply.isNotEmpty() && text.trim().endsWith(reply)

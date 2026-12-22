@@ -245,11 +245,12 @@ object DropCard {
             model = first
             try {
                 wm.addView(view, params)
+                view.show(first)
             } catch (e: RuntimeException) {
+                // Also when only filling the card failed: nobody else holds this window, it would stay for good.
                 detach()
                 throw e
             }
-            view.show(first)
         }
 
         fun update(next: DropModel) {

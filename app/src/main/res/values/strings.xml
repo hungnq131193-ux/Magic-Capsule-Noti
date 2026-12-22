@@ -209,6 +209,14 @@
     <string name="drop_landscape_muted_toast">Đang bật tắt biểu ngữ khi xoay ngang</string>
     <string name="drop_need_overlay">Cần cấp quyền “Hiển thị trên ứng dụng khác” để vẽ biểu ngữ nổi.</string>
     <string name="drop_grant">Cấp quyền ngay</string>
+    <string name="drop_speed_card">Tốc độ giọt nước</string>
+    <string name="drop_speed">Thời gian rơi và bung thẻ</string>
+    <string name="drop_speed_val">%1$.2f giây</string>
+    <string name="drop_speed_fast">Nhanh</string>
+    <string name="drop_speed_slow">Chậm</string>
+    <string name="drop_speed_hint">Thả tay là biểu ngữ thử chạy ngay với tốc độ vừa chọn.</string>
+    <string name="drop_speed_hint_off">Bật biểu ngữ và cấp quyền ở trên để xem thử ngay khi thả tay.</string>
+    <string name="drop_speed_reset">Về mặc định (0,76 giây)</string>
     <string name="drop_style_card">Mặt kính &amp; Màu chữ</string>
     <string name="drop_glass">Chất liệu mặt kính</string>
     <string name="drop_glass_clear">Kính lỏng</string>

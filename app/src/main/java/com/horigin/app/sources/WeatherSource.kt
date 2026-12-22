@@ -42,15 +42,27 @@ object WeatherSource {
 
     private const val FORECAST = "https://api.open-meteo.com/v1/forecast"
     private const val AIR = "https://air-quality-api.open-meteo.com/v1/air-quality"
-    private const val AIR_REFRESH_MS = 10 * 60_000L
+    /** The source renews air quality once an hour. */
+    private const val AIR_REFRESH_MS = 30 * 60_000L
     private const val RAIN_MM = 0.2
     const val AQI_ALERT = 150
     const val UV_ALERT = 8
     private const val GEOCODING = "https://geocoding-api.open-meteo.com/v1/search"
     private const val RAIN_LIKELY = 50
 
-    /** The user asked for a 30 s refresh; Open-Meteo itself renews "current" every 15 min. */
+    /** The capsule looks again every 30 s (countdown to rain, AQI and temperature in turns). */
     const val REFRESH_MS = 30_000L
+
+    /** Open-Meteo renews "current" every 15 min, so asking every 30 s only kept the radio awake. */
+    private const val DOWNLOAD_MS = 5 * 60_000L
+    private const val RETRY_MS = 60_000L
+
+    /** Older than this and without network, the capsule shows nothing rather than the wrong weather. */
+    private const val STALE_MS = 2 * 3_600_000L
+
+    /** Whether to download now: [fetchedAt] last success, [triedAt] last attempt (0 = never), for the same place. */
+    fun isDue(now: Long, fetchedAt: Long, triedAt: Long): Boolean =
+        now - fetchedAt !in 0 until DOWNLOAD_MS && now - triedAt !in 0 until RETRY_MS
 
     private val _current = MutableStateFlow<Weather?>(null)
     val current: StateFlow<Weather?> = _current
@@ -58,6 +70,10 @@ object WeatherSource {
     @Volatile
     private var fetchedAt = 0L
 
+    @Volatile
+    private var triedAt = 0L
+
+    /** Place of the last attempt. */
     @Volatile
     private var fetchedFor = ""
 
@@ -70,6 +86,7 @@ object WeatherSource {
     fun clear() {
         _current.value = null
         fetchedAt = 0L
+        triedAt = 0L
         fetchedFor = ""
         aqi = null
         aqiAt = 0L
@@ -85,8 +102,12 @@ object WeatherSource {
     suspend fun refresh(place: String, latitude: String, longitude: String) {
         val key = "$latitude,$longitude"
         val now = System.currentTimeMillis()
-        if (key == fetchedFor && _current.value != null && now - fetchedAt < REFRESH_MS - 1_000L) return
-        if (key != fetchedFor) aqi = null
+        // Another place: nothing of the old one may stay on the capsule.
+        if (key != fetchedFor) clear()
+        fetchedFor = key
+        if (_current.value != null && now - fetchedAt !in 0 until STALE_MS) _current.value = null
+        if (!isDue(now, fetchedAt, triedAt)) return
+        triedAt = now
         if (aqi == null || now - aqiAt >= AIR_REFRESH_MS) {
             get("$AIR?latitude=$latitude&longitude=$longitude&current=us_aqi")
                 ?.optJSONObject("current")?.optDouble("us_aqi")?.takeIf { !it.isNaN() }
@@ -124,7 +145,6 @@ object WeatherSource {
                 rainAtMs = rainStart(json),
             )
             fetchedAt = now
-            fetchedFor = key
             DebugLog.log("Weather", "updated")
         } catch (e: Exception) {
             DebugLog.log("Weather", "bad response: ${e.javaClass.simpleName}")

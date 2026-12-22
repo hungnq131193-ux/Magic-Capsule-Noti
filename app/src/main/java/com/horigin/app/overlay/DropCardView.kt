@@ -142,6 +142,7 @@ class DropCardView(
     private val level = AppSettings.state.value.dropGlass.coerceIn(0, 2)
     private val liquid = level == 0
     private val liquidStyle = AppSettings.state.value.dropLiquid
+    private val speed = AppSettings.state.value.dropSpeedMs
     private var flippedInk = false
     private var lightInk = resolveLightInk()
     private val corner = 30f * density
@@ -612,7 +613,7 @@ class DropCardView(
     private fun enter() {
         if (leaving || mainAnim != null) return
         mainAnim = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = DropGeometry.ENTER_MS
+            duration = speed.toLong()
             interpolator = LinearInterpolator()
             addUpdateListener {
                 time = it.animatedValue as Float
@@ -643,11 +644,12 @@ class DropCardView(
         lens?.off()
         texts.setRenderEffect(null)
         pulse = 0f
-        exitFrom = frame
+        // Told to leave before its first frame: start from the camera instead of dripping in again.
+        exitFrom = frame ?: DropGeometry.enter(time, box(), hole, density)
         val alpha0 = content.alpha
         val shift0 = content.translationY
         mainAnim = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = DropGeometry.EXIT_MS
+            duration = DropGeometry.paced(DropGeometry.EXIT_MS, speed)
             interpolator = LinearInterpolator()
             addUpdateListener {
                 time = it.animatedValue as Float
@@ -719,7 +721,7 @@ class DropCardView(
     private fun reveal() {
         revealAnim?.cancel()
         revealAnim = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = REVEAL_MS
+            duration = DropGeometry.paced(REVEAL_MS, speed)
             interpolator = LinearInterpolator()
             addUpdateListener {
                 val p = it.animatedValue as Float

@@ -203,6 +203,7 @@ fun SettingSlider(
     valueLabel: String,
     value: Int,
     range: IntRange,
+    onDone: () -> Unit = {},
     onChange: (Int) -> Unit,
 ) {
     Column(Modifier.fillMaxWidth().padding(top = 4.dp)) {
@@ -213,6 +214,7 @@ fun SettingSlider(
         Slider(
             value = value.coerceIn(range.first, range.last).toFloat(),
             onValueChange = { onChange(it.roundToInt()) },
+            onValueChangeFinished = onDone,
             valueRange = range.first.toFloat()..range.last.toFloat(),
         )
     }

@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.os.PowerManager
 import android.os.SystemClock
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
@@ -17,6 +18,7 @@ import androidx.core.os.BundleCompat
 import com.horigin.app.capsule.CapsuleMirror
 import com.horigin.app.capsule.CapsulePolicy
 import com.horigin.app.capsule.HonorCapsule
+import com.horigin.app.capsule.IslandExtras
 import com.horigin.app.core.AppSettings
 import com.horigin.app.core.DebugLog
 import com.horigin.app.core.Diag
@@ -45,9 +47,12 @@ class NotifListener : NotificationListenerService() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
+    private val screenOn = MutableStateFlow(true)
+
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             DebugLog.log("Screen", "${intent.action?.substringAfterLast('.')} ${Diag.screen(context)}")
+            if (intent.action != Intent.ACTION_USER_PRESENT) screenOn.value = intent.action == Intent.ACTION_SCREEN_ON
             when (intent.action) {
                 Intent.ACTION_SCREEN_OFF -> CapsuleMirror.onScreenOff(context)
                 Intent.ACTION_USER_PRESENT -> CapsuleMirror.onScreenUsable(context)
@@ -62,6 +67,7 @@ class NotifListener : NotificationListenerService() {
     override fun onCreate() {
         super.onCreate()
         AppSettings.init(applicationContext)
+        screenOn.value = getSystemService(PowerManager::class.java).isInteractive
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_OFF)
             addAction(Intent.ACTION_SCREEN_ON)
@@ -86,7 +92,6 @@ class NotifListener : NotificationListenerService() {
         MasterTile.requestUpdate(applicationContext)
         scope.launch {
             AppSettings.awaitLoaded()
-            BannerGuard.restoreAll(this@NotifListener)
             HonorCapsule.capabilities().forEach { DebugLog.log("Honor", it) }
             reconcileActive(missedSinceMs = lastConnectedMs)
         }
@@ -99,7 +104,7 @@ class NotifListener : NotificationListenerService() {
         }
         scope.launch {
             AppSettings.awaitLoaded()
-            com.horigin.app.capsule.IslandExtras.restore(this@NotifListener)
+            IslandExtras.restore(this@NotifListener)
         }
     }
 
@@ -112,7 +117,8 @@ class NotifListener : NotificationListenerService() {
     private var standByJob: Job? = null
 
     /**
-     * Weather capsule: downloads every 30 s while the switch is on and the screen is lit.
+     * Weather capsule: looks every 30 s while the switch is on and the screen is lit, downloads less often
+     * (see [WeatherSource]). Nothing at all runs while the screen is off.
      * ponytail: runs only while MagicOS keeps this process unfrozen; no foreground service by design.
      */
     private fun startWeather() {
@@ -135,13 +141,12 @@ class NotifListener : NotificationListenerService() {
                         CapsuleMirror.showWeather(this@NotifListener, null)
                         return@collectLatest
                     }
-                    val power = getSystemService(android.os.PowerManager::class.java)
-                    while (true) {
-                        if (power.isInteractive) {
+                    screenOn.collectLatest { lit ->
+                        while (lit) {
                             WeatherSource.refresh(place as String, lat as String, lon as String)
                             CapsuleMirror.showWeather(this@NotifListener, WeatherSource.current.value)
+                            delay(WeatherSource.REFRESH_MS)
                         }
-                        delay(WeatherSource.REFRESH_MS)
                     }
                 }
         }
@@ -256,6 +261,8 @@ class NotifListener : NotificationListenerService() {
                 listener.scope.launch {
                     AppSettings.awaitLoaded()
                     listener.reconcileActive()
+                    // Switching off cleared the pin and the timer too.
+                    IslandExtras.restore(listener)
                 }
             }
         }

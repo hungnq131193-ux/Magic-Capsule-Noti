@@ -285,9 +285,9 @@ class CapsuleLookTest {
 
     @Test
     fun weatherAlertsTakeTurnsWithTheTemperature() {
-        val step = com.horigin.app.sources.WeatherSource.REFRESH_MS
-        assertEquals(0, CapsuleMirror.weatherTurn(5 * step, 1))
-        assertEquals(setOf(0, 1), (0 until 4).map { CapsuleMirror.weatherTurn(it * step, 2) }.toSet())
-        assertEquals(listOf(0, 1, 2, 0), (0 until 4).map { CapsuleMirror.weatherTurn(it * step, 3) })
+        val step = 30_000L
+        assertEquals(0, CapsuleLook.weatherTurn(5 * step, 1, step))
+        assertEquals(listOf(0, 1, 0, 1), (0 until 4).map { CapsuleLook.weatherTurn(it * step, 2, step) })
+        assertEquals(listOf(0, 1, 2, 0), (0 until 4).map { CapsuleLook.weatherTurn(it * step, 3, step) })
     }
 }

@@ -640,7 +640,7 @@ object CapsuleMirror {
         val (emoji, chip, head) = if (rainAt > 0L) {
             Triple("🌧️", null, context.getString(R.string.weather_rain_soon))
         } else {
-            turns[weatherTurn(nowMs, turns.size)]
+            turns[CapsuleLook.weatherTurn(nowMs, turns.size, WeatherSource.REFRESH_MS)]
         }
         val details = listOfNotNull(
             context.getString(R.string.weather_feels, w.feelsC),
@@ -652,10 +652,6 @@ object CapsuleMirror {
         val title = listOfNotNull(head, "${w.tempC}°C $label", w.place).joinToString(" · ")
         showStatus(context, WEATHER_KEY, emoji, title, details, chip, countdownTo = rainAt)
     }
-
-    /** Which of [count] weather lines is on the chip now; changes every refresh. */
-    internal fun weatherTurn(nowMs: Long, count: Int): Int =
-        if (count <= 1) 0 else ((nowMs / WeatherSource.REFRESH_MS) % count).toInt()
 
     /**
      * A live item of this app itself (weather, pin, timer): waits behind messages and comes back after them.

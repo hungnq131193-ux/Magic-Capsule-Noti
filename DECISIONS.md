@@ -628,3 +628,4 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
 - Luôn kính sáng, chữ đậm, không theo giao diện tối. Màu pha từ `getWallpaperColors`; không blur nền thật (không có API công khai an toàn).
 - Biểu ngữ của máy đè lên thẻ: app không chặn được mà không mất thông báo gốc. Tùy chỉnh liệt kê đúng app vừa đè thẻ, mở thẳng kênh, có nút "Đã tắt" vì MagicOS có thể vẫn báo mức HIGH.
 - Bàn với Antigravity: `~/.horigin/consult/claude-1.0.2-test3.md` và `antigravity-1.0.2-test3.md`.
+- Kiểm chứng: 46 test PASS, lint 0 lỗi, ALL PASS (`Magic-Capsule-Noti-v1.0.2-test3.apk`, vc120, SHA-256 `8753f131…750010e4`). Đã dựng ảnh từng khung trên JVM (nền tối, nền trắng). Telegram: APK 3495. Chưa đẩy GitHub.

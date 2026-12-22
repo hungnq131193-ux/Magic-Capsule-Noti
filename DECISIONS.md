@@ -583,3 +583,8 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
 - Vòng lặp nằm trong `NotifListener` (chỉ khi màn hình sáng); dừng khi MagicOS đóng băng app, không dùng FGS.
 - Cổng mạng trong `verify_apk.sh` cho phép thêm `WeatherSource.kt`.
 - Kiểm chứng: 38 test PASS, lint, ALL PASS (`Magic-Capsule-Noti-v1.0.1-test2.apk`, SHA-256 `eb064ccb…affc2421`). Telegram: báo cáo 3483, APK 3484. Chưa đẩy GitHub.
+
+## 2026-12-22 — 1.0.1 test3 (thẻ gọn trong thanh thông báo)
+- Người dùng muốn viên nang không hiện trong thanh thông báo. Không làm được: chip Live Update sinh từ chính thông báo; muốn biết lúc kéo thanh xuống chỉ có Trợ năng, người dùng từ chối ("Dùng trợ năng thì thôi đi") → R1 giữ nguyên, bản ShadeWatcher đã bỏ, không gửi.
+- Thay bằng thẻ gọn: bỏ `setLargeIcon`, bỏ BigTextStyle (gỡ tính năng 3 của test1), `setShowWhen` chỉ khi đếm ngược/đồng hồ. Giữ nút Trả lời/Đã đọc.
+- Kiểm chứng: 38 test PASS, lint, ALL PASS (`Magic-Capsule-Noti-v1.0.1-test3.apk`, SHA-256 `50ce8f51…aa87edc8`). Telegram: báo cáo 3485, APK 3486. Chưa đẩy GitHub.

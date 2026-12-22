@@ -29,6 +29,11 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
@@ -82,6 +87,38 @@ class NotifListener : NotificationListenerService() {
             BannerGuard.restoreAll(this@NotifListener)
             HonorCapsule.capabilities().forEach { DebugLog.log("Honor", it) }
             reconcileActive(missedSinceMs = lastConnectedMs)
+        }
+        startWeather()
+    }
+
+    private var weatherJob: Job? = null
+
+    /**
+     * Weather capsule: downloads every 30 s while the switch is on and the screen is lit.
+     * ponytail: runs only while MagicOS keeps this process unfrozen; no foreground service by design.
+     */
+    private fun startWeather() {
+        weatherJob?.cancel()
+        weatherJob = scope.launch {
+            AppSettings.awaitLoaded()
+            AppSettings.state
+                .map { s -> listOf(s.weatherEnabled && s.weatherLat.isNotEmpty(), s.weatherPlace, s.weatherLat, s.weatherLon) }
+                .distinctUntilChanged()
+                .collectLatest { (on, place, lat, lon) ->
+                    if (on != true) {
+                        WeatherSource.clear()
+                        CapsuleMirror.showWeather(this@NotifListener, null)
+                        return@collectLatest
+                    }
+                    val power = getSystemService(android.os.PowerManager::class.java)
+                    while (true) {
+                        if (power.isInteractive) {
+                            WeatherSource.refresh(place as String, lat as String, lon as String)
+                            CapsuleMirror.showWeather(this@NotifListener, WeatherSource.current.value)
+                        }
+                        delay(WeatherSource.REFRESH_MS)
+                    }
+                }
         }
     }
 

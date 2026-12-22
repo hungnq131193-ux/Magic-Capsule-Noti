@@ -43,6 +43,7 @@ import com.horigin.app.core.Diag
 import com.horigin.app.core.PermissionChecker
 import com.horigin.app.core.SettingsData
 import com.horigin.app.sources.NotifListener
+import com.horigin.app.sources.WeatherSource
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -88,6 +89,7 @@ object CapsuleMirror {
     private const val HALO_IDLE_TICK_MS = 1_800L
     const val ICON_PX = 192
     private const val SUMMARY_KEY = "horigin:missed"
+    private const val WEATHER_KEY = "horigin:weather"
 
     /** Messages that arrive while the screen is off or locked wait this long at most. */
     private const val UNSEEN_TTL_MS = 10 * 60_000L
@@ -583,8 +585,55 @@ object CapsuleMirror {
         restoreNextOrClear(context)
     }
 
+    /**
+     * Weather as the lowest live event: any message, call or countdown goes in front of it.
+     * Null takes it away. Unchanged weather is not re-posted.
+     */
+    fun showWeather(context: Context, w: WeatherSource.Weather?) = runOnMain {
+        if (w == null) {
+            if (ongoingByKey.remove(WEATHER_KEY) != null && currentShort == null) restoreNextOrClear(context)
+            return@runOnMain
+        }
+        val s = AppSettings.state.value
+        if (!s.capsuleEnabled || WEATHER_KEY in dismissedOngoing) return@runOnMain
+        val label = context.getString(WeatherSource.label(w.code))
+        val details = listOfNotNull(
+            context.getString(R.string.weather_feels, w.feelsC),
+            w.rainInHours?.let { context.getString(R.string.weather_rain_warning, maxOf(it, 1), w.rainProbability) }
+                ?: context.getString(R.string.weather_humidity, w.humidity),
+            context.getString(R.string.weather_wind, w.windKmh),
+        ).joinToString(" • ")
+        val title = "${w.tempC}°C $label · ${w.place}"
+        val prev = ongoingByKey[WEATHER_KEY]
+        if (prev != null && prev.title == title && prev.text == details) return@runOnMain
+        val icon = emojiBitmap(WeatherSource.emoji(w))
+        presentItem(
+            context,
+            Item(
+                key = WEATHER_KEY, pkg = context.packageName, app = w.place, title = title, text = details,
+                appLogo = icon, largeIcon = icon, contentIntent = null, kind = CapsulePolicy.Kind.ONGOING,
+                progress = 0, progressMax = 0, indeterminate = false, hasChronometer = false, countDown = false,
+                whenMs = 0L, couldPopBanner = false, style = CapsuleLook.Style.PLAIN, art = icon,
+                chips = listOf("${w.tempC}° $label"),
+            ),
+            s,
+        )
+    }
+
+    private fun emojiBitmap(emoji: String): Bitmap =
+        Bitmap.createBitmap(ICON_PX, ICON_PX, Bitmap.Config.ARGB_8888).also { bmp ->
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                textSize = ICON_PX * 0.78f
+                textAlign = Paint.Align.CENTER
+            }
+            val fm = paint.fontMetrics
+            Canvas(bmp).drawText(emoji, ICON_PX / 2f, ICON_PX / 2f - (fm.ascent + fm.descent) / 2f, paint)
+        }
+
     /** Screen is on and unlocked: show what arrived meanwhile, for its full time. */
     fun onScreenUsable(context: Context) = runOnMain {
+        // A swiped-away weather capsule comes back with the next unlock.
+        dismissedOngoing.remove(WEATHER_KEY)
         if (missed.isEmpty()) return@runOnMain
         val oldest = System.currentTimeMillis() - UNSEEN_TTL_MS
         val items = missed.values.filter { it.postedAtMs >= oldest }
@@ -942,7 +991,7 @@ object CapsuleMirror {
                     CapsuleLook.Style.CALL -> 4
                     CapsuleLook.Style.NAVIGATION -> 3
                     CapsuleLook.Style.TIMER -> 2
-                    else -> 1
+                    else -> if (it.key == WEATHER_KEY) 0 else 1
                 }
             }
         }
@@ -1064,6 +1113,8 @@ object CapsuleMirror {
             // No short text: with a future `when` the system writes "4 phút" itself and counts down.
             val chip = if (eta != null) {
                 null
+            } else if (item.key == WEATHER_KEY) {
+                item.chips.firstOrNull()
             } else if (!line.isNullOrBlank()) {
                 line
             } else {

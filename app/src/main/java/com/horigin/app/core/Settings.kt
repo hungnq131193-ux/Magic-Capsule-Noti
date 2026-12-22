@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -47,6 +48,11 @@ data class SettingsData(
     val loweredChannels: Set<String> = emptySet(),
     /** 0 follow system, 1 light, 2 dark. */
     val theme: Int = 0,
+    /** Weather capsule (Open-Meteo); off by default, the only feature besides OTA that uses the network. */
+    val weatherEnabled: Boolean = false,
+    val weatherPlace: String = "",
+    val weatherLat: String = "",
+    val weatherLon: String = "",
 )
 
 private val Context.settingsStore: DataStore<Preferences> by preferencesDataStore("settings")
@@ -66,6 +72,10 @@ object AppSettings {
     private val kCapsuleExperimental = booleanPreferencesKey("capsule_experimental")
     private val kLoweredChannels = stringSetPreferencesKey("lowered_channels")
     private val kTheme = intPreferencesKey("theme")
+    private val kWeather = booleanPreferencesKey("weather")
+    private val kWeatherPlace = stringPreferencesKey("weather_place")
+    private val kWeatherLat = stringPreferencesKey("weather_lat")
+    private val kWeatherLon = stringPreferencesKey("weather_lon")
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
     private lateinit var store: DataStore<Preferences>
@@ -126,6 +136,10 @@ object AppSettings {
             capsuleExperimental = p[kCapsuleExperimental] ?: d.capsuleExperimental,
             loweredChannels = p[kLoweredChannels] ?: d.loweredChannels,
             theme = (p[kTheme] ?: d.theme).coerceIn(0, 2),
+            weatherEnabled = p[kWeather] ?: d.weatherEnabled,
+            weatherPlace = p[kWeatherPlace] ?: d.weatherPlace,
+            weatherLat = p[kWeatherLat] ?: d.weatherLat,
+            weatherLon = p[kWeatherLon] ?: d.weatherLon,
         )
     }
 
@@ -144,5 +158,9 @@ object AppSettings {
         p[kCapsuleExperimental] = s.capsuleExperimental
         p[kLoweredChannels] = s.loweredChannels
         p[kTheme] = s.theme
+        p[kWeather] = s.weatherEnabled
+        p[kWeatherPlace] = s.weatherPlace
+        p[kWeatherLat] = s.weatherLat
+        p[kWeatherLon] = s.weatherLon
     }
 }

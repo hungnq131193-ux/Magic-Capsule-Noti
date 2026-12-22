@@ -35,6 +35,17 @@ import com.horigin.app.ui.common.SectionCard
 import com.horigin.app.ui.common.Segments
 import com.horigin.app.ui.common.SettingSlider
 import com.horigin.app.ui.common.SettingSwitch
+import com.horigin.app.sources.WeatherSource
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 
 private const val TEST_DELAY_MS = 3_000L
 
@@ -48,6 +59,7 @@ private val testStyles = listOf(
 fun SettingsScreen(settings: SettingsData, listenerConnected: Boolean, resumeTick: Int) {
     LookCard(settings)
     MessageCard(settings)
+    WeatherCard(settings)
     MechanismCard(listenerConnected, resumeTick)
     SectionCard {
         CardTitle(stringResource(R.string.app_theme))
@@ -58,6 +70,101 @@ fun SettingsScreen(settings: SettingsData, listenerConnected: Boolean, resumeTic
         ) { AppSettings.edit { copy(theme = it) } }
     }
     AboutCard()
+}
+
+@Composable
+private fun WeatherCard(settings: SettingsData) {
+    var picking by remember { mutableStateOf(false) }
+    SectionCard {
+        SettingSwitch(
+            title = stringResource(R.string.feat_weather),
+            description = stringResource(R.string.feat_weather_desc),
+            checked = settings.weatherEnabled,
+        ) { on ->
+            AppSettings.edit { copy(weatherEnabled = on) }
+            if (on && settings.weatherLat.isEmpty()) picking = true
+        }
+        Row {
+            Text(
+                stringResource(
+                    R.string.feat_weather_place,
+                    settings.weatherPlace.ifEmpty { stringResource(R.string.feat_weather_place_none) },
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f).padding(top = 12.dp),
+            )
+            TextButton(onClick = { picking = true }) { Text(stringResource(R.string.feat_weather_choose)) }
+        }
+    }
+    if (picking) {
+        PlacePickerDialog(
+            onPick = { place ->
+                AppSettings.edit {
+                    copy(
+                        weatherEnabled = true,
+                        weatherPlace = place.name,
+                        weatherLat = "%.4f".format(java.util.Locale.US, place.latitude),
+                        weatherLon = "%.4f".format(java.util.Locale.US, place.longitude),
+                    )
+                }
+                picking = false
+            },
+            onClose = { picking = false },
+        )
+    }
+}
+
+/** Searches a place by name (Open-Meteo geocoding) so no location permission is needed. */
+@Composable
+private fun PlacePickerDialog(onPick: (WeatherSource.Place) -> Unit, onClose: () -> Unit) {
+    var query by remember { mutableStateOf("") }
+    var results by remember { mutableStateOf<List<WeatherSource.Place>?>(null) }
+    var searching by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(stringResource(R.string.feat_weather_choose)) },
+        confirmButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.weather_cancel)) } },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.weather_search_hint)) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                TextButton(
+                    enabled = query.isNotBlank() && !searching,
+                    onClick = {
+                        searching = true
+                        scope.launch {
+                            results = WeatherSource.search(query)
+                            searching = false
+                        }
+                    },
+                ) { Text(stringResource(if (searching) R.string.weather_searching else R.string.weather_search)) }
+                val list = results
+                if (list != null && list.isEmpty()) {
+                    Text(stringResource(R.string.weather_no_result), style = MaterialTheme.typography.bodySmall)
+                }
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    for (place in list.orEmpty()) {
+                        Column(Modifier.fillMaxWidth().clickable { onPick(place) }.padding(vertical = 8.dp)) {
+                            Text(place.name, style = MaterialTheme.typography.bodyLarge)
+                            if (place.detail.isNotEmpty()) {
+                                Text(
+                                    place.detail,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+    )
 }
 
 @Composable

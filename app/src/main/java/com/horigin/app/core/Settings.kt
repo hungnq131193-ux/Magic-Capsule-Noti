@@ -59,6 +59,9 @@ data class SettingsData(
     /** Running timer: end time (wall clock, 0 = none) and what it is for. */
     val timerEndMs: Long = 0L,
     val timerLabel: String = "",
+    /** Messages of [dropApps] drip out of the camera as a glass card (needs "display over other apps"). */
+    val dropEnabled: Boolean = false,
+    val dropApps: Set<String> = emptySet(),
 )
 
 private val Context.settingsStore: DataStore<Preferences> by preferencesDataStore("settings")
@@ -85,6 +88,8 @@ object AppSettings {
     private val kPinnedNote = stringPreferencesKey("pinned_note")
     private val kTimerEnd = longPreferencesKey("timer_end")
     private val kTimerLabel = stringPreferencesKey("timer_label")
+    private val kDrop = booleanPreferencesKey("drop_card")
+    private val kDropApps = stringSetPreferencesKey("drop_card_apps")
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
     private lateinit var store: DataStore<Preferences>
@@ -152,6 +157,8 @@ object AppSettings {
             pinnedNote = p[kPinnedNote] ?: d.pinnedNote,
             timerEndMs = p[kTimerEnd] ?: d.timerEndMs,
             timerLabel = p[kTimerLabel] ?: d.timerLabel,
+            dropEnabled = p[kDrop] ?: d.dropEnabled,
+            dropApps = p[kDropApps] ?: d.dropApps,
         )
     }
 
@@ -177,5 +184,7 @@ object AppSettings {
         p[kPinnedNote] = s.pinnedNote
         p[kTimerEnd] = s.timerEndMs
         p[kTimerLabel] = s.timerLabel
+        p[kDrop] = s.dropEnabled
+        p[kDropApps] = s.dropApps
     }
 }

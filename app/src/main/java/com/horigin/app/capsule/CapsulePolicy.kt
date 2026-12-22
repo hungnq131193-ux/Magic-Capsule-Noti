@@ -217,6 +217,16 @@ object CapsulePolicy {
         else -> REPOST_GRACE_MS
     }
 
+    /** The chat came back only because it now contains the reply the user just sent from the card. */
+    fun isOwnReply(key: String, text: String, nowMs: Long, replyKey: String, reply: String, repliedMs: Long): Boolean =
+        key == replyKey && nowMs - repliedMs in 0..OWN_REPLY_MS && reply.isNotEmpty() && text.trim().endsWith(reply)
+
+    private const val OWN_REPLY_MS = 10_000L
+
+    /** Drop card: only messages of the apps the user picked, plus the try-out button. */
+    fun goesOnCard(enabled: Boolean, isMessage: Boolean, isTest: Boolean, pkg: String, apps: Set<String>): Boolean =
+        enabled && isMessage && (isTest || pkg in apps)
+
     /** True for a message that arrived while the listener was disconnected and is still recent. */
     fun shouldReplayShort(nowMs: Long, postedMs: Long, lastConnectedMs: Long): Boolean =
         nowMs - postedMs in 0..REPLAY_WINDOW_MS && postedMs > lastConnectedMs

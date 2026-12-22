@@ -605,3 +605,10 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
 
 ## 2026-12-22 — 1.0.1 lên GitHub
 - Người dùng duyệt test5 ("Ok r"). Đẩy `main` (e7771d2..8449eb2); CI run 50968419630 xanh, release `v1.0.1` có `Magic-Capsule-Noti-v1.0.1.apk` (OTA).
+
+## 2026-12-22 — 1.0.2 test1 (Thẻ giọt nước)
+- Người dùng gửi video hiệu ứng "Eflo" và duyệt bản thử ("Làm thử bản 1.0.2") → cho phép lại `SYSTEM_ALERT_WINDOW`, chỉ cho `overlay/`. Vẫn không Trợ năng, không FGS, nên không có hiệu ứng cong màn hình.
+- `overlay/DropGeometry` (thuần Kotlin), `DropCardView` (View thường, không Compose: tránh lỗi liệt nút từng gặp), `DropCard` (cửa sổ; kính mờ là một Dialog riêng nằm dưới, chỉ đặt lại khi thẻ đứng yên).
+- Mặc định tắt; chỉ tin nhắn của app được chọn (`dropApps`). OTP, giao hàng, thời tiết, hẹn giờ ở lại viên nang. Lỗi cửa sổ, thiếu quyền hoặc đang gõ trả lời → tin hiện trên viên nang như cũ.
+- Biểu ngữ của máy nằm trên lớp phủ: người dùng tự tắt Biểu ngữ từng app, có nút mở thẳng cài đặt.
+- Chưa chạy trên máy nào (người dùng không muốn thử máy ảo): độ mờ kính, bàn phím khi trả lời, độ mượt.

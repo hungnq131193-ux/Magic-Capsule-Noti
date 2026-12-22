@@ -42,6 +42,8 @@ import com.horigin.app.core.DebugLog
 import com.horigin.app.core.Diag
 import com.horigin.app.core.PermissionChecker
 import com.horigin.app.core.SettingsData
+import com.horigin.app.overlay.DropCard
+import com.horigin.app.overlay.DropModel
 import com.horigin.app.sources.NotifListener
 import com.horigin.app.sources.WeatherSource
 import java.text.SimpleDateFormat
@@ -78,6 +80,7 @@ object CapsuleMirror {
     private val OLD_CHANNELS = listOf("capsule_mirror", "capsule_media_player", "island_service")
     private const val GROUP_KEY = "horigin.capsule.primary"
     private const val CAPSULE_NOTIFICATION_ID = 0x484F5247
+    private const val CARD_REQUEST = CAPSULE_NOTIFICATION_ID + 1
     private const val TEST_KEY = "horigin:capsule_test"
     private const val TEST_HOLD_MS = 15_000L
     private const val CHECK_DELAY_MS = 800L
@@ -199,6 +202,13 @@ object CapsuleMirror {
 
     /** Currently flashing short notification (preempts ongoing & media until its hold timer ends). */
     private var currentShort: Item? = null
+
+    /** Message on the drop card. It lives beside the capsule, which keeps weather, timers and codes. */
+    private var cardItem: Item? = null
+    private var cardShownAt = 0L
+
+    /** Source key, text and time of the last reply: apps post the chat again with that reply in it. */
+    private var lastReply: Triple<String, String, Long>? = null
 
     /** Key currently rendered inside `CAPSULE_NOTIFICATION_ID`, or null when idle. */
     private var displayedKey: String? = null
@@ -529,12 +539,17 @@ object CapsuleMirror {
             return@runOnMain
         }
         val key = sbn.key
-        val isShort = currentShort?.key == key || key in missed
+        val onCard = cardItem?.key == key
+        val isShort = currentShort?.key == key || key in missed || onCard
         if (!isShort && key !in ongoingByKey && key !in dismissedOngoing && displayedKey != key) {
             lastHash.remove(key)
             return@runOnMain
         }
-        val shownMs = if (currentShort?.key == key) SystemClock.uptimeMillis() - shortShownAt else Long.MAX_VALUE / 2
+        val shownMs = when {
+            onCard -> SystemClock.uptimeMillis() - cardShownAt
+            currentShort?.key == key -> SystemClock.uptimeMillis() - shortShownAt
+            else -> Long.MAX_VALUE / 2
+        }
         val delayMs = CapsulePolicy.removalDelayMs(reason, shownMs, isShort)
         DebugLog.log("Capsule", "${Diag.id(key)} source removed reason=$reason wait=${delayMs}ms")
         pendingRemovals.remove(key)?.let { main.removeCallbacks(it) }
@@ -554,6 +569,8 @@ object CapsuleMirror {
         lastHash.remove(key)
         missed.remove(key)
         dismissedOngoing.remove(key)
+        // A half-written reply outlives its notification.
+        if (cardItem?.key == key && !DropCard.typing) DropCard.hide()
         val removedOngoing = ongoingByKey.remove(key) != null
         if (currentShort?.key == key) {
             cancelShortTimers()
@@ -590,6 +607,7 @@ object CapsuleMirror {
     /** Re-renders the active capsule immediately when visual preferences change. */
     fun onLookChanged(context: Context) = runOnMain {
         val s = AppSettings.state.value
+        if (!s.capsuleEnabled || !s.dropEnabled) DropCard.hide()
         if (!s.capsuleEnabled) {
             context.getSystemService(NotificationManager::class.java).cancel(CAPSULE_NOTIFICATION_ID)
             return@runOnMain
@@ -606,6 +624,11 @@ object CapsuleMirror {
 
     /** Screen went off: keep an unread message for later instead of letting its time run out. */
     fun onScreenOff(context: Context) = runOnMain {
+        cardItem?.let { card ->
+            val unread = SystemClock.uptimeMillis() - cardShownAt < READ_ENOUGH_MS
+            if (unread && card.key != TEST_KEY && card.key != SUMMARY_KEY) missed[card.key] = card
+            DropCard.hide(animated = false)
+        }
         val item = currentShort ?: return@runOnMain
         if (item.key == TEST_KEY || item.key == BRIEF_KEY) return@runOnMain
         val shownMs = SystemClock.uptimeMillis() - shortShownAt
@@ -746,6 +769,13 @@ object CapsuleMirror {
         cancelShortTimers()
         cancelPendingOngoing()
         val item = if (items.size == 1) items[0] else summaryOf(context, items)
+        if (showOnCard(context, item, s, forcedHoldMs = null)) {
+            if (currentShort != null) {
+                currentShort = null
+                restoreNextOrClear(context)
+            }
+            return@runOnMain
+        }
         currentShort = item
         postShort(context, item, s, forcedHoldMs = null, replay = true)
         DebugLog.log("Capsule", "replayed ${items.size} after unlock")
@@ -778,6 +808,7 @@ object CapsuleMirror {
 
     /** Removes every capsule posted by this app (used when Magic Capsule is switched off). */
     fun clearAll(context: Context) = runOnMain {
+        DropCard.hide()
         cancelShortTimers()
         currentShort = null
         missed.clear()
@@ -810,6 +841,12 @@ object CapsuleMirror {
             }
         }
         missed.values.removeAll { !CapsulePolicy.isAppAllowed(it.pkg, selfPkg, allApps, allowedApps, blockedApps) }
+        val card = cardItem
+        if (card != null && card.key != TEST_KEY &&
+            !CapsulePolicy.isAppAllowed(card.pkg, selfPkg, allApps, allowedApps, blockedApps)
+        ) {
+            DropCard.hide()
+        }
         val short = currentShort
         if (short != null && short.key != TEST_KEY &&
             !CapsulePolicy.isAppAllowed(short.pkg, selfPkg, allApps, allowedApps, blockedApps)
@@ -834,6 +871,7 @@ object CapsuleMirror {
             ongoingByKey.clear()
         }
         if (short) {
+            DropCard.hide()
             currentShort?.let { lastHash.remove(it.key) }
             cancelShortTimers()
             currentShort = null
@@ -859,7 +897,8 @@ object CapsuleMirror {
         val (title, text) = when (style) {
             CapsuleLook.Style.CALL -> R.string.capsule_test_call_title to R.string.capsule_test_call_text
             CapsuleLook.Style.PROGRESS -> R.string.capsule_test_progress_title to R.string.capsule_test_progress_text
-            else -> R.string.capsule_test_title to R.string.capsule_test_text
+            else -> R.string.capsule_test_title to
+                if (AppSettings.state.value.dropEnabled) R.string.drop_test_text else R.string.capsule_test_text
         }
         val progress = if (style == CapsuleLook.Style.PROGRESS) 64 else 0
         val isCall = style == CapsuleLook.Style.CALL
@@ -883,8 +922,22 @@ object CapsuleMirror {
             style = style,
             accent = accent,
             art = drawArt(style, logo, null, accent, progress, 100, false),
+            actions = if (style == CapsuleLook.Style.MESSAGE && AppSettings.state.value.dropEnabled) listOf(sampleReply(context)) else emptyList(),
         )
         presentItem(context, item, AppSettings.state.value, forcedHoldMs = TEST_HOLD_MS)
+    }
+
+    /** Reply button of the try-out card; its intent stays inside this app and nothing listens to it. */
+    private fun sampleReply(context: Context): Notification.Action {
+        val intent = PendingIntent.getBroadcast(
+            context,
+            CARD_REQUEST,
+            Intent("com.horigin.app.SAMPLE_REPLY").setPackage(context.packageName),
+            PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        return Notification.Action.Builder(null as Icon?, context.getString(R.string.drop_reply), intent)
+            .addRemoteInput(android.app.RemoteInput.Builder("reply").build())
+            .build()
     }
 
     private fun presentItem(
@@ -940,6 +993,15 @@ object CapsuleMirror {
 
         // Short notification: preempts any ongoing activity or media playback immediately.
         missed.clear()
+        if (showOnCard(context, item, s, forcedHoldMs)) {
+            // An older message may still be on the capsule; give it back to the live events.
+            if (currentShort != null) {
+                cancelShortTimers()
+                currentShort = null
+                restoreNextOrClear(context)
+            }
+            return
+        }
         cancelShortTimers()
         cancelPendingOngoing()
         currentShort = item
@@ -956,6 +1018,67 @@ object CapsuleMirror {
         } else {
             postShort(context, item, s, forcedHoldMs)
         }
+    }
+
+    /**
+     * Puts a message of a chosen app on the drop card. False = not a card message, no permission, someone
+     * is typing a reply, or the window failed; the capsule then shows it as before.
+     */
+    private fun showOnCard(context: Context, item: Item, s: SettingsData, forcedHoldMs: Long?): Boolean {
+        if (!CapsulePolicy.goesOnCard(
+                enabled = s.dropEnabled,
+                isMessage = item.style == CapsuleLook.Style.MESSAGE && item.stamp != CapsuleLook.Stamp.OTP &&
+                    item.stamp != CapsuleLook.Stamp.DELIVERY,
+                isTest = item.key == TEST_KEY,
+                pkg = item.pkg,
+                apps = s.dropApps,
+            )
+        ) {
+            return false
+        }
+        val now = SystemClock.uptimeMillis()
+        val own = lastReply
+        if (own != null && CapsulePolicy.isOwnReply(item.key, item.text, now, own.first, own.second, own.third)) return true
+        val app = context.applicationContext
+        val tap = PendingIntent.getActivity(
+            app,
+            CARD_REQUEST,
+            openAppIntent(app, item.pkg, item.contentIntent),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val reply = item.actions.firstOrNull { a -> a.remoteInputs.orEmpty().any { it.allowFreeFormInput } }
+        val markRead = item.actions.firstOrNull {
+            it !== reply && it.remoteInputs.isNullOrEmpty() && it.semanticAction != Notification.Action.SEMANTIC_ACTION_REPLY
+        }
+        val shown = DropCard.show(
+            app,
+            DropModel(
+                app = item.app,
+                title = item.title,
+                text = item.text,
+                picture = item.largeIcon,
+                badge = item.appLogo.takeIf { it !== item.largeIcon },
+                reply = reply,
+                markRead = markRead,
+                holdMs = forcedHoldMs ?: (s.capsuleSeconds.coerceIn(3, 60) * 1000L),
+                onReplied = { lastReply = Triple(item.key, it, SystemClock.uptimeMillis()) },
+                onOpen = { DropCard.sendFrom(app, tap, null) },
+                onGone = {
+                    if (cardItem === item) {
+                        cardItem = null
+                        lastHash.remove(item.key)
+                    }
+                },
+            ),
+            s.theme,
+        )
+        if (shown) {
+            cardItem = item
+            cardShownAt = SystemClock.uptimeMillis()
+            if (item.key != TEST_KEY) _postedCount.value += 1
+            DebugLog.log("Drop", "${Diag.id(item.key)} shown mayBanner=${item.couldPopBanner}")
+        }
+        return shown
     }
 
     private fun postShort(

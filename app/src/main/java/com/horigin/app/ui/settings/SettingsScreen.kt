@@ -1,6 +1,10 @@
 package com.horigin.app.ui.settings
 
 import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -30,6 +34,8 @@ import com.horigin.app.capsule.LiveUpdate
 import com.horigin.app.core.AppSettings
 import com.horigin.app.core.OtaUpdater
 import com.horigin.app.core.SettingsData
+import com.horigin.app.overlay.DropCard
+import com.horigin.app.ui.common.AppPickerDialog
 import com.horigin.app.ui.common.CardTitle
 import com.horigin.app.ui.common.SectionCard
 import com.horigin.app.ui.common.Segments
@@ -58,6 +64,7 @@ private val testStyles = listOf(
 @Composable
 fun SettingsScreen(settings: SettingsData, listenerConnected: Boolean, resumeTick: Int) {
     ExtrasCard(settings)
+    DropCardSettings(settings, resumeTick)
     LookCard(settings)
     MessageCard(settings)
     WeatherCard(settings)
@@ -71,6 +78,77 @@ fun SettingsScreen(settings: SettingsData, listenerConnected: Boolean, resumeTic
         ) { AppSettings.edit { copy(theme = it) } }
     }
     AboutCard()
+}
+
+/** Drop card: switch, overlay permission, app list and the way to each app's banner setting. */
+@Composable
+private fun DropCardSettings(settings: SettingsData, resumeTick: Int) {
+    val context = LocalContext.current
+    val appContext = context.applicationContext
+    val allowed = remember(resumeTick) { DropCard.canDraw(context) }
+    var picking by remember { mutableStateOf(false) }
+    val askPermission = {
+        val direct = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.fromParts("package", context.packageName, null))
+        if (!context.tryStart(direct)) context.tryStart(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION))
+    }
+    SectionCard {
+        CardTitle(stringResource(R.string.drop_title))
+        SettingSwitch(
+            title = stringResource(R.string.drop_switch),
+            description = stringResource(R.string.drop_switch_desc),
+            checked = settings.dropEnabled,
+        ) { on ->
+            AppSettings.edit(onSaved = { CapsuleMirror.onLookChanged(appContext) }) { copy(dropEnabled = on) }
+            if (on && !allowed) askPermission()
+        }
+        if (settings.dropEnabled) {
+            if (!allowed) {
+                Hint(stringResource(R.string.drop_need_overlay))
+                Button(onClick = { askPermission() }) { Text(stringResource(R.string.drop_grant)) }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { picking = true }) {
+                    Text(stringResource(R.string.drop_pick, settings.dropApps.size))
+                }
+            }
+            if (settings.dropApps.isEmpty()) {
+                Hint(stringResource(R.string.drop_none))
+            } else {
+                Hint(stringResource(R.string.drop_banner_hint))
+                for (pkg in settings.dropApps.sorted()) {
+                    TextButton(onClick = {
+                        context.tryStart(
+                            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, pkg),
+                        )
+                    }) { Text(remember(pkg) { CapsuleMirror.resolveAppLabel(context, pkg).ifEmpty { pkg } }) }
+                }
+            }
+            FilledTonalButton(
+                enabled = allowed,
+                onClick = {
+                    CapsuleMirror.sendTest(context, CapsuleLook.Style.MESSAGE, TEST_DELAY_MS)
+                    Toast.makeText(context, R.string.look_try_hint, Toast.LENGTH_SHORT).show()
+                },
+            ) { Text(stringResource(R.string.drop_try)) }
+        }
+    }
+    if (picking) {
+        AppPickerDialog(
+            title = stringResource(R.string.drop_title),
+            allApps = false,
+            selected = settings.dropApps,
+            blocked = emptySet(),
+            onUpdate = { _, selected, _ -> AppSettings.edit { copy(dropApps = selected) } },
+            onClose = { picking = false },
+        )
+    }
+}
+
+private fun Context.tryStart(intent: Intent): Boolean = try {
+    startActivity(intent)
+    true
+} catch (_: RuntimeException) {
+    false
 }
 
 private val timerChoices = listOf(5, 10, 15, 30, 60)

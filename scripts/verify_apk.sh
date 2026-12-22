@@ -26,7 +26,9 @@ check() { if "${@:2}"; then echo "PASS  $1"; else echo "FAIL  $1"; fail=1; fi; }
   "$BT/aapt2" dump strings "$OUT" > "$STR"
   check "R1 manifest: no accessibility"   bash -c "! grep -qi 'BIND_ACCESSIBILITY_SERVICE\|AccessibilityService\|accessibilityservice' '$MAN'"
   check "R1 source: no accessibility API" bash -c "! grep -rn 'AccessibilityService\|TYPE_ACCESSIBILITY_OVERLAY\|ACTION_ACCESSIBILITY_SETTINGS' app/src/"
-  check "R3 manifest: no overlay/mic/usage/fgs" bash -c "! grep -qi 'SYSTEM_ALERT_WINDOW\|RECORD_AUDIO\|PACKAGE_USAGE_STATS\|FOREGROUND_SERVICE' '$MAN'"
+  check "R3 manifest: no mic/usage/fgs" bash -c "! grep -qi 'RECORD_AUDIO\|PACKAGE_USAGE_STATS\|FOREGROUND_SERVICE' '$MAN'"
+  # Allowed again by the user on 2026-12-22, for the drop card only.
+  check "R3 source: overlay windows only in overlay/" bash -c "! (grep -rl 'TYPE_APPLICATION_OVERLAY' app/src/main/java | grep -v '/com/horigin/app/overlay/')"
   check "R3 source: network only in OtaUpdater + WeatherSource" bash -c "! (grep -rlE 'java\.net\.|HttpURLConnection|okhttp|Socket|WebView' app/src/main/java | grep -vE '^app/src/main/java/com/horigin/app/(core/OtaUpdater|sources/WeatherSource)\.kt$')"
   check "Clean branding: no external app name in repo" bash -c "! grep -ri 'isle' app/src/ DECISIONS.md KNOWN_ISSUES.md"
   check "Clean branding: no external app name in APK"  bash -c "! grep -riw 'isle' '$STR' '$MAN'"

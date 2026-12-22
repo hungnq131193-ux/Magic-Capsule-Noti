@@ -62,11 +62,17 @@ object IslandExtras {
         )
     }
 
-    /** Puts the pin and a running timer back after the app was restarted or killed. */
+    /** Puts the pin and a running timer (plus its exact alarm) back after the app was restarted or rebooted. */
     fun restore(context: Context) {
         val s = AppSettings.state.value
         if (s.pinnedNote.isNotEmpty()) CapsuleMirror.showStatus(context, CapsuleMirror.PIN_KEY, "📌", s.pinnedNote, "", s.pinnedNote)
-        if (s.timerEndMs > System.currentTimeMillis()) showTimer(context, s.timerEndMs, s.timerLabel)
+        val now = System.currentTimeMillis()
+        if (s.timerEndMs > now) {
+            schedule(context, s.timerEndMs)
+            showTimer(context, s.timerEndMs, s.timerLabel)
+        } else if (s.timerEndMs > 0L) {
+            AppSettings.edit { copy(timerEndMs = 0L, timerLabel = "") }
+        }
     }
 
     private fun schedule(context: Context, end: Long) {

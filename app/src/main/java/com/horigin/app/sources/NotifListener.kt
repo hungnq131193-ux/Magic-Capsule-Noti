@@ -120,7 +120,14 @@ class NotifListener : NotificationListenerService() {
         weatherJob = scope.launch {
             AppSettings.awaitLoaded()
             AppSettings.state
-                .map { s -> listOf(s.weatherEnabled && s.weatherLat.isNotEmpty(), s.weatherPlace, s.weatherLat, s.weatherLon) }
+                .map { s ->
+                    listOf(
+                        s.capsuleEnabled && s.capsuleOngoingEnabled && s.weatherEnabled && s.weatherLat.isNotEmpty(),
+                        s.weatherPlace,
+                        s.weatherLat,
+                        s.weatherLon,
+                    )
+                }
                 .distinctUntilChanged()
                 .collectLatest { (on, place, lat, lon) ->
                     if (on != true) {

@@ -39,6 +39,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -54,6 +55,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
@@ -63,8 +65,10 @@ import com.horigin.app.core.AppSettings
 import com.horigin.app.core.DebugLog
 import com.horigin.app.core.OtaUpdater
 import com.horigin.app.core.PermissionChecker
+import com.horigin.app.overlay.DropCard
 import com.horigin.app.sources.NotifListener
 import com.horigin.app.tiles.MasterTile
+import com.horigin.app.ui.banner.BannerScreen
 import com.horigin.app.ui.common.AppBackdrop
 import com.horigin.app.ui.common.LocalDarkUi
 import com.horigin.app.ui.common.appColors
@@ -127,8 +131,9 @@ private data class TabInfo(val title: Int, val icon: Int)
 
 private val tabs = listOf(
     TabInfo(R.string.tab_home, R.drawable.ic_tab_home),
-    TabInfo(R.string.tab_settings, R.drawable.ic_tab_settings),
-    TabInfo(R.string.tab_perms, R.drawable.ic_tab_perms),
+    TabInfo(R.string.tab_banner, R.drawable.ic_tab_banner),
+    TabInfo(R.string.tab_extras, R.drawable.ic_tab_extras),
+    TabInfo(R.string.tab_system, R.drawable.ic_tab_perms),
 )
 
 @Composable
@@ -142,26 +147,34 @@ private fun AppContent(activity: Activity, resumeTick: Int) {
     val postGranted = remember(resumeTick) { PermissionChecker.canPostNotifications(context) }
     val active = settings.capsuleEnabled && notifAccess && postGranted && listenerConnected
 
+    // Keeps the drop-card warm pixel & wallpaper listener ready regardless of which tab is open.
+    LaunchedEffect(resumeTick, settings.capsuleEnabled, settings.dropEnabled) {
+        DropCard.standBy(context.applicationContext, settings.capsuleEnabled && settings.dropEnabled)
+    }
+
+    val safeTab = tab.coerceIn(0, tabs.lastIndex)
+
     AppBackdrop {
         Column(Modifier.fillMaxSize()) {
-            Header(tabs[tab].title, active)
-            Crossfade(tab, Modifier.weight(1f), animationSpec = tween(220), label = "tab") { current ->
+            Header(tabs[safeTab].title, active)
+            Crossfade(safeTab, Modifier.weight(1f), animationSpec = tween(200), label = "tab") { current ->
                 Column(
                     Modifier
                         .fillMaxSize()
                         .verticalScroll(rememberScrollState())
-                        .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 112.dp),
+                        .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 110.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     when (current) {
-                        0 -> HomeScreen(settings, listenerConnected, resumeTick, openPermissions = { tab = 2 })
-                        1 -> SettingsScreen(settings, listenerConnected, resumeTick)
-                        else -> PermissionWizard(resumeTick)
+                        0 -> HomeScreen(settings, listenerConnected, resumeTick, openPermissions = { tab = 3 })
+                        1 -> BannerScreen(settings, resumeTick)
+                        2 -> SettingsScreen(settings)
+                        else -> PermissionWizard(settings, listenerConnected, resumeTick)
                     }
                 }
             }
         }
-        BottomBar(tab, Modifier.align(Alignment.BottomCenter)) { tab = it }
+        BottomBar(safeTab, Modifier.align(Alignment.BottomCenter)) { tab = it }
     }
 
     OtaDialogs(activity, otaState)
@@ -258,25 +271,25 @@ private fun Header(title: Int, on: Boolean) {
         Modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(start = 20.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
+            .padding(start = 20.dp, end = 16.dp, top = 10.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
             Text(
                 stringResource(R.string.app_name),
-                fontSize = 13.sp,
+                fontSize = 12.5.sp,
                 fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
                 stringResource(title),
-                fontSize = 26.sp,
+                fontSize = 25.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
             )
         }
         Row(
-            Modifier.panel(RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 7.dp),
+            Modifier.panel(RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
@@ -289,24 +302,25 @@ private fun Header(title: Int, on: Boolean) {
             Text(
                 stringResource(if (on) R.string.home_running else R.string.home_stopped),
                 fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurface,
             )
         }
     }
 }
 
-/** Floating frosted bar at the bottom with the three sections. */
+/** Floating frosted bottom navigation bar with 4 balanced sections. */
 @Composable
 private fun BottomBar(selected: Int, modifier: Modifier, onSelect: (Int) -> Unit) {
     Row(
         modifier
             .navigationBarsPadding()
-            .padding(horizontal = 14.dp, vertical = 10.dp)
+            .padding(horizontal = 12.dp, vertical = 10.dp)
             .fillMaxWidth()
-            .shadow(18.dp, RoundedCornerShape(30.dp))
-            .panel(RoundedCornerShape(30.dp))
-            .padding(6.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+            .shadow(18.dp, RoundedCornerShape(28.dp))
+            .panel(RoundedCornerShape(28.dp))
+            .padding(5.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         tabs.forEachIndexed { index, t ->
             val active = index == selected
@@ -315,25 +329,26 @@ private fun BottomBar(selected: Int, modifier: Modifier, onSelect: (Int) -> Unit
                 label = "tabTint",
             )
             val bg by animateColorAsState(
-                if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f) else Color.Transparent,
+                if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.15f) else Color.Transparent,
                 label = "tabBg",
             )
             Column(
                 Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(24.dp))
+                    .clip(RoundedCornerShape(22.dp))
                     .background(bg)
                     .clickable { onSelect(index) }
-                    .padding(vertical = 7.dp),
+                    .padding(vertical = 7.dp, horizontal = 2.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Icon(painterResource(t.icon), contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+                Icon(painterResource(t.icon), contentDescription = null, tint = tint, modifier = Modifier.size(21.dp))
                 Text(
                     stringResource(t.title),
                     fontSize = 11.sp,
                     fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                     color = tint,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }

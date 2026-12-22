@@ -5,6 +5,7 @@ import android.app.ActivityOptions
 import android.app.Notification
 import android.app.PendingIntent
 import android.app.RemoteInput
+import android.app.WallpaperColors
 import android.app.WallpaperManager
 import android.content.Context
 import android.content.Intent
@@ -19,8 +20,8 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.view.Display
-import android.view.View
 import android.view.Gravity
+import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
@@ -36,8 +37,8 @@ import kotlinx.coroutines.flow.StateFlow
 
 /**
  * Window of the drop card (`TYPE_APPLICATION_OVERLAY`): exists only while a card is on screen, without a
- * foreground service. An invisible one-pixel window waits in between, see [standBy]. Main thread only. Every failure returns false so the caller uses the
- * phone's own capsule instead.
+ * foreground service. An invisible one-pixel window waits in between, see [standBy]. Main thread only.
+ * Every failure returns false so the caller uses the phone's own capsule instead.
  */
 @SuppressLint("StaticFieldLeak") // Holds a window context for the seconds a card is visible, never an Activity.
 object DropCard {
@@ -58,6 +59,56 @@ object DropCard {
 
     private var waiting: View? = null
 
+    private data class WallpaperMood(val top: Int, val bottom: Int, val dark: Boolean?)
+
+    private var wallpaperWatching = false
+    private var cachedMood: WallpaperMood? = null
+
+    private fun ensureWallpaperWatch(app: Context): WallpaperMood {
+        if (!wallpaperWatching) {
+            wallpaperWatching = true
+            val wm = runCatching { WallpaperManager.getInstance(app) }.getOrNull()
+            val initial = runCatching { wm?.getWallpaperColors(WallpaperManager.FLAG_SYSTEM) }.getOrNull()
+            cachedMood = moodFrom(initial)
+            runCatching {
+                wm?.addOnColorsChangedListener(
+                    { colors, which ->
+                        if ((which and WallpaperManager.FLAG_SYSTEM) != 0) {
+                            val next = moodFrom(colors)
+                            cachedMood = next
+                            if (Build.VERSION.SDK_INT >= 33) {
+                                host?.view?.onEnvironmentChanged(next.top, next.bottom, next.dark)
+                            }
+                        }
+                    },
+                    Handler(Looper.getMainLooper()),
+                )
+            }
+        }
+        return cachedMood ?: moodFrom(null)
+    }
+
+    private fun moodFrom(c: WallpaperColors?): WallpaperMood {
+        if (c == null) return WallpaperMood(0xFFE9E2F6.toInt(), 0xFFFFE6D8.toInt(), null)
+        val top = pale(c.primaryColor, 0.13f)
+        val bottom = pale(c.secondaryColor ?: c.primaryColor, 0.20f)
+        val supportsDarkText = Build.VERSION.SDK_INT >= 31 &&
+            (c.colorHints and WallpaperColors.HINT_SUPPORTS_DARK_TEXT) != 0
+        val dark = if (supportsDarkText) false else DropContrast.isDarkColor(c.primaryColor.toArgb())
+        return WallpaperMood(top, bottom, dark)
+    }
+
+    private fun pale(color: Color, most: Float): Int {
+        val hsv = FloatArray(3)
+        Color.colorToHSV(color.toArgb(), hsv)
+        return Color.HSVToColor(floatArrayOf(hsv[0], min(hsv[1] * 0.4f, most), 1f))
+    }
+
+    /** Re-applies ink contrast immediately on any open card when settings change. */
+    fun refreshContrast() {
+        if (Build.VERSION.SDK_INT >= 33) host?.view?.refreshContrast()
+    }
+
     /**
      * Keeps one invisible pixel on screen while the drop card is in use. An app with a visible overlay
      * window is not treated as a background app, so the phone has less reason to freeze it, and the glass
@@ -71,13 +122,13 @@ object DropCard {
             if (old != null) runCatching { old.context.getSystemService(WindowManager::class.java).removeViewImmediate(old) }
             return
         }
+        ensureWallpaperWatch(context.applicationContext)
         if (old != null) return
         try {
             val app = context.applicationContext
             val view = WarmPixel(app)
             val params = overlayParams(1, 1).apply {
                 flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-                // Fully transparent and untouchable: other apps do not count it as covering them.
                 alpha = 0f
             }
             app.getSystemService(WindowManager::class.java).addView(view, params)
@@ -100,10 +151,14 @@ object DropCard {
 
     fun show(context: Context, model: DropModel): Boolean {
         if (Build.VERSION.SDK_INT < 33 || !canDraw(context)) return false
+        val app = context.applicationContext
+        val mood = ensureWallpaperWatch(app)
         val open = host
         if (open != null && !open.leaving) {
-            // Never pull the card away from under someone who is writing.
-            if (open.view.typing) return false
+            // Never pull the card away from under someone who is writing (unless an incoming call arrives).
+            if (open.view.typing && !model.isCall) return false
+            if (open.view.typing) open.view.endTyping()
+            open.view.onEnvironmentChanged(mood.top, mood.bottom, mood.dark)
             open.update(model)
             return true
         }
@@ -112,7 +167,7 @@ object DropCard {
         // Some phones refuse one kind of window context; the plain one is the second try.
         for (windowContext in listOf(true, false)) {
             try {
-                host = Host(context.applicationContext, windowContext).also { it.attach(model) }
+                host = Host(app, windowContext, mood).also { it.attach(model) }
                 _failure.value = null
                 return true
             } catch (e: Exception) {
@@ -134,7 +189,7 @@ object DropCard {
     }
 
     @RequiresApi(33)
-    private class Host(app: Context, windowContext: Boolean) : DropCardView.Callbacks {
+    private class Host(app: Context, windowContext: Boolean, mood: WallpaperMood) : DropCardView.Callbacks {
         private val main = Handler(Looper.getMainLooper())
         private val ctx: Context = app
             .createDisplayContext(app.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY))
@@ -163,33 +218,17 @@ object DropCard {
             } else {
                 CameraHole(screenW / 2f, bar / 2f, 9f * density)
             }
-            val (glassTop, glassBottom) = glassColors()
             view = DropCardView(
                 context = ctx,
                 hole = hole,
                 cardTop = maxOf(bar, cut?.bottom ?: 0) + (8 * density).roundToInt(),
                 cardWidth = min(screenW - (24 * density).roundToInt(), (480 * density).roundToInt()),
-                glassTop = glassTop,
-                glassBottom = glassBottom,
+                glassTop = mood.top,
+                glassBottom = mood.bottom,
+                wallpaperDark = mood.dark,
                 host = this,
             )
-            DebugLog.log("Drop", "cut=${cut != null} bar=$bar w=$screenW")
-        }
-
-        /**
-         * Pale tints of the wallpaper, so the card looks like frosted glass over it. An app cannot read or
-         * reliably blur what is behind its window on this phone; these colours need no permission.
-         */
-        private fun glassColors(): Pair<Int, Int> {
-            val c = runCatching { WallpaperManager.getInstance(ctx).getWallpaperColors(WallpaperManager.FLAG_SYSTEM) }.getOrNull()
-                ?: return 0xFFE9E2F6.toInt() to 0xFFFFE6D8.toInt()
-            return pale(c.primaryColor, 0.13f) to pale(c.secondaryColor ?: c.primaryColor, 0.20f)
-        }
-
-        private fun pale(color: Color, most: Float): Int {
-            val hsv = FloatArray(3)
-            Color.colorToHSV(color.toArgb(), hsv)
-            return Color.HSVToColor(floatArrayOf(hsv[0], min(hsv[1] * 0.4f, most), 1f))
+            DebugLog.log("Drop", "cut=${cut != null} bar=$bar w=$screenW wpDark=${mood.dark}")
         }
 
         fun attach(first: DropModel) {
@@ -238,7 +277,6 @@ object DropCard {
         }
 
         override fun setTyping(on: Boolean) {
-            // The keyboard must be told while the window still has focus.
             if (!on) ctx.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(view.windowToken, 0)
             val notFocusable = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
             val watchOutside = WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
@@ -286,10 +324,13 @@ object DropCard {
 
         override fun fire(action: Notification.Action): Boolean = send(action.actionIntent, null)
 
+        override fun fireIntent(intent: PendingIntent?): Boolean = send(intent, null)
+
         private fun send(intent: PendingIntent?, fill: Intent?): Boolean = sendFrom(ctx, intent, fill)
     }
 
     /** Fires another app's intent; false when it is gone or refused. */
+    @Suppress("DEPRECATION")
     fun sendFrom(context: Context, intent: PendingIntent?, fill: Intent?): Boolean {
         if (intent == null) return false
         return try {

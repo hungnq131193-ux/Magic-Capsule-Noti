@@ -43,9 +43,19 @@ class HonorGlass(private val view: View) {
             view.invalidate()
             val took = SystemClock.uptimeMillis() - start
             state = OK
-            if (took > TOO_SLOW_MS) fail("slow: $took ms")
+            if (took > TOO_SLOW_MS) {
+                // Cold shader compile on first rest can exceed 150 ms once; lift this card without disabling permanently.
+                DebugLog.log("Drop", "phone glass slow once: $took ms")
+                off()
+            }
         } catch (e: Exception) {
-            fail(((e as? InvocationTargetException)?.cause ?: e).let { "${it.javaClass.simpleName}: ${it.message.orEmpty().take(80)}" })
+            val cause = (e as? InvocationTargetException)?.cause ?: e
+            if (cause is IllegalStateException) {
+                // Transient "no surface" while window is detaching: do not brick future cards.
+                off()
+            } else {
+                fail("${cause.javaClass.simpleName}: ${cause.message.orEmpty().take(80)}")
+            }
         } catch (e: LinkageError) {
             fail(e.javaClass.simpleName)
         }

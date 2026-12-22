@@ -23,6 +23,7 @@ class CapsuleOpenActivity : Activity() {
         finish()
     }
 
+    @Suppress("DEPRECATION")
     private fun send(source: PendingIntent): Boolean = try {
         if (Build.VERSION.SDK_INT >= 34) {
             val mode = if (Build.VERSION.SDK_INT >= 36) {

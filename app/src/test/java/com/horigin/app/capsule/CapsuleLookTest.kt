@@ -273,6 +273,25 @@ class CapsuleLookTest {
     }
 
     @Test
+    fun detectsIncomingCallAnswerAndDeclineButtonLabels() {
+        assertTrue(CapsuleLook.isAnswerCallLabel("Trả lời"))
+        assertTrue(CapsuleLook.isAnswerCallLabel("Nghe"))
+        assertTrue(CapsuleLook.isAnswerCallLabel("Chấp nhận"))
+        assertTrue(CapsuleLook.isAnswerCallLabel("Answer"))
+        assertTrue(CapsuleLook.isAnswerCallLabel("Accept"))
+        assertFalse(CapsuleLook.isAnswerCallLabel("Từ chối"))
+        assertFalse(CapsuleLook.isAnswerCallLabel("Nhắn tin"))
+
+        assertTrue(CapsuleLook.isDeclineCallLabel("Từ chối"))
+        assertTrue(CapsuleLook.isDeclineCallLabel("Kết thúc"))
+        assertTrue(CapsuleLook.isDeclineCallLabel("Cúp máy"))
+        assertTrue(CapsuleLook.isDeclineCallLabel("Decline"))
+        assertTrue(CapsuleLook.isDeclineCallLabel("Reject"))
+        assertTrue(CapsuleLook.isDeclineCallLabel("Hang up"))
+        assertFalse(CapsuleLook.isDeclineCallLabel("Trả lời"))
+    }
+
+    @Test
     fun otpValidityAndRainSlot() {
         assertEquals(5, CapsuleLook.otpValidMinutes("Ma OTP 482913, có hiệu lực trong 5 phút"))
         assertEquals(3, CapsuleLook.otpValidMinutes("Mã xác thực 1234 sẽ hết hạn sau 3 phút."))

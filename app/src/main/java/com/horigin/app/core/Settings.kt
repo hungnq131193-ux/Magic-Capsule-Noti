@@ -62,10 +62,14 @@ data class SettingsData(
     /** Messages of [dropApps] drip out of the camera as a glass card (needs "display over other apps"). */
     val dropEnabled: Boolean = false,
     val dropApps: Set<String> = emptySet(),
+    /** Specific apps excluded from the drop card when [dropAllApps] is true. */
+    val dropBlockedApps: Set<String> = emptySet(),
     /** Every app uses the card, also ones installed later; [dropApps] is then ignored. */
     val dropAllApps: Boolean = false,
     /** Glass of the card: 0 clear, 1 medium, 2 milky. */
     val dropGlass: Int = 1,
+    /** Text contrast on the glass card: 0 auto (wallpaper + dark mode), 1 light ink, 2 dark ink. */
+    val dropInkMode: Int = 0,
     /** Apps whose banner the user says is off; the phone may still report it as on. */
     val dropBannerDone: Set<String> = emptySet(),
 )
@@ -96,8 +100,10 @@ object AppSettings {
     private val kTimerLabel = stringPreferencesKey("timer_label")
     private val kDrop = booleanPreferencesKey("drop_card")
     private val kDropApps = stringSetPreferencesKey("drop_card_apps")
+    private val kDropBlockedApps = stringSetPreferencesKey("drop_card_blocked_apps")
     private val kDropAllApps = booleanPreferencesKey("drop_card_all_apps")
     private val kDropGlass = intPreferencesKey("drop_card_glass")
+    private val kDropInkMode = intPreferencesKey("drop_card_ink")
     private val kDropBannerDone = stringSetPreferencesKey("drop_card_banner_done")
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
@@ -168,8 +174,10 @@ object AppSettings {
             timerLabel = p[kTimerLabel] ?: d.timerLabel,
             dropEnabled = p[kDrop] ?: d.dropEnabled,
             dropApps = p[kDropApps] ?: d.dropApps,
+            dropBlockedApps = p[kDropBlockedApps] ?: d.dropBlockedApps,
             dropAllApps = p[kDropAllApps] ?: d.dropAllApps,
             dropGlass = (p[kDropGlass] ?: d.dropGlass).coerceIn(0, 2),
+            dropInkMode = (p[kDropInkMode] ?: d.dropInkMode).coerceIn(0, 2),
             dropBannerDone = p[kDropBannerDone] ?: d.dropBannerDone,
         )
     }
@@ -198,8 +206,10 @@ object AppSettings {
         p[kTimerLabel] = s.timerLabel
         p[kDrop] = s.dropEnabled
         p[kDropApps] = s.dropApps
+        p[kDropBlockedApps] = s.dropBlockedApps
         p[kDropAllApps] = s.dropAllApps
         p[kDropGlass] = s.dropGlass
+        p[kDropInkMode] = s.dropInkMode
         p[kDropBannerDone] = s.dropBannerDone
     }
 }

@@ -5,6 +5,7 @@ import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.app.Notification
+import android.app.PendingIntent
 import android.content.Context
 import android.content.res.ColorStateList
 import android.content.res.Configuration
@@ -62,6 +63,9 @@ class DropModel(
     val onReplied: (String) -> Unit,
     /** The card has started to leave, whatever the reason. */
     val onGone: () -> Unit,
+    val isCall: Boolean = false,
+    val answer: PendingIntent? = null,
+    val decline: PendingIntent? = null,
 )
 
 /**
@@ -75,8 +79,9 @@ class DropCardView(
     private val hole: CameraHole,
     private val cardTop: Int,
     cardWidth: Int,
-    glassTop: Int,
-    glassBottom: Int,
+    private var glassTop: Int,
+    private var glassBottom: Int,
+    private var wallpaperDark: Boolean?,
     private val host: Callbacks,
 ) : FrameLayout(context) {
 
@@ -89,16 +94,51 @@ class DropCardView(
         fun leave()
         fun sendReply(action: Notification.Action, text: String): Boolean
         fun fire(action: Notification.Action): Boolean
+        fun fireIntent(intent: PendingIntent?): Boolean
+    }
+
+    /**
+     * Draws a crisp opposite-hue rounded contour directly on the TextView's Layout before painting
+     * the fill, keeping white text readable over white apps and dark text readable over dark images
+     * without ever calling setTextColor() (zero invalidation loop).
+     */
+    private class ContrastLabel(context: Context) : TextView(context) {
+        var strokeColor: Int = Color.TRANSPARENT
+        var strokePx: Float = 0f
+
+        override fun onDraw(canvas: Canvas) {
+            val l = layout
+            if (l != null && strokePx > 0f && Color.alpha(strokeColor) > 0 &&
+                compoundDrawablesRelative.all { it == null } &&
+                (gravity and Gravity.VERTICAL_GRAVITY_MASK) == Gravity.TOP
+            ) {
+                val p = paint
+                val savedColor = p.color
+                val savedStyle = p.style
+                val savedWidth = p.strokeWidth
+                val savedJoin = p.strokeJoin
+                canvas.save()
+                canvas.translate(totalPaddingLeft.toFloat(), (extendedPaddingTop - scrollY).toFloat())
+                p.style = Paint.Style.STROKE
+                p.strokeJoin = Paint.Join.ROUND
+                p.strokeWidth = strokePx
+                p.color = strokeColor
+                l.draw(canvas)
+                canvas.restore()
+                p.style = savedStyle
+                p.strokeWidth = savedWidth
+                p.strokeJoin = savedJoin
+                p.color = savedColor
+            }
+            super.onDraw(canvas)
+        }
     }
 
     private val density = resources.displayMetrics.density
     private val level = AppSettings.state.value.dropGlass.coerceIn(0, 2)
     private val clear = level == 0
-
-    /** Clear glass has no colour of its own to write on, so its letters follow the phone's dark mode. */
-    private val lightInk = clear && resources.configuration.isNightModeActive
-    private val ink = if (lightInk) Color.WHITE else 0xFF16171D.toInt()
-    private val inkSoft = if (lightInk) 0xFFF1F2F6.toInt() else if (clear) ink else 0xFF23262F.toInt()
+    private var flippedInk = false
+    private var lightInk = resolveLightInk()
     private val corner = 30f * density
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
 
@@ -124,6 +164,7 @@ class DropCardView(
         if (f != null && lens != null && atRest()) lens.put(RectF(f.left, f.top, f.right, f.bottom), f.corner) else waitForRest()
     }
     private val liftLens = Runnable { lens?.off() }
+    private val enterRunnable = Runnable { enter() }
 
     /** Distance the bottom edge still has to travel after the text was opened or closed. */
     private var bottomShift = 0f
@@ -139,7 +180,12 @@ class DropCardView(
     private var lowAnim: ValueAnimator? = null
     private val anims get() = listOf(mainAnim, sizeAnim, revealAnim, pulseAnim, dragAnim, lowAnim)
 
-    private val glass = GlassShader(density, hole, if (lightInk) SMOKE else glassTop, if (lightInk) SMOKE else glassBottom)
+    private val glass = GlassShader(
+        density,
+        hole,
+        if (lightInk) SMOKE_TOP else glassTop,
+        if (lightInk) SMOKE_BOTTOM else glassBottom,
+    )
     private val glassPaint = Paint().apply { shader = glass.shader }
     private val focus = FocusEffect(density)
 
@@ -156,14 +202,19 @@ class DropCardView(
         }
         clipToOval()
     }
-    private val title = label(15.5f, ink, bold = true)
-    private val time0 = label(12f, inkSoft).apply { setText(R.string.drop_now) }
-    private val body = label(14f, inkSoft)
+    private val title = contrastLabel(15.5f, bold = true)
+    private val time0 = contrastLabel(12f, bold = false).apply {
+        setPadding(dp(5f), dp(2f), dp(5f), dp(2f))
+        setOnClickListener {
+            flippedInk = !flippedInk
+            applyContrast()
+            model?.let { host.keepFor(it.holdMs) }
+        }
+    }
+    private val body = contrastLabel(14f, bold = false)
     private val chevron = ImageView(context).apply {
         setImageResource(R.drawable.ic_drop_chevron)
-        imageTintList = ColorStateList.valueOf(ink)
         scaleType = ImageView.ScaleType.CENTER
-        background = pill()
         contentDescription = context.getString(R.string.drop_expand)
         setOnClickListener { if (typing) endTyping() else setExpanded(!expanded) }
     }
@@ -173,18 +224,32 @@ class DropCardView(
         val action = m?.markRead
         if (m != null && action != null) finishWith(host.fire(action), m)
     }
+    private val declineButton = callActionButton(R.string.drop_decline, 0, Color.parseColor("#E0E53935")) {
+        val pi = model?.decline
+        if (pi != null) host.fireIntent(pi)
+        host.leave()
+    }
+    private val answerButton = callActionButton(R.string.drop_answer, R.drawable.ic_drop_call, Color.parseColor("#EB20B86B")) {
+        val m = model
+        val pi = m?.answer
+        if (pi != null) {
+            if (!host.fireIntent(pi)) m.onOpen()
+        } else {
+            m?.onOpen()
+        }
+        host.leave()
+    }
     private val buttons = LinearLayout(context).apply {
         gravity = Gravity.CENTER
         clipChildren = false
         addView(replyButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(38f)))
         addView(readButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(38f)).apply { marginStart = dp(10f) })
+        addView(declineButton, LinearLayout.LayoutParams(0, dp(40f), 1f).apply { marginEnd = dp(8f) })
+        addView(answerButton, LinearLayout.LayoutParams(0, dp(40f), 1f))
     }
     private val input = EditText(context).apply {
-        setTextColor(ink)
-        setHintTextColor(inkSoft)
         setHint(R.string.drop_reply_hint)
         textSize = 15f
-        background = pill()
         setPadding(dp(16f), dp(8f), dp(16f), dp(8f))
         maxLines = 3
         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_MULTI_LINE
@@ -198,10 +263,11 @@ class DropCardView(
         addView(input, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         addView(sendButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(40f)).apply { marginStart = dp(8f) })
     }
-    private val note = label(14f, ink, bold = true).apply {
+    private val note = contrastLabel(14f, bold = true).apply {
         gravity = Gravity.CENTER
         visibility = GONE
     }
+
     /** The room above and below keeps Vietnamese accents whole while the text is blurred. */
     private val texts = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
@@ -209,15 +275,14 @@ class DropCardView(
         addView(
             LinearLayout(context).apply {
                 gravity = Gravity.CENTER_VERTICAL
-                // Wrapping row + weight: the time follows a short title and is never pushed out by a long one.
-                addView(title, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                addView(title, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 addView(
                     time0,
                     LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                        .apply { marginStart = dp(6f) },
+                        .apply { marginStart = dp(4f) },
                 )
             },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT),
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
         )
         addView(body, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     }
@@ -256,7 +321,6 @@ class DropCardView(
 
     init {
         setWillNotDraw(false)
-        // Phones with a variable refresh rate otherwise give an overlay 60 Hz or less.
         if (Build.VERSION.SDK_INT >= 35) requestedFrameRate = REQUESTED_FRAME_RATE_CATEGORY_HIGH
         clipChildren = false
         clipToPadding = false
@@ -270,6 +334,58 @@ class DropCardView(
         content.addOnLayoutChangeListener { _, _, _, _, bottom, _, _, _, oldBottom ->
             if (landed && !leaving && oldBottom > 0 && bottom != oldBottom) glideFrom((oldBottom - bottom).toFloat())
         }
+        applyContrast()
+    }
+
+    private fun resolveLightInk(): Boolean = DropContrast.useLightInk(
+        glassLevel = level,
+        inkMode = AppSettings.state.value.dropInkMode,
+        nightMode = resources.configuration.isNightModeActive,
+        wallpaperDark = wallpaperDark,
+        flipped = flippedInk,
+    )
+
+    fun onEnvironmentChanged(newTop: Int, newBottom: Int, newWallpaperDark: Boolean?) {
+        glassTop = newTop
+        glassBottom = newBottom
+        wallpaperDark = newWallpaperDark
+        applyContrast()
+    }
+
+    fun refreshContrast() = applyContrast()
+
+    private fun applyContrast() {
+        lightInk = resolveLightInk()
+        val ink = if (lightInk) Color.WHITE else 0xFF13151B.toInt()
+        val inkSoft = if (lightInk) 0xFFF2F4F8.toInt() else if (clear) 0xFF191C24.toInt() else 0xFF252934.toInt()
+        // Crisp contour right behind the glyph edges prevents blending when clear glass sits over same-hue apps.
+        val contour = if (lightInk) 0xB8090B10.toInt() else if (clear) 0xDCFFFFFF.toInt() else 0xA8FFFFFF.toInt()
+        val shadow = if (lightInk) 0x99000000.toInt() else if (clear) 0xCCFFFFFF.toInt() else 0x80FFFFFF.toInt()
+        val strokeW = if (clear) 1.55f * density else 1.1f * density
+
+        glass.setColors(
+            if (lightInk) SMOKE_TOP else glassTop,
+            if (lightInk) SMOKE_BOTTOM else glassBottom,
+        )
+        for ((tv, color) in listOf(title to ink, time0 to inkSoft, body to inkSoft, note to ink)) {
+            tv.setTextColor(color)
+            tv.strokeColor = contour
+            tv.strokePx = strokeW
+            tv.setShadowLayer(2.6f * density, 0f, 0.5f * density, shadow)
+            tv.invalidate()
+        }
+        chevron.imageTintList = ColorStateList.valueOf(ink)
+        chevron.background = pill()
+        input.setTextColor(ink)
+        input.setHintTextColor(inkSoft and 0x00FFFFFF or (0xAA shl 24))
+        input.background = pill()
+        for (btn in listOf(replyButton, readButton, sendButton)) {
+            btn.setTextColor(ink)
+            btn.setShadowLayer(2f * density, 0f, 0f, shadow)
+            btn.compoundDrawableTintList = ColorStateList.valueOf(ink)
+            btn.background = RippleDrawable(ColorStateList.valueOf(0x33808080), pill(), null)
+        }
+        invalidate()
     }
 
     // ---- content ----
@@ -296,15 +412,14 @@ class DropCardView(
             addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
                 if (!started) {
                     started = true
-                    // The first frame builds the window and the shader and may be late; time starts after it.
-                    viewTreeObserver.registerFrameCommitCallback { post(::enter) }
-                    postDelayed(::enter, FIRST_FRAME_MS)
+                    viewTreeObserver.registerFrameCommitCallback { post(enterRunnable) }
+                    postDelayed(enterRunnable, FIRST_FRAME_MS)
                     invalidate()
                 }
             }
         } else if (again) {
             host.keepFor(next.holdMs)
-            post(::enter)
+            post(enterRunnable)
         } else if (landed) {
             reveal()
             glowOnce()
@@ -313,7 +428,9 @@ class DropCardView(
     }
 
     private fun backToStart() {
+        removeCallbacks(enterRunnable)
         anims.forEach { it?.cancel() }
+        texts.setRenderEffect(null)
         mainAnim = null
         landed = false
         frame = null
@@ -341,6 +458,7 @@ class DropCardView(
 
     private fun standLow(on: Boolean) {
         removeCallbacks(rise)
+        lowAnim?.cancel()
         val by = if (on) BANNER_DP * density else 0f
         roomBelow(by)
         place(0f, by)
@@ -360,18 +478,31 @@ class DropCardView(
 
     private fun bind(m: DropModel) {
         title.text = m.title
+        time0.text = "${context.getString(if (m.isCall) R.string.drop_incoming_call else R.string.drop_now)} ◐"
         body.text = m.text
         body.maxLines = 1
         body.visibility = if (m.text.isEmpty()) GONE else VISIBLE
         picture.setImageBitmap(m.picture)
         badge.setImageBitmap(m.badge)
         badge.visibility = if (m.badge == null) GONE else VISIBLE
-        replyButton.visibility = if (m.reply == null) GONE else VISIBLE
-        readButton.visibility = if (m.markRead == null) GONE else VISIBLE
-        buttons.visibility = if (m.reply == null && m.markRead == null) GONE else VISIBLE
+        if (m.isCall) {
+            replyButton.visibility = GONE
+            readButton.visibility = GONE
+            declineButton.visibility = if (m.decline != null) VISIBLE else GONE
+            answerButton.setText(if (m.answer != null) R.string.drop_answer else R.string.drop_open_call)
+            answerButton.visibility = VISIBLE
+            (declineButton.layoutParams as LinearLayout.LayoutParams).marginEnd = if (m.decline != null) dp(8f) else 0
+            buttons.visibility = VISIBLE
+        } else {
+            declineButton.visibility = GONE
+            answerButton.visibility = GONE
+            replyButton.visibility = if (m.reply == null) GONE else VISIBLE
+            readButton.visibility = if (m.markRead == null) GONE else VISIBLE
+            buttons.visibility = if (m.reply == null && m.markRead == null) GONE else VISIBLE
+        }
         note.visibility = GONE
         content.contentDescription = "${m.app}. ${m.title}. ${m.text}"
-        body.post { chevron.visibility = if (hasMore()) VISIBLE else INVISIBLE }
+        body.post { chevron.visibility = if (!m.isCall && hasMore()) VISIBLE else INVISIBLE }
     }
 
     private fun hasMore(): Boolean {
@@ -405,7 +536,6 @@ class DropCardView(
         host.keepFor(TYPING_MS)
     }
 
-    /** The keyboard is only served once the window really has focus. */
     override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
         super.onWindowFocusChanged(hasWindowFocus)
         if (!hasWindowFocus || !typing) return
@@ -431,7 +561,6 @@ class DropCardView(
         val text = input.text.toString().trim()
         if (text.isEmpty()) return
         val ok = host.sendReply(action, text)
-        // A failed send keeps the text so it is not lost.
         if (ok) {
             m.onReplied(text)
             typing = false
@@ -476,7 +605,6 @@ class DropCardView(
         model?.let { host.keepFor(it.holdMs) }
     }
 
-    /** Returns false when it is already leaving. */
     fun leave(onEnd: () -> Unit): Boolean {
         if (leaving) return false
         leaving = true
@@ -484,8 +612,10 @@ class DropCardView(
             typing = false
             host.setTyping(false)
         }
+        removeCallbacks(enterRunnable)
         removeCallbacks(rise)
         anims.forEach { it?.cancel() }
+        texts.setRenderEffect(null)
         pulse = 0f
         exitFrom = frame
         val alpha0 = content.alpha
@@ -509,6 +639,8 @@ class DropCardView(
 
     fun stop() {
         leaving = true
+        removeCallbacks(enterRunnable)
+        removeCallbacks(releaseHeight)
         removeCallbacks(layLens)
         removeCallbacks(liftLens)
         lens?.off()
@@ -517,6 +649,7 @@ class DropCardView(
             it?.removeAllListeners()
             it?.cancel()
         }
+        texts.setRenderEffect(null)
     }
 
     /** Text appears from left to right behind a soft edge. */
@@ -552,14 +685,12 @@ class DropCardView(
 
     private val releaseHeight = Runnable { minimumHeight = 0 }
 
-    /** Keeps the window as tall as it is until the drawn edge has finished moving. */
     private fun holdHeight() {
         minimumHeight = height
         removeCallbacks(releaseHeight)
         postDelayed(releaseHeight, SIZE_MS + 100L)
     }
 
-    /** The layout already has its new height; let the drawn bottom edge and the buttons follow. */
     private fun glideFrom(shift: Float) {
         sizeAnim?.cancel()
         val start = bottomShift + shift
@@ -591,16 +722,15 @@ class DropCardView(
         frame = f
         val behind = blur?.takeIf { canvas.isHardwareAccelerated }
         if (f.show > 0.5f) behind?.draw(canvas, f)
-        // Without the blur, sharp shapes behind the text need more milk; clear glass stays clear all the same.
-        val milk = MILK[level] + if (behind == null && !clear) 0.14f else 0f
-        glass.set(f, extraLight = pulse, milk = milk, fog = if (clear) FOG else 0f)
+        val baseMilk = if (level == 1 && lightInk) 0.52f else MILK[level]
+        val milk = baseMilk + if (behind == null && !clear) 0.14f else 0f
+        glass.set(f, extraLight = pulse, milk = milk, fog = if (clear) FOG else 0f, thin = if (clear) 1f else 0f)
         canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), glassPaint)
         if (lens != null) followLens(lens, f)
     }
 
     private fun atRest() = landed && !leaving && !dragging && anims.none { it?.isRunning == true }
 
-    /** The phone's glass cannot move with the card: it is lifted for a motion and laid again after it. */
     private fun followLens(lens: HonorGlass, f: DropFrame) {
         val at = lens.at
         if (at != null && at.left == f.left && at.top == f.top && at.right == f.right && at.bottom == f.bottom) return
@@ -622,7 +752,6 @@ class DropCardView(
     private var downY = 0f
     private var dragging = false
 
-    /** A touch outside the card ends writing; the app below gets the touch as well. */
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         val outside = ev.actionMasked == MotionEvent.ACTION_OUTSIDE ||
             (ev.actionMasked == MotionEvent.ACTION_DOWN && (ev.y < content.y || ev.y > content.y + content.height))
@@ -678,12 +807,13 @@ class DropCardView(
 
     private var orientation = resources.configuration.orientation
 
-    /** Everything is measured for one orientation, so a rotation ends the card. */
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         if (newConfig.orientation != orientation) {
             orientation = newConfig.orientation
             host.leave()
+        } else {
+            applyContrast()
         }
     }
 
@@ -691,32 +821,65 @@ class DropCardView(
 
     private fun dp(v: Float): Int = (v * density).roundToInt()
 
-    private fun label(sp: Float, color: Int, bold: Boolean = false) = TextView(context).apply {
+    private fun contrastLabel(sp: Float, bold: Boolean = false) = ContrastLabel(context).apply {
         textSize = sp
-        setTextColor(color)
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
         if (bold) typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        // Keeps the letters readable whatever the glass lets through.
-        val halo = if (lightInk) 0xB0000000 else if (clear) 0xF0FFFFFF else 0xA0FFFFFF
-        setShadowLayer(5f * density, 0f, 0f, halo.toInt())
     }
 
     private fun pill() = GradientDrawable().apply {
         cornerRadius = 40f * density
-        setColor(if (lightInk) 0x2EFFFFFF else if (clear) 0x4DFFFFFF else 0x73FFFFFF)
-        setStroke(dp(1f), if (lightInk) 0x59FFFFFF else 0x8CFFFFFF.toInt())
+        setColor(
+            when {
+                lightInk && clear -> 0x26FFFFFF
+                lightInk -> 0x28FFFFFF
+                clear -> 0x42FFFFFF
+                else -> 0x73FFFFFF
+            },
+        )
+        val strokePx = if (clear) maxOf(1, (0.55f * density).roundToInt()) else dp(1f)
+        val strokeCol = when {
+            clear && lightInk -> 0x38FFFFFF
+            clear -> 0x55FFFFFF
+            lightInk -> 0x4DFFFFFF
+            else -> 0x8CFFFFFF.toInt()
+        }
+        setStroke(strokePx, strokeCol)
     }
 
-    private fun button(text: Int, icon: Int, onClick: () -> Unit) = label(14.5f, ink, bold = true).apply {
+    private fun button(text: Int, icon: Int, onClick: () -> Unit) = TextView(context).apply {
+        textSize = 14.5f
+        maxLines = 1
+        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         setText(text)
         gravity = Gravity.CENTER
         setPadding(dp(18f), 0, dp(18f), 0)
-        background = RippleDrawable(ColorStateList.valueOf(0x33808080), pill(), null)
         if (icon != 0) {
             setCompoundDrawablesRelativeWithIntrinsicBounds(icon, 0, 0, 0)
-            compoundDrawableTintList = ColorStateList.valueOf(ink)
             compoundDrawablePadding = dp(7f)
+        }
+        setOnClickListener { onClick() }
+    }
+
+    private fun callActionButton(text: Int, icon: Int, fillColor: Int, onClick: () -> Unit) = TextView(context).apply {
+        textSize = 14.5f
+        maxLines = 1
+        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        setTextColor(Color.WHITE)
+        setText(text)
+        gravity = Gravity.CENTER
+        setPadding(dp(14f), 0, dp(14f), 0)
+        val bg = GradientDrawable().apply {
+            cornerRadius = 40f * density
+            setColor(fillColor)
+            setStroke(maxOf(1, (0.6f * density).roundToInt()), 0x48FFFFFF)
+        }
+        background = RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), bg, null)
+        if (icon != 0) {
+            setCompoundDrawablesRelativeWithIntrinsicBounds(icon, 0, 0, 0)
+            compoundDrawableTintList = ColorStateList.valueOf(Color.WHITE)
+            compoundDrawablePadding = dp(6f)
         }
         setOnClickListener { onClick() }
     }
@@ -729,16 +892,14 @@ class DropCardView(
     }
 
     private companion object {
-        /** Fraction of the way in at which the content starts to appear. */
-        const val CONTENT_AT = 0.42f
-        /** Content is gone before the shrinking edge reaches the picture. */
+        /** Fraction of the way in at which the content starts to appear (~340 ms of 760 ms). */
+        const val CONTENT_AT = 0.45f
         const val CONTENT_OUT = 0.17f
         const val FIRST_FRAME_MS = 100L
 
-        /** dp under the card that belong to the window: overshoot, bulge and halo. */
         const val ROOM_BELOW = 30f
         const val TEXT_ROOM = 5f
-        const val REVEAL_MS = 500L
+        const val REVEAL_MS = 480L
         const val SIZE_MS = 260L
         const val PULSE_MS = 600L
         const val EXPANDED_MS = 8_000L
@@ -747,20 +908,17 @@ class DropCardView(
         const val MAX_LINES = 8
         const val SWIPE_DP = 28
 
-        /** The card must have stood still this long before the phone's glass is laid; its text has appeared by then. */
         const val LENS_AFTER_MS = 90L
 
-        /** Blur for the choices clear, medium and milky. */
         val BLUR_DP = floatArrayOf(4f, 14f, 26f)
 
-        /** Clear glass: a thin veil behind the text, dark under light letters. */
-        const val FOG = 0.26f
-        const val SMOKE = 0xFF14151C.toInt()
+        /** Clear glass: subtle contrast cushion behind text while keeping outer edges completely clear. */
+        const val FOG = 0.22f
+        const val SMOKE_TOP = 0xFF1A1D26.toInt()
+        const val SMOKE_BOTTOM = 0xFF11131A.toInt()
 
-        /** Tint of the resting glass for the choices clear, medium and milky. */
-        val MILK = floatArrayOf(0.04f, 0.46f, 0.84f)
+        val MILK = floatArrayOf(0.03f, 0.46f, 0.84f)
 
-        /** Room and time the phone's own banner takes. */
         const val BANNER_DP = 116f
         const val BANNER_MS = 4_500L
         const val RISE_MS = 420L

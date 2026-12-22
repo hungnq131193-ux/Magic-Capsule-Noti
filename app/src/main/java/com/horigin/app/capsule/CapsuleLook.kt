@@ -134,6 +134,12 @@ object CapsuleLook {
     /** Labels of the source's "Reply" and "Mark as read" buttons. */
     fun isReplyOrReadLabel(label: String): Boolean = REPLY_READ_LABEL.containsMatchIn(collapse(label))
 
+    /** Labels of incoming-call "Answer / Accept" buttons across Vietnamese & English VoIP/dialer apps. */
+    fun isAnswerCallLabel(label: String): Boolean = ANSWER_CALL_LABEL.containsMatchIn(collapse(label))
+
+    /** Labels of incoming-call "Decline / Reject / Hang up" buttons across Vietnamese & English VoIP/dialer apps. */
+    fun isDeclineCallLabel(label: String): Boolean = DECLINE_CALL_LABEL.containsMatchIn(collapse(label))
+
     private fun deliveryChip(title: String, body: String): String? {
         val combined = "$title $body".trim()
         if (DELIVERED_REGEX.containsMatchIn(combined)) {
@@ -592,6 +598,10 @@ object CapsuleLook {
     private val TRIP_WORDS = Regex("(?iu)\\b(giao hàng|đơn hàng|shipper|driver|delivery|arriving)\\b")
     private val REPLY_READ_LABEL =
         Regex("(?iu)^(trả lời|phản hồi|reply|đã đọc|đánh dấu (là )?đã đọc|mark as read|read)$")
+    private val ANSWER_CALL_LABEL =
+        Regex("(?iu)^(trả lời|nghe|nghe máy|bắt máy|chấp nhận|nhận cuộc gọi|answer|accept)(\\s+.*)?$")
+    private val DECLINE_CALL_LABEL =
+        Regex("(?iu)^(từ chối|kết thúc|cúp máy|dập máy|bỏ qua|tắt máy|decline|reject|hang\\s*up|end)(\\s+.*)?$")
     private val OUT_FOR_DELIVERY_REGEX =
         Regex("(?iu)(đơn hàng|kiện hàng|tài xế|shipper)\\s*(đang giao|sắp giao|đang đến|đang trên đường)|đang giao tới bạn")
     private val SHIPPED_REGEX =

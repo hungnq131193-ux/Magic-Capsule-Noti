@@ -93,16 +93,27 @@ class DropGeometryTest {
     }
 
     @Test
-    fun everythingButCallsAndOwnEventsFitsTheCard() {
+    fun incomingCallsAndMessagesFitTheCardWhileAnsweredCallsAndOwnEventsStayOnCapsule() {
         assertTrue(CapsulePolicy.fitsCard(isCall = false, isOwn = false))
-        assertFalse(CapsulePolicy.fitsCard(isCall = true, isOwn = false))
+        assertTrue(CapsulePolicy.fitsCard(isCall = true, isOwn = false, incomingCall = true))
+        assertFalse(CapsulePolicy.fitsCard(isCall = true, isOwn = false, incomingCall = false))
         assertFalse(CapsulePolicy.fitsCard(isCall = false, isOwn = true))
     }
 
     @Test
-    fun standsAsFastAsABanner() {
-        val f = at(0.3f / (DropGeometry.ENTER_MS / 1000f))
-        assertTrue(size(f) > 0.9f * size(at(1f)))
+    fun showsDistinctFallingDropletBeforeSpreadingQuicklyEnoughToRead() {
+        // At ~110 ms into the animation, the shape is still a compact falling water droplet tethered to the camera.
+        val dropT = 110f / DropGeometry.ENTER_MS
+        val drop = at(dropT)
+        val dropW = drop.right - drop.left
+        assertTrue("droplet should stay compact ($dropW px)", dropW <= hole.radius * 3.4f)
+        assertTrue("droplet must have fallen below camera center", (drop.top + drop.bottom) / 2f > hole.cy + hole.radius)
+        assertTrue("liquid neck must still tether droplet to camera", drop.neck > 2f)
+
+        // Total motion is slower than 600 ms so the drop is clearly visible, yet readable within ~450 ms.
+        assertTrue(DropGeometry.ENTER_MS in 720L..840L)
+        val readable = at(450f / DropGeometry.ENTER_MS)
+        assertTrue(size(readable) > 0.9f * size(at(1f)))
     }
 
     @Test

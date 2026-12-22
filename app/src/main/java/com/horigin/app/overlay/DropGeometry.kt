@@ -34,26 +34,28 @@ data class DropFrame(
 
 /** The whole motion as a function of time, free of Android classes so it can be checked on the JVM. */
 object DropGeometry {
-    /** The card stands after about 0.3 s, as fast as the phone's own banner; the rest is the settling light. */
-    const val ENTER_MS = 600L
+    /** Lets the falling droplet show clearly out of the camera (~120 ms), yet reaches readable size by ~430 ms. */
+    const val ENTER_MS = 760L
     const val EXIT_MS = 480L
 
-    /** The card spreads while the drop is still falling, so the motion never stops in between. */
-    private const val FALL_AT = 0.04f
-    private const val SPREAD_AT = 0.16f
+    /** The droplet falls out as a compact bead first, then blooms continuously before slowing down. */
+    private const val FALL_AT = 0.03f
+    private const val SPREAD_AT = 0.155f
 
     /** [t] 0 = nothing but the camera, 1 = exactly the card at rest. */
     fun enter(t: Float, card: CardBox, hole: CameraHole, density: Float): DropFrame {
-        val fall = spring(t, FALL_AT, omega = 15f, zeta = 0.95f)
-        val wide = spring(t, SPREAD_AT, omega = 12f, zeta = 0.74f)
-        val tall = spring(t, SPREAD_AT + 0.03f, omega = 12f, zeta = 0.68f)
+        val fall = spring(t, FALL_AT, omega = 13.5f, zeta = 0.95f)
+        val wide = spring(t, SPREAD_AT, omega = 10.6f, zeta = 0.76f)
+        val tall = spring(t, SPREAD_AT + 0.025f, omega = 10.3f, zeta = 0.70f)
         val cardW = card.right - card.left
         val cardH = card.bottom - card.top
 
-        val w = lerp(lerp(hole.radius * 0.8f, cardW * 0.22f, fall), cardW, wide)
-        val h = lerp(lerp(hole.radius * 0.8f, min(26f * density, cardH), fall), cardH, tall)
+        val dropW = min(hole.radius * 2.8f, cardW * 0.13f)
+        val dropH = min(30f * density, cardH)
+        val w = lerp(lerp(hole.radius * 0.8f, dropW, fall), cardW, wide)
+        val h = lerp(lerp(hole.radius * 0.8f, dropH, fall), cardH, tall)
         val cx = lerp(hole.cx, (card.left + card.right) / 2f, wide)
-        val cy = lerp(lerp(hole.cy, card.top + cardH * 0.36f, fall), (card.top + card.bottom) / 2f, tall)
+        val cy = lerp(lerp(hole.cy, card.top + min(38f * density, cardH * 0.36f), fall), (card.top + card.bottom) / 2f, tall)
 
         val since = (t - SPREAD_AT).coerceAtLeast(0f)
         val sag = 13f * density * sin(since / 0.28f * PI.toFloat()) * exp(-4.5f * since) * (1f - smooth(seg(t, 0.75f, 1f)))
@@ -64,10 +66,10 @@ object DropGeometry {
             bottom = cy + h / 2f,
             corner = min(card.corner, min(w, h) / 2f),
             sag = sag,
-            neck = if (t <= FALL_AT) 0f else hole.radius * 0.5f * (1f - seg(t, 0.14f, 0.44f)),
-            glow = smooth(seg(t, 0f, 0.12f)) * (1f - smooth(seg(t, 0.40f, 0.90f))),
-            light = 1f - smooth(seg(t, 0.42f, 0.90f)),
-            show = seg(t, 0.03f, 0.08f),
+            neck = if (t <= FALL_AT) 0f else hole.radius * 0.58f * (1f - seg(t, 0.18f, 0.50f)),
+            glow = smooth(seg(t, 0f, 0.14f)) * (1f - smooth(seg(t, 0.44f, 0.92f))),
+            light = 1f - smooth(seg(t, 0.45f, 0.92f)),
+            show = seg(t, 0.025f, 0.075f),
         )
     }
 

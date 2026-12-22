@@ -75,6 +75,35 @@ object CapsulePolicy {
         return if (allApps) pkg !in blockedApps else pkg in selectedApps
     }
 
+    /** True when notifications from [pkg] are allowed onto the glass drop banner, independent of capsule exclusions. */
+    fun isDropAllowed(
+        pkg: String,
+        selfPkg: String,
+        dropEnabled: Boolean,
+        dropAllApps: Boolean,
+        dropApps: Set<String>,
+        dropBlockedApps: Set<String> = emptySet(),
+    ): Boolean {
+        if (!dropEnabled || !isCandidatePackage(pkg, selfPkg)) return false
+        return if (dropAllApps) pkg !in dropBlockedApps else pkg in dropApps
+    }
+
+    /**
+     * True when a call notification is an incoming/ringing alert rather than an already-answered
+     * in-progress call timer. Incoming calls get the glass banner; ongoing calls stay on the capsule.
+     */
+    fun isIncomingCall(
+        isCall: Boolean,
+        callType: Int,
+        hasChronometer: Boolean,
+        hasAnswerAction: Boolean,
+    ): Boolean {
+        if (!isCall) return false
+        if (callType == 2) return false
+        if (callType == 1 || callType == 3 || hasAnswerAction) return true
+        return !hasChronometer
+    }
+
     /** True when an ongoing notification represents an active event (call, timer, nav, download) worth pinning. */
     fun shouldAcceptOngoing(
         hasProgress: Boolean,
@@ -223,12 +252,20 @@ object CapsulePolicy {
 
     private const val OWN_REPLY_MS = 10_000L
 
-    /** Calls keep the phone's own screen with its Answer button; what this app itself pins or counts stays on the capsule. */
-    fun fitsCard(isCall: Boolean, isOwn: Boolean): Boolean = !isCall && !isOwn
+    /** Incoming calls and normal alerts fit the card; answered ongoing calls and this app's own pins/timers stay on the capsule. */
+    fun fitsCard(isCall: Boolean, isOwn: Boolean, incomingCall: Boolean = false): Boolean =
+        !isOwn && (!isCall || incomingCall)
 
-    /** Drop card: only the apps the user picked (or all), plus the try-out button. */
-    fun goesOnCard(enabled: Boolean, fits: Boolean, isTest: Boolean, pkg: String, apps: Set<String>, allApps: Boolean = false): Boolean =
-        enabled && fits && (isTest || allApps || pkg in apps)
+    /** Drop card: only the apps the user picked (or all minus blocked), plus the try-out button. */
+    fun goesOnCard(
+        enabled: Boolean,
+        fits: Boolean,
+        isTest: Boolean,
+        pkg: String,
+        apps: Set<String>,
+        allApps: Boolean = false,
+        blockedApps: Set<String> = emptySet(),
+    ): Boolean = enabled && fits && (isTest || (if (allApps) pkg !in blockedApps else pkg in apps))
 
     /** A live event (code, delivery, download, directions) stays on the capsule: the card shows its start, and again only a new code. */
     fun liveAlsoOnCard(alreadyLive: Boolean, isOtp: Boolean): Boolean = !alreadyLive || isOtp

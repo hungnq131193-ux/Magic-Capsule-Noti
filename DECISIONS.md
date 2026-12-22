@@ -645,3 +645,16 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
 - Thẻ nhận mọi thông báo vuốt bỏ được (trước đây đã vậy, chỉ chữ ghi "tin nhắn"); thêm tải xuống, chỉ đường, hẹn giờ của app khác: ra thẻ một lần lúc bắt đầu. Trừ cuộc gọi, nhạc và mục của chính app.
 - Người dùng hỏi viên nang nổi khi có thông báo đâu mất: từ test1 tin đã ra thẻ thì không lên viên nang nữa. Sửa: thẻ và viên nang cùng hiện; mở từ một bên thì bên kia cũng đóng; vuốt thẻ thì viên nang ở lại tới hết giờ.
 - Kiểm chứng: 49 test PASS, lint, ALL PASS (`Magic-Capsule-Noti-v1.0.2-test5.apk`, vc125, SHA-256 `37f5e7b2…fa9bff7`). Telegram: APK 3497. Chưa đẩy GitHub.
+
+
+## 2026-12-22 — 1.0.3 (Giao diện 4 mục gọn đẹp, tự động màu chữ & viền mảnh biểu ngữ kính, biểu ngữ cuộc gọi đến, chuyển động giọt nước rõ hơn & sửa lỗi)
+- **Giao diện ứng dụng làm mới thành 4 mục rõ ràng** (`Viên nang`, `Biểu ngữ`, `Tiện ích`, `Hệ thống`):
+  - `Viên nang`: gộp trọn bộ xem trước tương tác (có nút *Thử trên đảo* ngay trên thẻ), phạm vi ứng dụng và toàn bộ cài đặt thời gian/băng chuyền/ẩn nội dung/hiệu ứng viên nang vào một nơi.
+  - `Biểu ngữ`: tách riêng trang cấu hình Biểu ngữ giọt nước kèm khung xem trước mặt kính trực quan, 2 nút thử nhanh (*Thử tin nhắn* / *Thử cuộc gọi*), bộ lọc ứng dụng đồng bộ và thu gọn nhật ký gỡ lỗi mặc định.
+  - `Tiện ích`: tách riêng Thời tiết trực tiếp (hiển thị luôn nhiệt độ hiện tại), Ghim nhắc việc và Hẹn giờ đếm ngược 5 mốc nhanh.
+  - `Hệ thống`: gộp 5 bước quyền & chạy nền thành một thẻ danh sách kiểm tra gọn có huy hiệu trạng thái, kèm trạng thái kết nối, giao diện Sáng/Tối và cập nhật OTA GitHub.
+- **Biểu ngữ tự nhận diện màu chữ & chống chìm nền** (`DropContrast` + `ContrastLabel`): tự đổi tức thì Chữ sáng / Chữ tối theo độ sáng hình nền (`WallpaperColors` + listener trực tiếp) và chế độ Sáng/Tối cho cả mức *Trong* lẫn *Vừa*, vẽ thêm đường viền tách chữ sắc nét quanh từng ký tự để luôn đọc rõ trên mọi nền app, hỗ trợ 3 chế độ (`Tự động` / `Chữ sáng` / `Chữ tối`) và chạm nhãn giờ `◐` trên biểu ngữ để lật màu chữ tức thì.
+- **Viền mảnh sắc nét ở chế độ biểu ngữ "Trong"**: thu gọn dải sáng viền trong shader `DropShaders.kt` khi thẻ đứng yên xuống nét mảnh `~0.5dp` và làm mảnh viền nút bấm.
+- **Chuyển động giọt nước rõ nét hơn (`DropGeometry`, `760 ms`)**: kéo dài pha giọt nước tròn tách khỏi camera trước kèm cổ nước lỏng trước khi bung mượt không khựng thành biểu ngữ (đạt kích thước đọc tin sau `~430 ms`).
+- **Hỗ trợ biểu ngữ kính cho cuộc gọi đến** (Messenger, Zalo, Truecaller, Điện thoại…): mở khóa `CapsulePolicy.isIncomingCall` & `fitsCard`, trích xuất `answerIntent` / `declineIntent` và các nút *Trả lời / Nghe / Từ chối / Kết thúc* để hiện cặp nút **Từ chối (đỏ) / Trả lời (xanh)** ngay trên biểu ngữ, tự đóng biểu ngữ khi đã bắt máy (chuyển về viên nang đếm giờ).
+- **Sửa 4 lỗi rà soát từ 1.0.2**: sửa lọc `isDropAllowed` bị bỏ sót app khi bật *Mọi ứng dụng* ở biểu ngữ nhưng tắt bên viên nang; ngắt vòng tải thời tiết 30s khi tắt công tắc tổng/hoạt động trực tiếp; đặt lại báo thức `AlarmManager` cho hẹn giờ sau khi khởi động lại máy; dọn sạch callback mở trễ và `RenderEffect` khi đóng nhanh biểu ngữ.

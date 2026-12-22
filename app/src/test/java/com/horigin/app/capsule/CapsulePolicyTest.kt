@@ -298,4 +298,35 @@ class CapsulePolicyTest {
         assertTrue(CapsulePolicy.isSensitivePlaceholder("Custom OEM placeholder", "Custom OEM placeholder"))
         assertFalse(CapsulePolicy.isSensitivePlaceholder("Mã đơn hàng của bạn đang giao", null))
     }
+
+    @Test
+    fun identifiesIncomingCallsWhileExcludingAnsweredCallTimers() {
+        // CallStyle incoming (1) and screening (3) -> incoming banner
+        assertTrue(CapsulePolicy.isIncomingCall(isCall = true, callType = 1, hasChronometer = false, hasAnswerAction = true))
+        assertTrue(CapsulePolicy.isIncomingCall(isCall = true, callType = 3, hasChronometer = false, hasAnswerAction = false))
+        // CallStyle ongoing (2) -> already answered, stays on capsule only
+        assertFalse(CapsulePolicy.isIncomingCall(isCall = true, callType = 2, hasChronometer = true, hasAnswerAction = false))
+        assertFalse(CapsulePolicy.isIncomingCall(isCall = true, callType = 2, hasChronometer = false, hasAnswerAction = true))
+        // VoIP / Messenger / Zalo / Truecaller without CallStyle: ringing has Answer button or no chronometer
+        assertTrue(CapsulePolicy.isIncomingCall(isCall = true, callType = 0, hasChronometer = false, hasAnswerAction = true))
+        assertTrue(CapsulePolicy.isIncomingCall(isCall = true, callType = 0, hasChronometer = false, hasAnswerAction = false))
+        // VoIP answered: chronometer ticking and no Answer button -> no longer incoming
+        assertFalse(CapsulePolicy.isIncomingCall(isCall = true, callType = 0, hasChronometer = true, hasAnswerAction = false))
+        // Non-call notification
+        assertFalse(CapsulePolicy.isIncomingCall(isCall = false, callType = 0, hasChronometer = false, hasAnswerAction = false))
+    }
+
+    @Test
+    fun allowsDropCardIndependentlyOfCapsuleAppExclusions() {
+        val pickedDrop = setOf("com.zing.zalo")
+        // All-apps drop mode includes apps even if excluded from the small capsule
+        assertTrue(CapsulePolicy.isDropAllowed("com.facebook.orca", "com.horigin.app", dropEnabled = true, dropAllApps = true, dropApps = pickedDrop))
+        // Per-app drop mode includes explicitly picked apps
+        assertTrue(CapsulePolicy.isDropAllowed("com.zing.zalo", "com.horigin.app", dropEnabled = true, dropAllApps = false, dropApps = pickedDrop))
+        assertFalse(CapsulePolicy.isDropAllowed("com.facebook.orca", "com.horigin.app", dropEnabled = true, dropAllApps = false, dropApps = pickedDrop))
+        // Never self or system noise or when drop is disabled
+        assertFalse(CapsulePolicy.isDropAllowed("com.horigin.app", "com.horigin.app", dropEnabled = true, dropAllApps = true, dropApps = pickedDrop))
+        assertFalse(CapsulePolicy.isDropAllowed("com.android.systemui", "com.horigin.app", dropEnabled = true, dropAllApps = true, dropApps = pickedDrop))
+        assertFalse(CapsulePolicy.isDropAllowed("com.zing.zalo", "com.horigin.app", dropEnabled = false, dropAllApps = true, dropApps = pickedDrop))
+    }
 }

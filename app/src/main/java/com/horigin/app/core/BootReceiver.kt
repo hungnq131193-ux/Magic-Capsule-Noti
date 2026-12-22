@@ -20,9 +20,12 @@ class BootReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.Main).launch {
             try {
                 val s = AppSettings.awaitLoaded()
-                if (s.capsuleEnabled && PermissionChecker.hasNotificationAccess(app)) {
-                    NotifListener.ensureBound(app)
-                    DebugLog.log("Boot", "rebind requested after $action")
+                if (s.capsuleEnabled) {
+                    com.horigin.app.capsule.IslandExtras.restore(app)
+                    if (PermissionChecker.hasNotificationAccess(app)) {
+                        NotifListener.ensureBound(app)
+                        DebugLog.log("Boot", "rebind requested after $action")
+                    }
                 }
                 MasterTile.requestUpdate(app)
             } finally {

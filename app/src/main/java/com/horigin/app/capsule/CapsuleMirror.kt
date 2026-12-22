@@ -113,9 +113,13 @@ object CapsuleMirror {
     private const val ETA_GRACE_MS = 60_000L
     private const val ETA_MAX_MS = 3 * 60 * 60_000L
     private const val MAX_SOURCE_ACTIONS = 3
+    private const val CALL_CARD_HOLD_MS = 45_000L
     private const val CARD_LOG_LINES = 8
     private const val BRAND_COLOR = 0xFF1F6FEB.toInt()
     private const val EXTRA_CALL_TYPE = "android.callType"
+    private const val EXTRA_ANSWER_INTENT = "android.answerIntent"
+    private const val EXTRA_DECLINE_INTENT = "android.declineIntent"
+    private const val EXTRA_HANG_UP_INTENT = "android.hangUpIntent"
 
     private data class StampHash(val hash: Int, val atMs: Long)
 
@@ -160,6 +164,10 @@ object CapsuleMirror {
         val sourcePostMs: Long = 0L,
         /** Picked for the drop card but not for the capsule, so it never falls back to the capsule. */
         val cardOnly: Boolean = false,
+        /** Incoming ringing call (Messenger, Zalo, Truecaller, Phone) eligible for the glass banner. */
+        val incomingCall: Boolean = false,
+        val callAnswer: PendingIntent? = null,
+        val callDecline: PendingIntent? = null,
     ) {
         /** Dynamic left-slot artwork: smart stamp, pulsing voice ring, or brand countdown halo + shimmer. */
         fun chipIconAt(frameIndex: Int = 0, fractionLeft: Float = 1f): Bitmap {
@@ -288,8 +296,15 @@ object CapsuleMirror {
             selectedApps = s.capsuleApps,
             blockedApps = s.capsuleBlockedApps,
         )
-        val cardOnly = !onCapsule && !s.capsuleAllApps && s.dropEnabled && sbn.packageName in s.dropApps &&
-            CapsulePolicy.isCandidatePackage(sbn.packageName, context.packageName)
+        val onDrop = CapsulePolicy.isDropAllowed(
+            pkg = sbn.packageName,
+            selfPkg = context.packageName,
+            dropEnabled = s.dropEnabled,
+            dropAllApps = s.dropAllApps,
+            dropApps = s.dropApps,
+            dropBlockedApps = s.dropBlockedApps,
+        )
+        val cardOnly = !onCapsule && onDrop
         if (!onCapsule && !cardOnly) {
             skip("app not allowed")
             return@runOnMain
@@ -332,7 +347,6 @@ object CapsuleMirror {
             skip("kind rejected ongoing=${sbn.isOngoing} importance=$importance category=${n.category}")
             return@runOnMain
         }
-        if (cardOnly && kind != CapsulePolicy.Kind.SHORT) return@runOnMain
         if (sbn.key in dismissedOngoing) {
             skip("dismissed by user")
             return@runOnMain
@@ -384,13 +398,21 @@ object CapsuleMirror {
         val sourceLarge = iconToBitmap(context, n.getLargeIcon()) ?: senderPicture(context, extras)
         val largeIcon = if (hide) appLogo else sourceLarge?.let(::roundIfOpaqueSquare) ?: appLogo
         val style = CapsuleLook.styleFor(
-            isShort = kind == CapsulePolicy.Kind.SHORT,
+            isShort = kind == CapsulePolicy.Kind.SHORT && callType !in 1..3 && n.category != Notification.CATEGORY_CALL,
             category = n.category,
             hasProgress = hasProgress,
             hasChronometer = hasChronometer,
             callType = callType,
         )
-        val stamp = if (hide || kind != CapsulePolicy.Kind.SHORT) {
+        val isCall = style == CapsuleLook.Style.CALL
+        val (callAnswer, callDecline) = if (isCall) extractCallActions(n, extras) else (null to null)
+        val incomingCall = CapsulePolicy.isIncomingCall(
+            isCall = isCall,
+            callType = callType,
+            hasChronometer = hasChronometer,
+            hasAnswerAction = callAnswer != null,
+        )
+        val stamp = if (hide || kind != CapsulePolicy.Kind.SHORT || isCall) {
             CapsuleLook.Stamp.NONE
         } else {
             CapsuleLook.detectStamp(extracted.title, extracted.body)
@@ -425,6 +447,7 @@ object CapsuleMirror {
             indeterminate,
             hasChronometer,
             callType,
+            incomingCall,
             if (kind == CapsulePolicy.Kind.ONGOING) n.`when` else 0L,
             etaAtMs / 60_000L,
         ).hashCode()
@@ -451,6 +474,8 @@ object CapsuleMirror {
         } else {
             CapsuleLook.messageFrames(resolvedTitle, resolvedBody, person = isMessage)
         }
+        @Suppress("DEPRECATION")
+        val primaryIntent = n.contentIntent ?: n.fullScreenIntent
         val item = Item(
             key = sbn.key,
             pkg = sbn.packageName,
@@ -459,7 +484,7 @@ object CapsuleMirror {
             text = resolvedBody,
             appLogo = appLogo,
             largeIcon = largeIcon,
-            contentIntent = n.contentIntent,
+            contentIntent = primaryIntent,
             kind = itemKind,
             progress = progress,
             progressMax = effMax,
@@ -467,7 +492,7 @@ object CapsuleMirror {
             hasChronometer = hasChronometer,
             countDown = countDown,
             whenMs = n.`when`,
-            couldPopBanner = kind == CapsulePolicy.Kind.SHORT &&
+            couldPopBanner = (kind == CapsulePolicy.Kind.SHORT || incomingCall) &&
                 CapsulePolicy.shouldSchedulePostBannerRefresh(importance, hasFullScreenIntent),
             channelId = n.channelId.orEmpty(),
             style = style,
@@ -485,9 +510,12 @@ object CapsuleMirror {
             } else {
                 null
             },
-            actions = if (kind == CapsulePolicy.Kind.SHORT) sourceActions(n) else emptyList(),
+            actions = if (kind == CapsulePolicy.Kind.SHORT && !isCall) sourceActions(n) else emptyList(),
             sourcePostMs = sbn.postTime,
             cardOnly = cardOnly,
+            incomingCall = incomingCall,
+            callAnswer = callAnswer,
+            callDecline = callDecline,
         )
         presentItem(context, item, s)
     }
@@ -523,6 +551,24 @@ object CapsuleMirror {
                     CapsuleLook.isReplyOrReadLabel(a.title?.toString().orEmpty())
                 )
         }.take(MAX_SOURCE_ACTIONS)
+
+    /** Extracts Answer and Decline PendingIntents from CallStyle extras or VoIP notification actions. */
+    private fun extractCallActions(n: Notification, extras: Bundle): Pair<PendingIntent?, PendingIntent?> {
+        fun extraIntent(key: String): PendingIntent? = try {
+            BundleCompat.getParcelable(extras, key, PendingIntent::class.java)
+        } catch (_: RuntimeException) {
+            null
+        }
+        val actions = n.actions.orEmpty().filter { it.actionIntent != null && it.remoteInputs.isNullOrEmpty() }
+        val answer = extraIntent(EXTRA_ANSWER_INTENT)
+            ?: actions.firstOrNull { CapsuleLook.isAnswerCallLabel(it.title?.toString().orEmpty()) }?.actionIntent
+        val decline = extraIntent(EXTRA_DECLINE_INTENT)
+            ?: extraIntent(EXTRA_HANG_UP_INTENT)
+            ?: actions.firstOrNull {
+                it.actionIntent != answer && CapsuleLook.isDeclineCallLabel(it.title?.toString().orEmpty())
+            }?.actionIntent
+        return answer to decline
+    }
 
     /**
      * Restores ongoing activities. With [missedSinceMs] it also shows messages that were posted
@@ -861,9 +907,11 @@ object CapsuleMirror {
             }
         }
         missed.values.removeAll { !CapsulePolicy.isAppAllowed(it.pkg, selfPkg, allApps, allowedApps, blockedApps) }
+        val s = AppSettings.state.value
         val card = cardItem
         if (card != null && card.key != TEST_KEY &&
-            !CapsulePolicy.isAppAllowed(card.pkg, selfPkg, allApps, allowedApps, blockedApps)
+            !CapsulePolicy.isAppAllowed(card.pkg, selfPkg, allApps, allowedApps, blockedApps) &&
+            !CapsulePolicy.isDropAllowed(card.pkg, selfPkg, s.dropEnabled, s.dropAllApps, s.dropApps, s.dropBlockedApps)
         ) {
             DropCard.hide()
         }
@@ -877,6 +925,22 @@ object CapsuleMirror {
         }
         if (currentShort == null) {
             restoreNextOrClear(context)
+        }
+    }
+
+    /** Hides an active drop card if its source app was just removed from the drop card's app scope. */
+    fun pruneDropApps(
+        context: Context,
+        dropEnabled: Boolean,
+        dropAllApps: Boolean,
+        dropApps: Set<String>,
+        dropBlockedApps: Set<String> = emptySet(),
+    ) = runOnMain {
+        val card = cardItem ?: return@runOnMain
+        if (card.key != TEST_KEY &&
+            !CapsulePolicy.isDropAllowed(card.pkg, context.packageName, dropEnabled, dropAllApps, dropApps, dropBlockedApps)
+        ) {
+            DropCard.hide()
         }
     }
 
@@ -922,6 +986,17 @@ object CapsuleMirror {
         }
         val progress = if (style == CapsuleLook.Style.PROGRESS) 64 else 0
         val isCall = style == CapsuleLook.Style.CALL
+        val dropOn = AppSettings.state.value.dropEnabled
+        val sampleCallPi = if (isCall && dropOn) {
+            PendingIntent.getBroadcast(
+                context,
+                CARD_REQUEST + 2,
+                Intent("com.horigin.app.SAMPLE_CALL").setPackage(context.packageName),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+        } else {
+            null
+        }
         val item = Item(
             key = TEST_KEY,
             pkg = context.packageName,
@@ -935,14 +1010,17 @@ object CapsuleMirror {
             progress = progress,
             progressMax = if (progress > 0) 100 else 0,
             indeterminate = false,
-            hasChronometer = isCall,
+            hasChronometer = isCall && !dropOn,
             countDown = false,
             whenMs = if (isCall) System.currentTimeMillis() else 0L,
             couldPopBanner = false,
             style = style,
             accent = accent,
             art = drawArt(style, logo, null, accent, progress, 100, false),
-            actions = if (style == CapsuleLook.Style.MESSAGE && AppSettings.state.value.dropEnabled) listOf(sampleReply(context)) else emptyList(),
+            actions = if (style == CapsuleLook.Style.MESSAGE && dropOn) listOf(sampleReply(context)) else emptyList(),
+            incomingCall = isCall,
+            callAnswer = sampleCallPi,
+            callDecline = sampleCallPi,
         )
         presentItem(context, item, AppSettings.state.value, forcedHoldMs = TEST_HOLD_MS)
     }
@@ -967,8 +1045,18 @@ object CapsuleMirror {
         forcedHoldMs: Long? = null,
     ) {
         if (item.kind == CapsulePolicy.Kind.ONGOING) {
+            // Once an incoming call is answered and turns into an ongoing timer, dismiss its ringing banner.
+            if (item.style == CapsuleLook.Style.CALL && !item.incomingCall &&
+                (cardItem?.key == item.key || (cardItem?.pkg == item.pkg && cardItem?.style == CapsuleLook.Style.CALL))
+            ) {
+                DropCard.hide()
+            }
+            if (item.cardOnly) {
+                if (isScreenUsable(context)) showOnCard(context, item, s, forcedHoldMs)
+                return
+            }
             val live = ongoingByKey.put(item.key, item) != null
-            if (CapsulePolicy.liveAlsoOnCard(live, item.stamp == CapsuleLook.Stamp.OTP) &&
+            if ((item.incomingCall || CapsulePolicy.liveAlsoOnCard(live, item.stamp == CapsuleLook.Stamp.OTP)) &&
                 isScreenUsable(context)
             ) {
                 showOnCard(context, item, s, forcedHoldMs)
@@ -1045,15 +1133,17 @@ object CapsuleMirror {
      * is typing a reply, or the window failed; the capsule then shows it as before.
      */
     private fun showOnCard(context: Context, item: Item, s: SettingsData, forcedHoldMs: Long?, fresh: Boolean = true): Boolean {
-        val tryOut = item.key == TEST_KEY && item.style == CapsuleLook.Style.MESSAGE
-        val fits = CapsulePolicy.fitsCard(isCall = item.style == CapsuleLook.Style.CALL, isOwn = item.pkg == context.packageName && !tryOut)
+        val isCall = item.style == CapsuleLook.Style.CALL
+        val tryOut = item.key == TEST_KEY && (item.style == CapsuleLook.Style.MESSAGE || isCall)
+        val fits = CapsulePolicy.fitsCard(isCall = isCall, isOwn = item.pkg == context.packageName && !tryOut, incomingCall = item.incomingCall)
         if (!CapsulePolicy.goesOnCard(
                 enabled = s.dropEnabled,
                 fits = fits,
-                isTest = item.key == TEST_KEY,
+                isTest = tryOut,
                 pkg = item.pkg,
                 apps = s.dropApps,
                 allApps = s.dropAllApps,
+                blockedApps = s.dropBlockedApps,
             )
         ) {
             if (fits) cardNote(context, s, item.app, context.getString(R.string.drop_log_not_picked))
@@ -1061,7 +1151,7 @@ object CapsuleMirror {
         }
         val now = SystemClock.uptimeMillis()
         val own = lastReply
-        if (own != null && CapsulePolicy.isOwnReply(item.key, item.text, now, own.first, own.second, own.third)) return true
+        if (!isCall && own != null && CapsulePolicy.isOwnReply(item.key, item.text, now, own.first, own.second, own.third)) return true
         val app = context.applicationContext
         val tap = PendingIntent.getActivity(
             app,
@@ -1074,6 +1164,7 @@ object CapsuleMirror {
             it !== reply && it.remoteInputs.isNullOrEmpty() && it.semanticAction != Notification.Action.SEMANTIC_ACTION_REPLY
         }
         val underBanner = fresh && item.couldPopBanner && item.pkg !in s.dropBannerDone
+        val holdMs = forcedHoldMs ?: if (item.incomingCall) CALL_CARD_HOLD_MS else (s.capsuleSeconds.coerceIn(3, 60) * 1000L)
         val shown = DropCard.show(
             app,
             DropModel(
@@ -1086,9 +1177,8 @@ object CapsuleMirror {
                 badge = item.appLogo.takeIf { it !== item.largeIcon },
                 reply = reply,
                 markRead = markRead,
-                holdMs = forcedHoldMs ?: (s.capsuleSeconds.coerceIn(3, 60) * 1000L),
+                holdMs = holdMs,
                 onReplied = { lastReply = Triple(item.key, it, SystemClock.uptimeMillis()) },
-                // Straight to the chat; the detour through CapsuleOpenActivity would also clear the capsule.
                 onOpen = {
                     if (!DropCard.sendFrom(app, item.contentIntent, null)) DropCard.sendFrom(app, tap, null)
                     if (currentShort?.key == item.key) dismissShown(app)
@@ -1099,6 +1189,9 @@ object CapsuleMirror {
                         if (item.kind == CapsulePolicy.Kind.SHORT) lastHash.remove(item.key)
                     }
                 },
+                isCall = item.incomingCall,
+                answer = item.callAnswer,
+                decline = item.callDecline,
             ),
         )
         if (shown) {

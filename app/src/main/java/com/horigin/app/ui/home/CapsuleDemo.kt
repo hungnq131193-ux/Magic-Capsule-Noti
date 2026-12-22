@@ -1,14 +1,18 @@
 package com.horigin.app.ui.home
 
+import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -35,6 +39,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -44,14 +49,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.horigin.app.R
 import com.horigin.app.capsule.CapsuleLook
+import com.horigin.app.capsule.CapsuleMirror
 import com.horigin.app.capsule.CapsulePolicy
 import com.horigin.app.ui.common.SectionCard
 import com.horigin.app.ui.common.Segments
 import kotlinx.coroutines.delay
 
-/** Interactive top-of-phone preview matching the real native status-bar Magic Capsule (Messages & Live Activities). */
+private const val PREVIEW_TEST_DELAY_MS = 3_000L
+
+/** Interactive top-of-phone preview matching the native status-bar Magic Capsule, with 1-tap live test. */
 @Composable
 fun CapsuleDemo() {
+    val context = LocalContext.current
     var kind by rememberSaveable { mutableIntStateOf(0) }
     val title = stringResource(R.string.capsule_test_title)
     val body = stringResource(R.string.capsule_test_text)
@@ -74,66 +83,99 @@ fun CapsuleDemo() {
         }
     }
 
+    val testStyle = when (kind) {
+        1 -> CapsuleLook.Style.CALL
+        2 -> CapsuleLook.Style.PROGRESS
+        else -> CapsuleLook.Style.MESSAGE
+    }
+
     SectionCard {
-        Column(
+        Box(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp, bottomStart = 16.dp, bottomEnd = 16.dp))
-                .background(Brush.linearGradient(listOf(Color(0xFF14356B), Color(0xFF53348D), Color(0xFFC25474))))
+                .clip(RoundedCornerShape(20.dp))
+                .background(Brush.linearGradient(listOf(Color(0xFF132D5E), Color(0xFF472C7E), Color(0xFFB54A6A))))
                 .drawBehind {
                     drawCircle(
                         Brush.radialGradient(
-                            listOf(Color(0x6648D1FF), Color.Transparent),
-                            Offset(size.width * 0.22f, size.height * 0.30f),
-                            size.width * 0.52f,
+                            listOf(Color(0x5948D1FF), Color.Transparent),
+                            Offset(size.width * 0.20f, size.height * 0.28f),
+                            size.width * 0.50f,
                         ),
-                        radius = size.width * 0.52f,
-                        center = Offset(size.width * 0.22f, size.height * 0.30f),
+                        radius = size.width * 0.50f,
+                        center = Offset(size.width * 0.20f, size.height * 0.28f),
                     )
                     drawCircle(
                         Brush.radialGradient(
-                            listOf(Color(0x59FFB36B), Color.Transparent),
-                            Offset(size.width * 0.80f, size.height * 0.72f),
-                            size.width * 0.46f,
+                            listOf(Color(0x4DFFB36B), Color.Transparent),
+                            Offset(size.width * 0.82f, size.height * 0.75f),
+                            size.width * 0.44f,
                         ),
-                        radius = size.width * 0.46f,
-                        center = Offset(size.width * 0.80f, size.height * 0.72f),
+                        radius = size.width * 0.44f,
+                        center = Offset(size.width * 0.82f, size.height * 0.75f),
                     )
                 }
-                .heightIn(min = 104.dp)
-                .padding(14.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+                .heightIn(min = 106.dp)
+                .padding(horizontal = 14.dp, vertical = 14.dp),
         ) {
-            val rightText = when (kind) {
-                0 -> frames.getOrElse(frameIdx) { title }
-                1 -> CapsulePolicy.clockText(callSec)
-                else -> "64%"
-            }
-            val haloFraction = if (kind == 0 && frames.isNotEmpty()) {
-                val left = (frames.size - frameIdx).toLong()
-                CapsuleLook.haloFraction(left, frames.size.toLong())
-            } else {
-                1f
-            }
-            AnimatedContent(kind, label = "demo_pill") { k ->
-                DemoPill(k, rightText, haloFraction)
+            Column(
+                Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                val rightText = when (kind) {
+                    0 -> frames.getOrElse(frameIdx) { title }
+                    1 -> CapsulePolicy.clockText(callSec)
+                    else -> "64%"
+                }
+                val haloFraction = if (kind == 0 && frames.isNotEmpty()) {
+                    val left = (frames.size - frameIdx).toLong()
+                    CapsuleLook.haloFraction(left, frames.size.toLong())
+                } else {
+                    1f
+                }
+                AnimatedContent(kind, label = "demo_pill") { k ->
+                    DemoPill(k, rightText, haloFraction)
+                }
+                Spacer(Modifier.height(14.dp))
+                Row(
+                    Modifier
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.34f))
+                        .border(0.7.dp, Color.White.copy(alpha = 0.22f), CircleShape)
+                        .clickable {
+                            CapsuleMirror.sendTest(context, testStyle, PREVIEW_TEST_DELAY_MS)
+                            Toast.makeText(context, R.string.look_try_hint, Toast.LENGTH_SHORT).show()
+                        }
+                        .padding(horizontal = 13.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        stringResource(R.string.look_try_btn),
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
             }
         }
         Text(
             stringResource(if (kind == 0) R.string.demo_message_hint else R.string.demo_live_hint),
-            Modifier.fillMaxWidth().padding(vertical = 10.dp),
-            style = MaterialTheme.typography.bodySmall,
+            Modifier.fillMaxWidth().padding(vertical = 9.dp),
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
-        Segments(
-            listOf(
-                stringResource(R.string.look_try_message),
-                stringResource(R.string.look_try_call),
-                stringResource(R.string.look_try_progress),
-            ),
-            kind,
-        ) { kind = it }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Segments(
+                listOf(
+                    stringResource(R.string.look_try_message),
+                    stringResource(R.string.look_try_call),
+                    stringResource(R.string.look_try_progress),
+                ),
+                kind,
+            ) { kind = it }
+        }
     }
 }
 
@@ -144,7 +186,7 @@ private fun DemoPill(kind: Int, rightText: String, haloFraction: Float = 1f) {
             .width(214.dp)
             .clip(CircleShape)
             .background(Color.Black)
-            .border(0.8.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+            .border(0.8.dp, Color.White.copy(alpha = 0.16f), CircleShape)
             .padding(horizontal = 10.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -204,7 +246,6 @@ private fun DemoPill(kind: Int, rightText: String, haloFraction: Float = 1f) {
                 }
             }
         }
-        // Front camera punch-hole lens in the center of the native Magic Capsule.
         Box(
             Modifier
                 .size(14.dp)

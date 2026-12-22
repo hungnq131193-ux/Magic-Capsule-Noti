@@ -203,6 +203,9 @@
     <string name="drop_banner_hint">Để không hiện hai thông báo cùng lúc, hãy tắt Biểu ngữ của mục tin nhắn trong từng ứng dụng dưới đây. Giữ nguyên mục cuộc gọi để còn nút Nghe/Từ chối.</string>
     <string name="drop_try">Xem thử thẻ (sau 3 giây)</string>
     <string name="drop_test_text">Tối nay ăn gì? Em đang ở siêu thị nè, mua thêm ít trái cây với sữa cho con nhé. Bấm mũi tên để thu gọn.</string>
+    <string name="drop_error">Thẻ chưa vẽ được, tin tạm hiện trên viên nang. Lỗi: %1$s</string>
+    <string name="drop_banner_show">Mở danh sách cài đặt Biểu ngữ</string>
+    <string name="drop_banner_hide">Ẩn danh sách</string>
     <string name="drop_now">vừa xong</string>
     <string name="drop_expand">Mở rộng</string>
     <string name="drop_collapse">Thu gọn</string>

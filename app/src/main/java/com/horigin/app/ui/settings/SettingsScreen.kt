@@ -86,7 +86,9 @@ private fun DropCardSettings(settings: SettingsData, resumeTick: Int) {
     val context = LocalContext.current
     val appContext = context.applicationContext
     val allowed = remember(resumeTick) { DropCard.canDraw(context) }
+    val failure by DropCard.failure.collectAsState()
     var picking by remember { mutableStateOf(false) }
+    var listing by remember { mutableStateOf(false) }
     val askPermission = {
         val direct = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.fromParts("package", context.packageName, null))
         if (!context.tryStart(direct)) context.tryStart(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION))
@@ -99,13 +101,21 @@ private fun DropCardSettings(settings: SettingsData, resumeTick: Int) {
             checked = settings.dropEnabled,
         ) { on ->
             AppSettings.edit(onSaved = { CapsuleMirror.onLookChanged(appContext) }) { copy(dropEnabled = on) }
-            if (on && !allowed) askPermission()
+            if (on && !allowed) askPermission() else if (on && settings.dropApps.isEmpty()) picking = true
         }
         if (settings.dropEnabled) {
             if (!allowed) {
                 Hint(stringResource(R.string.drop_need_overlay))
                 Button(onClick = { askPermission() }) { Text(stringResource(R.string.drop_grant)) }
             }
+            FilledTonalButton(
+                enabled = allowed,
+                onClick = {
+                    CapsuleMirror.sendTest(context, CapsuleLook.Style.MESSAGE, TEST_DELAY_MS)
+                    Toast.makeText(context, R.string.look_try_hint, Toast.LENGTH_SHORT).show()
+                },
+            ) { Text(stringResource(R.string.drop_try)) }
+            failure?.let { Hint(stringResource(R.string.drop_error, it)) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { picking = true }) {
                     Text(stringResource(R.string.drop_pick, settings.dropApps.size))
@@ -115,7 +125,10 @@ private fun DropCardSettings(settings: SettingsData, resumeTick: Int) {
                 Hint(stringResource(R.string.drop_none))
             } else {
                 Hint(stringResource(R.string.drop_banner_hint))
-                for (pkg in settings.dropApps.sorted()) {
+                TextButton(onClick = { listing = !listing }) {
+                    Text(stringResource(if (listing) R.string.drop_banner_hide else R.string.drop_banner_show))
+                }
+                if (listing) for (pkg in settings.dropApps.sorted()) {
                     TextButton(onClick = {
                         context.tryStart(
                             Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, pkg),
@@ -123,13 +136,6 @@ private fun DropCardSettings(settings: SettingsData, resumeTick: Int) {
                     }) { Text(remember(pkg) { CapsuleMirror.resolveAppLabel(context, pkg).ifEmpty { pkg } }) }
                 }
             }
-            FilledTonalButton(
-                enabled = allowed,
-                onClick = {
-                    CapsuleMirror.sendTest(context, CapsuleLook.Style.MESSAGE, TEST_DELAY_MS)
-                    Toast.makeText(context, R.string.look_try_hint, Toast.LENGTH_SHORT).show()
-                },
-            ) { Text(stringResource(R.string.drop_try)) }
         }
     }
     if (picking) {

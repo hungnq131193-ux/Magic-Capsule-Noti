@@ -2,7 +2,6 @@ package com.horigin.app.overlay
 
 import android.annotation.SuppressLint
 import android.app.ActivityOptions
-import android.app.Dialog
 import android.app.Notification
 import android.app.PendingIntent
 import android.app.RemoteInput
@@ -10,7 +9,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.PixelFormat
-import android.graphics.drawable.GradientDrawable
 import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.Bundle
@@ -21,6 +19,7 @@ import android.view.Display
 import android.view.Gravity
 import android.view.WindowInsets
 import android.view.WindowManager
+import android.view.inputmethod.InputMethodManager
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import androidx.annotation.RequiresApi
@@ -28,6 +27,8 @@ import com.horigin.app.core.DebugLog
 import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 
 /**
  * Window of the drop card (`TYPE_APPLICATION_OVERLAY`): exists only while a card is on screen, without a
@@ -37,6 +38,11 @@ import kotlin.math.roundToInt
 @SuppressLint("StaticFieldLeak") // Holds a window context for the seconds a card is visible, never an Activity.
 object DropCard {
     private var host: Host? = null
+
+    private val _failure = MutableStateFlow<String?>(null)
+
+    /** Why the last card could not be drawn; null when it was, or when none was tried. Shown in the settings. */
+    val failure: StateFlow<String?> = _failure
 
     fun canDraw(context: Context): Boolean = Settings.canDrawOverlays(context)
 
@@ -52,13 +58,19 @@ object DropCard {
         }
         open?.detach()
         host = null
-        return try {
-            host = Host(context.applicationContext, theme).also { it.attach(model) }
-            true
-        } catch (e: RuntimeException) {
-            DebugLog.log("Drop", "window failed: ${e.javaClass.simpleName}")
-            false
+        // Some phones refuse one kind of window context; the plain one is the second try.
+        for (windowContext in listOf(true, false)) {
+            try {
+                host = Host(context.applicationContext, theme, windowContext).also { it.attach(model) }
+                _failure.value = null
+                return true
+            } catch (e: Exception) {
+                val at = e.stackTrace.firstOrNull()
+                _failure.value = "${e.javaClass.simpleName}: ${e.message.orEmpty().take(160)} (${at?.className?.substringAfterLast('.')}.${at?.methodName})"
+                DebugLog.log("Drop", "window failed, windowContext=$windowContext: ${_failure.value}")
+            }
         }
+        return false
     }
 
     /** Someone is writing a reply on the card right now. */
@@ -69,13 +81,12 @@ object DropCard {
         if (animated) h.leave() else h.drop()
     }
 
-    private class Host(app: Context, theme: Int) : DropCardView.Callbacks {
+    private class Host(app: Context, theme: Int, windowContext: Boolean) : DropCardView.Callbacks {
         private val main = Handler(Looper.getMainLooper())
         private val ctx: Context = app
             .createDisplayContext(app.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY))
-            .createWindowContext(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, null)
+            .let { if (windowContext) it.createWindowContext(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, null) else it }
         private val wm = ctx.getSystemService(WindowManager::class.java)
-        private val glass = if (Build.VERSION.SDK_INT >= 31 && wm.isCrossWindowBlurEnabled) Glass(ctx) else null
         val view: DropCardView
         private var model: DropModel? = null
         private var backCallback: Any? = null
@@ -110,17 +121,14 @@ object DropCard {
                 cardTop = maxOf(bar, cut?.bottom ?: 0) + (8 * density).roundToInt(),
                 cardWidth = min(screenW - (20 * density).roundToInt(), (480 * density).roundToInt()),
                 dark = night,
-                blurred = glass != null,
                 host = this,
             )
-            DebugLog.log("Drop", "blur=${glass != null} cut=${cut != null} bar=$bar w=$screenW")
+            DebugLog.log("Drop", "cut=${cut != null} bar=$bar w=$screenW")
         }
 
         fun attach(first: DropModel) {
             model = first
             try {
-                // Added first, so it lies under the card.
-                glass?.attach()
                 wm.addView(view, params)
             } catch (e: RuntimeException) {
                 detach()
@@ -154,7 +162,6 @@ object DropCard {
             main.removeCallbacksAndMessages(null)
             view.stop()
             unregisterBack()
-            glass?.detach()
             if (view.parent != null || view.isAttachedToWindow) runCatching { wm.removeViewImmediate(view) }
             if (host === this) host = null
         }
@@ -164,14 +171,16 @@ object DropCard {
             if (!leaving) main.postDelayed(expire, ms)
         }
 
-        override fun glassAt(box: CardBox?) {
-            glass?.place(box)
-        }
-
         override fun setTyping(on: Boolean) {
-            if (!on) view.windowInsetsController?.hide(WindowInsets.Type.ime())
+            // The keyboard must be told while the window still has focus.
+            if (!on) ctx.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(view.windowToken, 0)
             val notFocusable = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-            params.flags = if (on) params.flags and notFocusable.inv() else params.flags or notFocusable
+            val watchOutside = WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
+            params.flags = if (on) {
+                (params.flags or watchOutside) and notFocusable.inv()
+            } else {
+                (params.flags or notFocusable) and watchOutside.inv()
+            }
             params.softInputMode = if (on) {
                 WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
             } else {
@@ -179,8 +188,6 @@ object DropCard {
             }
             runCatching { wm.updateViewLayout(view, params) }
             if (on) {
-                // Kept by the system until the window has focus, then the keyboard opens.
-                view.windowInsetsController?.show(WindowInsets.Type.ime())
                 if (Build.VERSION.SDK_INT >= 33) registerBack()
             } else {
                 unregisterBack()
@@ -241,58 +248,6 @@ object DropCard {
         } catch (e: RuntimeException) {
             DebugLog.log("Drop", "intent failed: ${e.javaClass.simpleName}")
             false
-        }
-    }
-
-    /**
-     * Blurred glass under the card. Only a `Window` can blur just its own area, hence a Dialog. It is
-     * placed when the card stands still, never moved on every frame.
-     */
-    private class Glass(context: Context) {
-        private val density = context.resources.displayMetrics.density
-        private val dialog = Dialog(context, android.R.style.Theme_Translucent_NoTitleBar)
-        private var shown = false
-
-        fun attach() {
-            val w = dialog.window ?: return
-            w.setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
-            w.setBackgroundDrawable(
-                GradientDrawable().apply {
-                    cornerRadius = 30f * density
-                    setColor(0x01FFFFFF)
-                },
-            )
-            w.setWindowAnimations(0)
-            w.attributes = overlayParams(1, 1).apply {
-                flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-                gravity = Gravity.TOP or Gravity.LEFT
-                alpha = 0f
-            }
-            if (Build.VERSION.SDK_INT >= 31) w.setBackgroundBlurRadius((22 * density).roundToInt())
-            dialog.show()
-            shown = true
-        }
-
-        fun place(box: CardBox?) {
-            val w = dialog.window ?: return
-            if (!shown) return
-            val p = w.attributes
-            if (box == null) {
-                if (p.alpha == 0f) return
-                p.alpha = 0f
-            } else {
-                p.alpha = 1f
-                p.x = box.left.roundToInt()
-                p.y = box.top.roundToInt()
-                p.width = (box.right - box.left).roundToInt()
-                p.height = (box.bottom - box.top).roundToInt()
-            }
-            runCatching { w.attributes = p }
-        }
-
-        fun detach() {
-            if (shown) runCatching { dialog.dismiss() }
-            shown = false
         }
     }
 

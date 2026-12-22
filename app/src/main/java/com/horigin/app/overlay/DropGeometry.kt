@@ -24,7 +24,7 @@ data class DropFrame(
     val neck: Float,
     /** Light around the camera, 0..1. */
     val glow: Float,
-    /** White that covers the glass while it is still liquid, 0..1. */
+    /** How liquid and lit the drop still is, 0..1. */
     val milk: Float,
 )
 
@@ -34,8 +34,8 @@ object DropGeometry {
     private const val FALL_TO = 0.42f
     private const val SPREAD_TO = 0.80f
 
-    /** [t] 0 = nothing but the camera, 1 = card at rest. Leaving plays it backwards. */
-    fun frame(t: Float, card: CardBox, hole: CameraHole, density: Float): DropFrame {
+    /** [t] 0 = nothing but the camera, 1 = card at rest. Leaving plays it backwards, without the wobble. */
+    fun frame(t: Float, card: CardBox, hole: CameraHole, density: Float, entering: Boolean = true): DropFrame {
         val fall = easeOut(seg(t, FALL_FROM, FALL_TO))
         val spreadLinear = seg(t, FALL_TO, SPREAD_TO)
         val spread = easeInOut(spreadLinear)
@@ -54,7 +54,7 @@ object DropGeometry {
 
         // The landing wobbles a little and settles; exactly 0 at rest.
         val settle = seg(t, FALL_TO, 1f)
-        val sag = 7f * density * sin(settle * 2.5f * PI.toFloat()) * exp(-2.2f * settle) * (1f - settle)
+        val sag = if (!entering) 0f else 7f * density * sin(settle * 2.5f * PI.toFloat()) * exp(-2.2f * settle) * (1f - settle)
         val neck = if (t <= FALL_FROM) 0f else hole.radius * 0.42f * (1f - seg(t, FALL_FROM + 0.06f, 0.50f))
         return DropFrame(
             left = cx - w / 2f,
@@ -65,7 +65,7 @@ object DropGeometry {
             sag = sag,
             neck = neck,
             glow = seg(t, 0f, 0.22f) * (1f - seg(t, 0.55f, 0.95f)),
-            milk = 0.92f * (1f - easeInOut(seg(t, 0.72f, 1f))),
+            milk = (1f - easeInOut(seg(t, 0.72f, 1f))),
         )
     }
 

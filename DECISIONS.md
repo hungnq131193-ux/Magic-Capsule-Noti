@@ -613,3 +613,9 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
 - Biểu ngữ của máy nằm trên lớp phủ: người dùng tự tắt Biểu ngữ từng app, có nút mở thẳng cài đặt.
 - Chưa chạy trên máy nào (người dùng không muốn thử máy ảo): độ mờ kính, bàn phím khi trả lời, độ mượt.
 - Kiểm chứng: 45 test PASS, lint 0 lỗi, ALL PASS (`Magic-Capsule-Noti-v1.0.2-test1.apk`, vc116, SHA-256 `fd9da9c3…1358d82`). Telegram: báo cáo 3492, APK 3493. Chưa đẩy GitHub.
+
+## 2026-12-22 — 1.0.2 test2 (thẻ không hiện trên máy thật)
+- Video của người dùng (test1): bấm "Xem thử thẻ", đã có quyền, nhưng tin rơi về viên nang → `DropCard.show` trả false vì tạo cửa sổ lỗi, lỗi chỉ ghi log. Khung Android 15/16/17 (Robolectric, bản nháp ngoài repo) không tái hiện được, nên nguyên nhân cụ thể trên MagicOS CHƯA xác nhận.
+- Nghi vấn chính: cửa sổ kính mờ `Glass` (Dialog + blur), phần duy nhất khác đường tạo cửa sổ của đảo 1.0.0 từng chạy trên máy này. Bỏ hẳn; ghi chú 0.4.x cũng cho thấy máy báo hỗ trợ blur nhưng không mờ.
+- Lỗi thì thử lại bằng display context thường; vẫn lỗi thì hiện tên lỗi trong Tùy chỉnh và bằng Toast khi xem thử.
+- Từ `consult/antigravity-1.0.2.md`: bàn phím mở khi cửa sổ có focus, chạm ngoài thì thôi gõ, sáng ở vành trong, giọt trong, không rung khi thu về, mở thẳng cuộc trò chuyện, tự mở bảng chọn app. Không làm `FLAG_NOT_TOUCHABLE` khi hoạt ảnh: từ Android 12 hệ thống chặn chạm xuyên qua lớp phủ có alpha trên 0.8 nên không có tác dụng.

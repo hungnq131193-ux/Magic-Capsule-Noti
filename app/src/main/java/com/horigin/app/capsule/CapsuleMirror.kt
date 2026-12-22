@@ -34,6 +34,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.RemoteViews
 import android.widget.TextView
+import android.widget.Toast
 import androidx.core.graphics.drawable.toBitmap
 import androidx.core.os.BundleCompat
 import com.horigin.app.R
@@ -1062,7 +1063,8 @@ object CapsuleMirror {
                 markRead = markRead,
                 holdMs = forcedHoldMs ?: (s.capsuleSeconds.coerceIn(3, 60) * 1000L),
                 onReplied = { lastReply = Triple(item.key, it, SystemClock.uptimeMillis()) },
-                onOpen = { DropCard.sendFrom(app, tap, null) },
+                // Straight to the chat; the detour through CapsuleOpenActivity would also clear the capsule.
+                onOpen = { if (!DropCard.sendFrom(app, item.contentIntent, null)) DropCard.sendFrom(app, tap, null) },
                 onGone = {
                     if (cardItem === item) {
                         cardItem = null
@@ -1077,6 +1079,9 @@ object CapsuleMirror {
             cardShownAt = SystemClock.uptimeMillis()
             if (item.key != TEST_KEY) _postedCount.value += 1
             DebugLog.log("Drop", "${Diag.id(item.key)} shown mayBanner=${item.couldPopBanner}")
+        } else if (item.key == TEST_KEY) {
+            // The try-out must not look as if nothing had changed.
+            Toast.makeText(app, app.getString(R.string.drop_error, DropCard.failure.value.orEmpty()), Toast.LENGTH_LONG).show()
         }
         return shown
     }

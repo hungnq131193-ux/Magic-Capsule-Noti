@@ -33,6 +33,7 @@ import android.view.ViewOutlineProvider
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.LinearInterpolator
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -72,7 +73,6 @@ class DropCardView(
     private val cardTop: Int,
     cardWidth: Int,
     private val dark: Boolean,
-    private val blurred: Boolean,
     private val host: Callbacks,
 ) : FrameLayout(context) {
 
@@ -85,9 +85,6 @@ class DropCardView(
         fun leave()
         fun sendReply(action: Notification.Action, text: String): Boolean
         fun fire(action: Notification.Action): Boolean
-
-        /** Where blurred glass belongs now, in window pixels; null = nowhere. */
-        fun glassAt(box: CardBox?)
     }
 
     private val density = resources.displayMetrics.density
@@ -124,7 +121,7 @@ class DropCardView(
         Shader.TileMode.CLAMP,
     )
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = fillShader }
-    private val milkPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+    private val milkPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = if (dark) 0xFFB8C4E0.toInt() else Color.WHITE }
     private val edgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         color = Color.WHITE
@@ -329,9 +326,17 @@ class DropCardView(
         inputRow.visibility = VISIBLE
         chevron.visibility = VISIBLE
         chevron.animate().rotation(180f).setDuration(SIZE_MS).start()
-        host.setTyping(true)
         input.requestFocus()
+        host.setTyping(true)
         host.keepFor(TYPING_MS)
+    }
+
+    /** The keyboard is only served once the window really has focus. */
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        if (!hasWindowFocus || !typing) return
+        input.requestFocus()
+        context.getSystemService(InputMethodManager::class.java).showSoftInput(input, 0)
     }
 
     fun endTyping() {
@@ -384,7 +389,6 @@ class DropCardView(
             addUpdateListener {
                 time = it.animatedValue as Float
                 content.alpha = DropGeometry.seg(time, 0.80f, 1f)
-                // The glass goes under the card while the white still hides the change.
                 if (time >= 0.80f && !landed) land()
                 invalidate()
             }
@@ -394,7 +398,6 @@ class DropCardView(
 
     private fun land() {
         landed = true
-        host.glassAt(box())
         reveal()
         model?.let { host.keepFor(it.holdMs) }
     }
@@ -415,8 +418,6 @@ class DropCardView(
             addUpdateListener {
                 time = it.animatedValue as Float
                 content.alpha = min(content.alpha, DropGeometry.seg(time, 0.72f, 1f))
-                // The shape starts to shrink below this point; by then the white covers the change.
-                if (time < 0.86f) host.glassAt(null)
                 invalidate()
             }
             addListener(object : AnimatorListenerAdapter() {
@@ -494,23 +495,11 @@ class DropCardView(
     private fun glideFrom(shift: Float) {
         sizeAnim?.cancel()
         val start = bottomShift + shift
-        host.glassAt(box().let { it.copy(bottom = it.bottom + min(start, 0f)) })
         setShift(start)
         sizeAnim = ValueAnimator.ofFloat(start, 0f).apply {
             duration = SIZE_MS
             interpolator = DecelerateInterpolator(1.6f)
             addUpdateListener { setShift(it.animatedValue as Float) }
-            addListener(object : AnimatorListenerAdapter() {
-                private var cancelled = false
-                override fun onAnimationCancel(animation: Animator) {
-                    cancelled = true
-                }
-
-                override fun onAnimationEnd(animation: Animator) {
-                    if (cancelled || leaving) return
-                    host.glassAt(box())
-                }
-            })
             start()
         }
     }
@@ -530,7 +519,7 @@ class DropCardView(
     override fun onDraw(canvas: Canvas) {
         if (content.width == 0) return
         val rest = box()
-        val f = DropGeometry.frame(time, rest.copy(bottom = rest.bottom + bottomShift), hole, density)
+        val f = DropGeometry.frame(time, rest.copy(bottom = rest.bottom + bottomShift), hole, density, entering = !leaving)
         if (f.glow > 0f) {
             glowPaint.alpha = (255 * f.glow).toInt()
             canvas.drawCircle(hole.cx, hole.cy, glowRadius, glowPaint)
@@ -544,18 +533,21 @@ class DropCardView(
         shaderMatrix.setScale(1f, (f.bottom - f.top).coerceAtLeast(1f))
         shaderMatrix.postTranslate(0f, f.top)
         fillShader.setLocalMatrix(shaderMatrix)
-        fillPaint.alpha = (255 * if (blurred) GLASS_ALPHA else SOLID_ALPHA).toInt()
+        // Clear while it is liquid, frosted enough to read on once it is a card.
+        fillPaint.alpha = (255 * DropGeometry.lerp(LIQUID_ALPHA, CARD_ALPHA, 1f - f.milk)).toInt()
         canvas.drawPath(shape, fillPaint)
 
-        val milk = maxOf(f.milk, pulse * 0.45f)
+        val light = maxOf(if (dark) 0.45f else 0.7f, f.milk, pulse)
+        val milk = maxOf(f.milk, pulse) * if (dark) 0.18f else 0.42f
         if (milk > 0f) {
             milkPaint.alpha = (255 * milk).toInt()
             canvas.drawPath(shape, milkPaint)
         }
-        val light = maxOf(if (dark) 0.45f else 0.7f, milk)
-        drawEdge(canvas, 13f, 0.10f * light)
-        drawEdge(canvas, 7f, 0.20f * light)
-        drawEdge(canvas, 3.5f, 0.40f * light)
+        // Light gathers inside the rim: the wide strokes are cut at the outline, so only their inner half shows.
+        canvas.save()
+        canvas.clipPath(shape)
+        for (i in RIM_STEPS downTo 1) drawEdge(canvas, 2.4f * i, 0.09f * light)
+        canvas.restore()
         drawEdge(canvas, 1.2f, light)
         canvas.restore()
     }
@@ -604,6 +596,17 @@ class DropCardView(
     private var downY = 0f
     private var dragging = false
 
+    /** A touch outside the card ends writing; the app below gets the touch as well. */
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        val outside = ev.actionMasked == MotionEvent.ACTION_OUTSIDE ||
+            (ev.actionMasked == MotionEvent.ACTION_DOWN && (ev.y < content.top || ev.y > content.bottom))
+        if (typing && outside) {
+            endTyping()
+            return true
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
         if (!landed || leaving) return true
         when (ev.actionMasked) {
@@ -640,8 +643,6 @@ class DropCardView(
     private fun setDrag(v: Float) {
         dragY = v
         content.translationY = v
-        // Blurred glass cannot follow every frame; it comes back when the finger lets go.
-        host.glassAt(if (v == 0f) box() else null)
         invalidate()
     }
 
@@ -713,7 +714,8 @@ class DropCardView(
         const val DONE_MS = 1_400L
         const val MAX_LINES = 8
         const val SWIPE_DP = 28
-        const val GLASS_ALPHA = 0.55f
-        const val SOLID_ALPHA = 0.94f
+        const val RIM_STEPS = 10
+        const val LIQUID_ALPHA = 0.35f
+        const val CARD_ALPHA = 0.90f
     }
 }

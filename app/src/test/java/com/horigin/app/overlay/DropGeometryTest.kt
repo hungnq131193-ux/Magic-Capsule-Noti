@@ -52,6 +52,11 @@ class DropGeometryTest {
     }
 
     @Test
+    fun leavingDoesNotWobble() {
+        for (i in 0..100) assertEquals(0f, DropGeometry.frame(i / 100f, card, hole, 3f, entering = false).sag, 0f)
+    }
+
+    @Test
     fun onlyChosenAppsUseTheCard() {
         val apps = setOf("com.zing.zalo")
         assertTrue(CapsulePolicy.goesOnCard(true, true, false, "com.zing.zalo", apps))

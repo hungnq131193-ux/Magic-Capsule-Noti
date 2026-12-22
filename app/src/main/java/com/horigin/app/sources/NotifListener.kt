@@ -21,6 +21,7 @@ import com.horigin.app.core.AppSettings
 import com.horigin.app.core.DebugLog
 import com.horigin.app.core.Diag
 import com.horigin.app.core.PermissionChecker
+import com.horigin.app.overlay.DropCard
 import com.horigin.app.tiles.MasterTile
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
@@ -74,6 +75,7 @@ class NotifListener : NotificationListenerService() {
         if (instance === this) instance = null
         _connected.value = false
         scope.cancel()
+        DropCard.standBy(this, false)
         super.onDestroy()
     }
 
@@ -89,6 +91,12 @@ class NotifListener : NotificationListenerService() {
             reconcileActive(missedSinceMs = lastConnectedMs)
         }
         startWeather()
+        standByJob?.cancel()
+        standByJob = scope.launch {
+            AppSettings.awaitLoaded()
+            AppSettings.state.map { it.capsuleEnabled && it.dropEnabled }.distinctUntilChanged()
+                .collect { DropCard.standBy(this@NotifListener, it) }
+        }
         scope.launch {
             AppSettings.awaitLoaded()
             com.horigin.app.capsule.IslandExtras.restore(this@NotifListener)
@@ -101,6 +109,7 @@ class NotifListener : NotificationListenerService() {
     }
 
     private var weatherJob: Job? = null
+    private var standByJob: Job? = null
 
     /**
      * Weather capsule: downloads every 30 s while the switch is on and the screen is lit.

@@ -629,3 +629,9 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
 - Biểu ngữ của máy đè lên thẻ: app không chặn được mà không mất thông báo gốc. Tùy chỉnh liệt kê đúng app vừa đè thẻ, mở thẳng kênh, có nút "Đã tắt" vì MagicOS có thể vẫn báo mức HIGH.
 - Bàn với Antigravity: `~/.horigin/consult/claude-1.0.2-test3.md` và `antigravity-1.0.2-test3.md`.
 - Kiểm chứng: 46 test PASS, lint 0 lỗi, ALL PASS (`Magic-Capsule-Noti-v1.0.2-test3.apk`, vc120, SHA-256 `8753f131…750010e4`). Đã dựng ảnh từng khung trên JVM (nền tối, nền trắng). Telegram: APK 3495. Chưa đẩy GitHub.
+
+## 2026-12-22 — 1.0.2 test4 (kính thật, ra nhanh, đủ app)
+- Video người dùng (test3): thẻ là mảng hồng đục. Nguyên nhân: shader đặt độ đục lúc đứng yên 0.97, không làm mờ nền. Sửa: `BackdropBlur` dùng `BackgroundBlurDrawable` của hệ thống (phản chiếu qua `hiddenapibypass`), lớp phủ còn 0.56 (chọn Trong/Vừa/Sữa), viền bắt sáng theo hướng. API này đã mờ thật trong cửa sổ bàn phím trên máy người dùng; trong cửa sổ overlay thì CHƯA xác nhận. Không có blur → kính đục thêm 0.2.
+- Chậm/không thấy: cửa sổ và shader chỉ tạo khi có tin, app có thể đang bị đóng băng, Biểu ngữ của máy (nằm trên overlay) che mất. Sửa: `DropCard.standBy` giữ 1 điểm ảnh trong suốt, không chạm (tiến trình có overlay không bị coi là nền; MagicOS có tôn trọng không thì CHƯA xác nhận), vào 600 ms thay vì 720 ms, chữ hiện từ khoảng 250 ms. App còn Biểu ngữ (mức HIGH, chưa bấm "Đã tắt") → thẻ đứng thấp 116 dp, 4,5 s sau trượt lên.
+- App không có hiệu ứng: OTP/giao hàng bị loại khỏi thẻ, tin app khác tới lúc thẻ đang mở chỉ đổi chữ, app chọn cho thẻ nhưng không nằm trong danh sách viên nang bị bỏ. Sửa cả ba; thêm "Mọi ứng dụng" và "Tin gần đây" (tên app + độ trễ/lý do, chỉ trong bộ nhớ, không có nội dung).
+- Kiểm chứng: dựng shader bằng Skia trên khung video; chạy cửa sổ + 5 loại thông báo trên Robolectric (bản nháp ngoài repo). Chưa chạy trên máy thật.

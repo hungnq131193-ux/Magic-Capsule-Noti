@@ -78,6 +78,8 @@ dependencies {
     implementation("androidx.savedstate:savedstate:1.5.0")
     implementation("androidx.datastore:datastore-preferences:1.3.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
+    // Blur behind the drop card (overlay/BackdropBlur.kt); there is no public API for a part of a window.
+    implementation("org.lsposed.hiddenapibypass:hiddenapibypass:6.2")
 
     testImplementation("junit:junit:4.13.2")
 }

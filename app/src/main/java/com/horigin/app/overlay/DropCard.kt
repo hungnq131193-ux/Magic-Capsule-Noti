@@ -8,7 +8,9 @@ import android.app.RemoteInput
 import android.app.WallpaperManager
 import android.content.Context
 import android.content.Intent
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
 import android.os.Build
@@ -17,6 +19,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.view.Display
+import android.view.View
 import android.view.Gravity
 import android.view.WindowInsets
 import android.view.WindowManager
@@ -33,7 +36,7 @@ import kotlinx.coroutines.flow.StateFlow
 
 /**
  * Window of the drop card (`TYPE_APPLICATION_OVERLAY`): exists only while a card is on screen, without a
- * foreground service. Main thread only. Every failure returns false so the caller uses the
+ * foreground service. An invisible one-pixel window waits in between, see [standBy]. Main thread only. Every failure returns false so the caller uses the
  * phone's own capsule instead.
  */
 @SuppressLint("StaticFieldLeak") // Holds a window context for the seconds a card is visible, never an Activity.
@@ -49,6 +52,51 @@ object DropCard {
     val supported: Boolean get() = Build.VERSION.SDK_INT >= 33
 
     fun canDraw(context: Context): Boolean = supported && Settings.canDrawOverlays(context)
+
+    /** Whether the last card got the system's blur; null before the first one. */
+    var blurred: Boolean? = null
+
+    private var waiting: View? = null
+
+    /**
+     * Keeps one invisible pixel on screen while the drop card is in use. An app with a visible overlay
+     * window is not treated as a background app, so the phone has less reason to freeze it, and the glass
+     * shader is compiled before the first message needs it. Draws once, takes no touches.
+     */
+    fun standBy(context: Context, on: Boolean) {
+        if (Build.VERSION.SDK_INT < 33) return
+        val old = waiting
+        if (!on || !canDraw(context)) {
+            waiting = null
+            if (old != null) runCatching { old.context.getSystemService(WindowManager::class.java).removeViewImmediate(old) }
+            return
+        }
+        if (old != null) return
+        try {
+            val app = context.applicationContext
+            val view = WarmPixel(app)
+            val params = overlayParams(1, 1).apply {
+                flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                // Fully transparent and untouchable: other apps do not count it as covering them.
+                alpha = 0f
+            }
+            app.getSystemService(WindowManager::class.java).addView(view, params)
+            waiting = view
+        } catch (e: RuntimeException) {
+            DebugLog.log("Drop", "stand-by failed: ${e.javaClass.simpleName}")
+        }
+    }
+
+    @RequiresApi(33)
+    private class WarmPixel(context: Context) : View(context) {
+        private val paint = Paint().apply {
+            shader = GlassShader(1f, CameraHole(0f, 0f, 1f), Color.WHITE, Color.WHITE).also {
+                it.set(DropFrame(0f, 0f, 1f, 1f, 0f, 0f, 0f, 0f, 0f, 0f), extraLight = 0f, milk = 0f)
+            }.shader
+        }
+
+        override fun onDraw(canvas: Canvas) = canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
+    }
 
     fun show(context: Context, model: DropModel): Boolean {
         if (Build.VERSION.SDK_INT < 33 || !canDraw(context)) return false

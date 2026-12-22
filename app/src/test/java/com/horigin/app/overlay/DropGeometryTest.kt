@@ -82,6 +82,22 @@ class DropGeometryTest {
         assertFalse(CapsulePolicy.goesOnCard(false, true, true, "com.zing.zalo", apps))
         assertFalse(CapsulePolicy.goesOnCard(true, false, false, "com.zing.zalo", apps))
         assertTrue(CapsulePolicy.goesOnCard(true, true, true, "com.horigin.app", emptySet()))
+        assertTrue(CapsulePolicy.goesOnCard(true, true, false, "com.other", apps, allApps = true))
+    }
+
+    @Test
+    fun codesAndDeliveriesDripOnceButKeepTheirCapsule() {
+        assertTrue(CapsulePolicy.liveAlsoOnCard(isMessage = true, alreadyLive = false, isOtp = false))
+        assertFalse(CapsulePolicy.liveAlsoOnCard(isMessage = true, alreadyLive = true, isOtp = false))
+        assertTrue(CapsulePolicy.liveAlsoOnCard(isMessage = true, alreadyLive = true, isOtp = true))
+        // Weather, timers, calls and downloads are no messages.
+        assertFalse(CapsulePolicy.liveAlsoOnCard(isMessage = false, alreadyLive = false, isOtp = false))
+    }
+
+    @Test
+    fun standsAsFastAsABanner() {
+        val f = at(0.3f / (DropGeometry.ENTER_MS / 1000f))
+        assertTrue(size(f) > 0.9f * size(at(1f)))
     }
 
     @Test

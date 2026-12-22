@@ -34,13 +34,13 @@ data class DropFrame(
 
 /** The whole motion as a function of time, free of Android classes so it can be checked on the JVM. */
 object DropGeometry {
-    /** Like the reference clip: about 0.45 s until the card stands, the rest is the settling light. */
-    const val ENTER_MS = 720L
+    /** The card stands after about 0.3 s, as fast as the phone's own banner; the rest is the settling light. */
+    const val ENTER_MS = 600L
     const val EXIT_MS = 480L
 
     /** The card spreads while the drop is still falling, so the motion never stops in between. */
-    private const val FALL_AT = 0.10f
-    private const val SPREAD_AT = 0.22f
+    private const val FALL_AT = 0.04f
+    private const val SPREAD_AT = 0.16f
 
     /** [t] 0 = nothing but the camera, 1 = exactly the card at rest. */
     fun enter(t: Float, card: CardBox, hole: CameraHole, density: Float): DropFrame {
@@ -64,10 +64,10 @@ object DropGeometry {
             bottom = cy + h / 2f,
             corner = min(card.corner, min(w, h) / 2f),
             sag = sag,
-            neck = if (t <= FALL_AT) 0f else hole.radius * 0.5f * (1f - seg(t, 0.20f, 0.50f)),
-            glow = smooth(seg(t, 0f, 0.18f)) * (1f - smooth(seg(t, 0.45f, 0.95f))),
-            light = 1f - smooth(seg(t, 0.50f, 0.95f)),
-            show = seg(t, 0.09f, 0.15f),
+            neck = if (t <= FALL_AT) 0f else hole.radius * 0.5f * (1f - seg(t, 0.14f, 0.44f)),
+            glow = smooth(seg(t, 0f, 0.12f)) * (1f - smooth(seg(t, 0.40f, 0.90f))),
+            light = 1f - smooth(seg(t, 0.42f, 0.90f)),
+            show = seg(t, 0.03f, 0.08f),
         )
     }
 

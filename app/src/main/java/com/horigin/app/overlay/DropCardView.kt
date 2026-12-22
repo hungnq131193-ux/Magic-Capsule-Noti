@@ -37,12 +37,15 @@ import android.widget.TextView
 import androidx.annotation.RequiresApi
 import androidx.core.widget.doAfterTextChanged
 import com.horigin.app.R
+import com.horigin.app.core.AppSettings
 import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.roundToInt
 
 /** What one drop card shows. */
 class DropModel(
+    /** Which notification this is: another one drips in anew, the same one only changes its words. */
+    val key: String,
     val app: String,
     val title: String,
     val text: String,
@@ -52,6 +55,8 @@ class DropModel(
     val reply: Notification.Action?,
     val markRead: Notification.Action?,
     val holdMs: Long,
+    /** The phone's own banner covers the usual place for a few seconds: stand below it until then. */
+    val underBanner: Boolean,
     val onOpen: () -> Unit,
     val onReplied: (String) -> Unit,
     /** The card has started to leave, whatever the reason. */
@@ -87,7 +92,7 @@ class DropCardView(
 
     private val density = resources.displayMetrics.density
     private val ink = 0xFF16171D.toInt()
-    private val inkSoft = 0xFF454955.toInt()
+    private val inkSoft = 0xFF23262F.toInt()
     private val corner = 30f * density
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
 
@@ -102,6 +107,10 @@ class DropCardView(
     private var pulse = 0f
     private var dragY = 0f
 
+    /** How far below its usual place the card stands while the phone's banner is there. */
+    private var low = 0f
+    private var blur: BackdropBlur? = null
+
     /** Distance the bottom edge still has to travel after the text was opened or closed. */
     private var bottomShift = 0f
     private var expanded = false
@@ -113,6 +122,8 @@ class DropCardView(
     private var pulseAnim: ValueAnimator? = null
     private var revealAnim: ValueAnimator? = null
     private var dragAnim: ValueAnimator? = null
+    private var lowAnim: ValueAnimator? = null
+    private val anims get() = listOf(mainAnim, sizeAnim, revealAnim, pulseAnim, dragAnim, lowAnim)
 
     private val glass = GlassShader(density, hole, glassTop, glassBottom)
     private val glassPaint = Paint().apply { shader = glass.shader }
@@ -249,11 +260,20 @@ class DropCardView(
 
     // ---- content ----
 
-    /** First call drips the card in; later calls swap the message inside the open card. */
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        blur = BackdropBlur.of(this, dp(BLUR_DP))
+        DropCard.blurred = blur != null
+    }
+
+    /** Drips the card in; another post of the same notification only swaps the words inside the open card. */
     fun show(next: DropModel) {
         val first = model == null
+        val again = !first && model?.key != next.key
         model = next
         if (!first) holdHeight()
+        if (again) backToStart()
+        if (first || again) standLow(next.underBanner)
         expanded = false
         chevron.rotation = 0f
         bind(next)
@@ -268,11 +288,60 @@ class DropCardView(
                     invalidate()
                 }
             }
+        } else if (again) {
+            host.keepFor(next.holdMs)
+            post(::enter)
         } else if (landed) {
             reveal()
             glowOnce()
             host.keepFor(next.holdMs)
         }
+    }
+
+    private fun backToStart() {
+        anims.forEach { it?.cancel() }
+        mainAnim = null
+        landed = false
+        frame = null
+        time = 0f
+        pulse = 0f
+        dragY = 0f
+        dragging = false
+        content.alpha = 0f
+        setShift(0f)
+    }
+
+    private val rise = Runnable {
+        lowAnim = ValueAnimator.ofFloat(low, 0f).apply {
+            duration = RISE_MS
+            interpolator = DecelerateInterpolator(1.6f)
+            addUpdateListener { place(dragY, it.animatedValue as Float) }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    if (low == 0f) roomBelow(0f)
+                }
+            })
+            start()
+        }
+    }
+
+    private fun standLow(on: Boolean) {
+        removeCallbacks(rise)
+        val by = if (on) BANNER_DP * density else 0f
+        roomBelow(by)
+        place(0f, by)
+        if (on) postDelayed(rise, BANNER_MS)
+    }
+
+    private fun roomBelow(extra: Float) {
+        content.layoutParams = (content.layoutParams as LayoutParams).apply { bottomMargin = dp(ROOM_BELOW) + extra.roundToInt() }
+    }
+
+    private fun place(drag: Float, down: Float) {
+        dragY = drag
+        low = down
+        content.translationY = drag + down
+        invalidate()
     }
 
     private fun bind(m: DropModel) {
@@ -401,7 +470,8 @@ class DropCardView(
             typing = false
             host.setTyping(false)
         }
-        listOf(mainAnim, sizeAnim, revealAnim, pulseAnim, dragAnim).forEach { it?.cancel() }
+        removeCallbacks(rise)
+        anims.forEach { it?.cancel() }
         pulse = 0f
         exitFrom = frame
         val alpha0 = content.alpha
@@ -425,7 +495,8 @@ class DropCardView(
 
     fun stop() {
         leaving = true
-        listOf(mainAnim, sizeAnim, revealAnim, pulseAnim, dragAnim).forEach {
+        removeCallbacks(rise)
+        anims.forEach {
             it?.removeAllListeners()
             it?.cancel()
         }
@@ -491,7 +562,7 @@ class DropCardView(
     }
 
     private fun box() = CardBox(
-        content.left.toFloat(), content.top + dragY, content.right.toFloat(), content.bottom + dragY + bottomShift, corner,
+        content.left.toFloat(), content.top + dragY + low, content.right.toFloat(), content.bottom + dragY + low + bottomShift, corner,
     )
 
     // ---- drawing ----
@@ -501,7 +572,11 @@ class DropCardView(
         if (content.width == 0 || (leaving && from == null)) return
         val f = if (from != null) DropGeometry.exit(time, from, hole, density) else DropGeometry.enter(time, box(), hole, density)
         frame = f
-        glass.set(f, extraLight = pulse)
+        val behind = blur?.takeIf { canvas.isHardwareAccelerated }
+        if (f.show > 0.5f) behind?.draw(canvas, f)
+        // Without the blur, sharp shapes behind the text need more milk to stay out of its way.
+        val milk = MILK[AppSettings.state.value.dropGlass.coerceIn(0, 2)] + if (behind == null) 0.2f else 0f
+        glass.set(f, extraLight = pulse, milk = milk)
         canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), glassPaint)
     }
 
@@ -514,7 +589,7 @@ class DropCardView(
     /** A touch outside the card ends writing; the app below gets the touch as well. */
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         val outside = ev.actionMasked == MotionEvent.ACTION_OUTSIDE ||
-            (ev.actionMasked == MotionEvent.ACTION_DOWN && (ev.y < content.top || ev.y > content.bottom))
+            (ev.actionMasked == MotionEvent.ACTION_DOWN && (ev.y < content.y || ev.y > content.y + content.height))
         if (typing && outside) {
             endTyping()
             return true
@@ -563,11 +638,7 @@ class DropCardView(
         return true
     }
 
-    private fun setDrag(v: Float) {
-        dragY = v
-        content.translationY = v
-        invalidate()
-    }
+    private fun setDrag(v: Float) = place(v, low)
 
     private var orientation = resources.configuration.orientation
 
@@ -590,11 +661,14 @@ class DropCardView(
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
         if (bold) typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        // Keeps dark letters readable on glass over a dark picture.
+        setShadowLayer(5f * density, 0f, 0f, 0xA0FFFFFF.toInt())
     }
 
     private fun pill() = GradientDrawable().apply {
         cornerRadius = 40f * density
-        setColor(0xD9FFFFFF.toInt())
+        setColor(0x73FFFFFF)
+        setStroke(dp(1f), 0x8CFFFFFF.toInt())
     }
 
     private fun button(text: Int, icon: Int, onClick: () -> Unit) = label(14.5f, ink, bold = true).apply {
@@ -619,15 +693,15 @@ class DropCardView(
 
     private companion object {
         /** Fraction of the way in at which the content starts to appear. */
-        const val CONTENT_AT = 0.52f
+        const val CONTENT_AT = 0.42f
         /** Content is gone before the shrinking edge reaches the picture. */
         const val CONTENT_OUT = 0.17f
-        const val FIRST_FRAME_MS = 150L
+        const val FIRST_FRAME_MS = 100L
 
         /** dp under the card that belong to the window: overshoot, bulge and halo. */
         const val ROOM_BELOW = 30f
         const val TEXT_ROOM = 5f
-        const val REVEAL_MS = 800L
+        const val REVEAL_MS = 500L
         const val SIZE_MS = 260L
         const val PULSE_MS = 600L
         const val EXPANDED_MS = 8_000L
@@ -635,5 +709,14 @@ class DropCardView(
         const val DONE_MS = 1_400L
         const val MAX_LINES = 8
         const val SWIPE_DP = 28
+        const val BLUR_DP = 16f
+
+        /** Tint of the resting glass for the choices clear, medium and milky. */
+        val MILK = floatArrayOf(0.36f, 0.56f, 0.76f)
+
+        /** Room and time the phone's own banner takes. */
+        const val BANNER_DP = 116f
+        const val BANNER_MS = 4_500L
+        const val RISE_MS = 420L
     }
 }

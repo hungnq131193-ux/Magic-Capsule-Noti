@@ -223,9 +223,12 @@ object CapsulePolicy {
 
     private const val OWN_REPLY_MS = 10_000L
 
-    /** Drop card: only messages of the apps the user picked, plus the try-out button. */
-    fun goesOnCard(enabled: Boolean, isMessage: Boolean, isTest: Boolean, pkg: String, apps: Set<String>): Boolean =
-        enabled && isMessage && (isTest || pkg in apps)
+    /** Drop card: only new messages of the apps the user picked (or of all), plus the try-out button. */
+    fun goesOnCard(enabled: Boolean, isMessage: Boolean, isTest: Boolean, pkg: String, apps: Set<String>, allApps: Boolean = false): Boolean =
+        enabled && isMessage && (isTest || allApps || pkg in apps)
+
+    /** A code or delivery also keeps a live capsule: the card shows it once, and again only for a new code. */
+    fun liveAlsoOnCard(isMessage: Boolean, alreadyLive: Boolean, isOtp: Boolean): Boolean = isMessage && (!alreadyLive || isOtp)
 
     /** True for a message that arrived while the listener was disconnected and is still recent. */
     fun shouldReplayShort(nowMs: Long, postedMs: Long, lastConnectedMs: Long): Boolean =

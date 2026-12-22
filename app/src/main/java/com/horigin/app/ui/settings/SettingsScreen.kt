@@ -20,6 +20,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -88,6 +89,9 @@ private fun DropCardSettings(settings: SettingsData, resumeTick: Int) {
     val allowed = remember(resumeTick) { DropCard.canDraw(context) }
     val failure by DropCard.failure.collectAsState()
     var picking by remember { mutableStateOf(false) }
+    val log by CapsuleMirror.cardLog.collectAsState()
+    // The permission may have been given a moment ago in the phone's settings.
+    LaunchedEffect(resumeTick, settings.dropEnabled) { DropCard.standBy(appContext, settings.capsuleEnabled && settings.dropEnabled) }
     val banners by CapsuleMirror.bannerOverCard.collectAsState()
     val askPermission = {
         val direct = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.fromParts("package", context.packageName, null))
@@ -101,7 +105,7 @@ private fun DropCardSettings(settings: SettingsData, resumeTick: Int) {
             checked = settings.dropEnabled,
         ) { on ->
             AppSettings.edit(onSaved = { CapsuleMirror.onLookChanged(appContext) }) { copy(dropEnabled = on) }
-            if (on && !allowed) askPermission() else if (on && settings.dropApps.isEmpty()) picking = true
+            if (on && !allowed) askPermission() else if (on && settings.dropApps.isEmpty() && !settings.dropAllApps) picking = true
         }
         if (settings.dropEnabled) {
             if (!allowed) {
@@ -116,12 +120,24 @@ private fun DropCardSettings(settings: SettingsData, resumeTick: Int) {
                 },
             ) { Text(stringResource(R.string.drop_try)) }
             failure?.let { Hint(stringResource(R.string.drop_error, it)) }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (DropCard.blurred == false) Hint(stringResource(R.string.drop_no_blur))
+            Text(stringResource(R.string.drop_glass), Modifier.padding(top = 10.dp), style = MaterialTheme.typography.bodyMedium)
+            Segments(
+                listOf(R.string.drop_glass_clear, R.string.drop_glass_medium, R.string.drop_glass_milky).map { stringResource(it) },
+                settings.dropGlass,
+                Modifier.padding(vertical = 8.dp),
+            ) { AppSettings.edit { copy(dropGlass = it) } }
+            SettingSwitch(
+                title = stringResource(R.string.drop_all),
+                description = stringResource(R.string.drop_all_desc),
+                checked = settings.dropAllApps,
+            ) { on -> AppSettings.edit { copy(dropAllApps = on) } }
+            if (!settings.dropAllApps) {
                 OutlinedButton(onClick = { picking = true }) {
                     Text(stringResource(R.string.drop_pick, settings.dropApps.size))
                 }
             }
-            if (settings.dropApps.isEmpty()) {
+            if (settings.dropApps.isEmpty() && !settings.dropAllApps) {
                 Hint(stringResource(R.string.drop_none))
             } else {
                 Hint(stringResource(R.string.drop_banner_hint))
@@ -143,6 +159,10 @@ private fun DropCardSettings(settings: SettingsData, resumeTick: Int) {
                         }
                     }
                 }
+            }
+            if (log.isNotEmpty()) {
+                Text(stringResource(R.string.drop_log_title), Modifier.padding(top = 10.dp), style = MaterialTheme.typography.bodyMedium)
+                log.forEach { Hint(it) }
             }
         }
     }

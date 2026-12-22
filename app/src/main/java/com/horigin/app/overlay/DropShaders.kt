@@ -14,7 +14,9 @@ class GlassShader(density: Float, hole: CameraHole, top: Int, bottom: Int) {
         setColorUniform("uBottom", bottom)
     }
 
-    fun set(f: DropFrame, extraLight: Float) {
+    /** [milk]: how much of the background the resting card covers, 0 = clear, 1 = opaque. */
+    fun set(f: DropFrame, extraLight: Float, milk: Float) {
+        shader.setFloatUniform("uMilk", milk)
         shader.setFloatUniform("uBox", f.left, f.top, f.right, f.bottom)
         shader.setFloatUniform("uCorner", f.corner)
         shader.setFloatUniform("uSag", f.sag)
@@ -53,6 +55,7 @@ uniform float uGlow;
 uniform float uLight;
 uniform float uRim;
 uniform float uShow;
+uniform float uMilk;
 layout(color) uniform half4 uTop;
 layout(color) uniform half4 uBottom;
 
@@ -84,19 +87,31 @@ half4 main(float2 p) {
     float inside = clamp(0.5 - d, 0.0, 1.0);
     float v = clamp((p.y - uBox.y) / max(uBox.w - uBox.y, 1.0), 0.0, 1.0);
 
-    // Glass: clear while liquid, milky enough to read on once it is a card. Light gathers in the rim.
-    float rim = exp(min(d, 0.0) / (uDp * mix(4.5, 8.0, uRim))) * mix(mix(1.0, 0.7, v), 1.0, uRim);
-    float body = mix(0.97, 0.82, uLight);
-    float ga = mix(body, 1.0, rim);
-    float3 gc = mix(mix(float3(uTop.rgb), float3(uBottom.rgb), v), float3(1.0), rim);
+    // Glass: a thin tint over the blurred background, clearer still while it is liquid.
+    float ga = mix(uMilk, uMilk * 0.55, uLight);
+    float3 gc = mix(float3(uTop.rgb), float3(uBottom.rgb), v);
+    // Light on the glass: a soft band inside the edge, a sheen from above, and a bright line on the
+    // edges that face the light (top left) or let it out (bottom right), split a little into colours.
+    float band = exp(min(d, 0.0) / (uDp * mix(5.0, 8.0, uRim))) * mix(0.30, 0.95, uRim);
+    float sheen = 0.16 * (1.0 - smoothstep(0.0, 0.5, v));
+    float3 line = float3(0.0);
+    if (abs(d) < 5.0 * uDp) {
+        float2 n = float2(outline(p + float2(1.0, 0.0)) - d, outline(p + float2(0.0, 1.0)) - d);
+        float facing = abs(dot(n / max(length(n), 0.001), float2(-0.6, -0.8)));
+        float3 at = (float3(d) + uDp * float3(0.75, 1.1, 1.45)) / (uDp * 0.75);
+        line = exp(-at * at) * mix(0.25, 0.95, facing * facing);
+    }
+    float3 lit = float3(1.0) - (1.0 - band) * (1.0 - sheen) * (float3(1.0) - line);
+    float la = max(lit.r, max(lit.g, lit.b));
 
     // Around it: a white halo, and at rest a faint shadow that separates it from white apps.
-    float halo = exp(-max(d, 0.0) / (uDp * mix(2.5, 8.0, uRim))) * mix(0.35, 0.8, uRim) * uShow;
+    float halo = exp(-max(d, 0.0) / (uDp * mix(1.2, 8.0, uRim))) * mix(0.22, 0.8, uRim) * uShow;
     float shade = exp(-max(d, 0.0) / (uDp * 7.0)) * 0.16 * (1.0 - uLight) * uShow;
     float white = 1.0 - (1.0 - halo) * (1.0 - glow);
 
     float4 outer = float4(float3(white), white + (1.0 - white) * shade);
-    float4 inner = float4(gc * ga + (1.0 - ga) * glow, ga + (1.0 - ga) * glow);
+    float4 inner = float4(gc * ga * (float3(1.0) - lit) + lit, 1.0 - (1.0 - ga) * (1.0 - la));
+    inner += (1.0 - inner.a) * glow * uLight;
     return half4(mix(outer, inner, inside * uShow));
 }
 """

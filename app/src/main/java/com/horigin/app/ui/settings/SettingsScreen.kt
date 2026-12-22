@@ -36,6 +36,7 @@ import com.horigin.app.core.AppSettings
 import com.horigin.app.core.OtaUpdater
 import com.horigin.app.core.SettingsData
 import com.horigin.app.overlay.DropCard
+import com.horigin.app.overlay.HonorGlass
 import com.horigin.app.ui.common.AppPickerDialog
 import com.horigin.app.ui.common.CardTitle
 import com.horigin.app.ui.common.SectionCard
@@ -126,7 +127,17 @@ private fun DropCardSettings(settings: SettingsData, resumeTick: Int) {
                 listOf(R.string.drop_glass_clear, R.string.drop_glass_medium, R.string.drop_glass_milky).map { stringResource(it) },
                 settings.dropGlass,
                 Modifier.padding(vertical = 8.dp),
-            ) { AppSettings.edit { copy(dropGlass = it) } }
+            ) {
+                AppSettings.edit { copy(dropGlass = it) }
+                // An open card keeps the glass it was made with; the next one gets the new choice.
+                DropCard.hide(animated = false)
+            }
+            if (settings.dropGlass == 0) {
+                when (HonorGlass.state) {
+                    HonorGlass.OK -> Hint(stringResource(R.string.drop_lens_ok))
+                    HonorGlass.FAILED -> Hint(stringResource(R.string.drop_lens_failed, HonorGlass.failure))
+                }
+            }
             SettingSwitch(
                 title = stringResource(R.string.drop_all),
                 description = stringResource(R.string.drop_all_desc),

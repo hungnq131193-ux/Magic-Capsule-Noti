@@ -636,3 +636,10 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
 - App không có hiệu ứng: OTP/giao hàng bị loại khỏi thẻ, tin app khác tới lúc thẻ đang mở chỉ đổi chữ, app chọn cho thẻ nhưng không nằm trong danh sách viên nang bị bỏ. Sửa cả ba; thêm "Mọi ứng dụng" và "Tin gần đây" (tên app + độ trễ/lý do, chỉ trong bộ nhớ, không có nội dung).
 - Kiểm chứng: dựng shader bằng Skia trên khung video; chạy cửa sổ + 5 loại thông báo trên Robolectric (bản nháp ngoài repo). Chưa chạy trên máy thật.
 - 48 test PASS, lint 0 lỗi, ALL PASS (`Magic-Capsule-Noti-v1.0.2-test4.apk`, vc122, SHA-256 `97b56082…7ecf557d5`). Telegram: APK 3496. Chưa đẩy GitHub.
+
+## 2026-12-22 — 1.0.2 test5 (kính Trong thật trong, mọi loại thông báo)
+- Người dùng: test4 "khá ok", nhưng Trong không khác Vừa/Sữa, muốn kính lỏng đúng chất HONOR; hỏi vì sao chỉ có tin nhắn.
+- Nguyên nhân: ba mức dùng chung độ mờ 16 dp nên nền nào cũng thành mảng màu, chỉ khác lượng sữa 0.36/0.56/0.76. Sửa: mờ 4/14/26 dp, sữa 0.04/0.46/0.84; Trong có thêm lớp sương 0.26 ở giữa sau chữ, viền để trong; máy ở chế độ tối thì chữ trắng.
+- Kính lỏng HONOR (`HonorGlass.kt`, phản chiếu): `HnMaterialManager.setHnMaterials` với `setLayerBackdrop(true)` CỘNG `HnLiquidGlassWindowManger.setWindowLiquidGlassEnable`. Lấy từ bản bàn phím mà người dùng đã xác nhận có kính trên máy; dùng riêng một nửa thì không báo lỗi mà cũng không hiện. Chỉ đặt khi thẻ đứng yên (gọi mất vài ms), gỡ khi thẻ chuyển động. Trong cửa sổ overlay thì CHƯA xác nhận. Không chạy thì còn kính trong tự vẽ, lỗi hiện trong Tùy chỉnh.
+- Cách của widget lịch (`feature_support_transparent_card`) do launcher vẽ, chỉ dùng cho widget.
+- Thẻ nhận mọi thông báo vuốt bỏ được (trước đây đã vậy, chỉ chữ ghi "tin nhắn"); thêm tải xuống, chỉ đường, hẹn giờ của app khác: ra thẻ một lần lúc bắt đầu. Trừ cuộc gọi, nhạc và mục của chính app.

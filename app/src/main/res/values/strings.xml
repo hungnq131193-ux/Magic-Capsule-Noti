@@ -194,12 +194,12 @@
     <string name="timer_done_text">Chạm để mở Magic Capsule Noti</string>
     <string name="timer_channel">Hết giờ hẹn</string>
     <string name="drop_title">Thẻ giọt nước (thử nghiệm)</string>
-    <string name="drop_switch">Tin nhắn chảy ra từ camera thành thẻ kính</string>
-    <string name="drop_switch_desc">Áp dụng cho tin mới của ứng dụng bạn chọn. OTP và giao hàng vừa ra thẻ vừa giữ trên viên nang. Khi bật, máy có thể báo app đang “hiển thị trên ứng dụng khác”: đó là điểm ảnh ẩn giữ app sẵn sàng.</string>
+    <string name="drop_switch">Thông báo chảy ra từ camera thành thẻ kính</string>
+    <string name="drop_switch_desc">Áp dụng cho mọi loại thông báo của ứng dụng bạn chọn: tin nhắn, email, ngân hàng, mua sắm, nhắc lịch… OTP, giao hàng, tải xuống, chỉ đường ra thẻ một lần lúc bắt đầu rồi giữ trên viên nang. Cuộc gọi và nhạc để máy tự hiện. Khi bật, máy có thể báo app đang “hiển thị trên ứng dụng khác”: đó là điểm ảnh ẩn giữ app sẵn sàng.</string>
     <string name="drop_need_overlay">Cần quyền “Hiển thị trên ứng dụng khác”. Chưa có quyền thì tin vẫn hiện trên viên nang.</string>
     <string name="drop_grant">Cấp quyền</string>
     <string name="drop_pick">Chọn ứng dụng (%1$d)</string>
-    <string name="drop_none">Chưa chọn ứng dụng nào nên thẻ chưa hiện với tin thật.</string>
+    <string name="drop_none">Chưa chọn ứng dụng nào nên thẻ chưa hiện với thông báo thật.</string>
     <string name="drop_banner_hint">Biểu ngữ của máy luôn nằm trên thẻ. App nào còn bật Biểu ngữ thì thẻ đứng thấp hơn vài giây rồi trượt lên. Muốn thẻ ra sát camera: mở cài đặt app dưới đây, tắt Biểu ngữ của mục tin nhắn (giữ mục cuộc gọi), rồi bấm “Đã tắt”.</string>
     <string name="drop_banner_open">Tắt Biểu ngữ: %1$s</string>
     <string name="drop_banner_done">Đã tắt</string>
@@ -219,7 +219,9 @@
     <string name="drop_glass_clear">Trong</string>
     <string name="drop_glass_medium">Vừa</string>
     <string name="drop_glass_milky">Sữa</string>
-    <string name="drop_no_blur">Máy đang tắt làm mờ nền (thường do tiết kiệm pin) nên kính được pha đục hơn để dễ đọc.</string>
+    <string name="drop_no_blur">Máy đang tắt làm mờ nền (thường do tiết kiệm pin) nên mức Vừa và Sữa được pha đục hơn để dễ đọc.</string>
+    <string name="drop_lens_ok">Máy đã nhận lệnh kính lỏng HONOR: kính hiện khi thẻ đứng yên.</string>
+    <string name="drop_lens_failed">Kính lỏng HONOR chưa chạy được, thẻ dùng kính trong tự vẽ. Lỗi: %1$s</string>
     <string name="drop_all">Mọi ứng dụng</string>
     <string name="drop_all_desc">Kể cả ứng dụng cài sau này và ứng dụng không có trong danh sách chọn.</string>
     <string name="drop_log_title">Tin gần đây</string>

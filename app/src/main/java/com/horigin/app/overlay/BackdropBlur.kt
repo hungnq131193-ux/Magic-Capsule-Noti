@@ -31,7 +31,7 @@ class BackdropBlur private constructor(private val drawable: Drawable, private v
 
     companion object {
         private val opened by lazy {
-            runCatching { HiddenApiBypass.addHiddenApiExemptions("Landroid/view/", "Lcom/android/internal/graphics/drawable/") }
+            runCatching { HiddenApiBypass.addHiddenApiExemptions("Landroid/view/", "Lcom/android/internal/graphics/drawable/", "Lcom/hihonor/") }
                 .getOrDefault(false)
         }
 

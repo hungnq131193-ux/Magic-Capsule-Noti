@@ -223,12 +223,15 @@ object CapsulePolicy {
 
     private const val OWN_REPLY_MS = 10_000L
 
-    /** Drop card: only new messages of the apps the user picked (or of all), plus the try-out button. */
-    fun goesOnCard(enabled: Boolean, isMessage: Boolean, isTest: Boolean, pkg: String, apps: Set<String>, allApps: Boolean = false): Boolean =
-        enabled && isMessage && (isTest || allApps || pkg in apps)
+    /** Calls keep the phone's own screen with its Answer button; what this app itself pins or counts stays on the capsule. */
+    fun fitsCard(isCall: Boolean, isOwn: Boolean): Boolean = !isCall && !isOwn
 
-    /** A code or delivery also keeps a live capsule: the card shows it once, and again only for a new code. */
-    fun liveAlsoOnCard(isMessage: Boolean, alreadyLive: Boolean, isOtp: Boolean): Boolean = isMessage && (!alreadyLive || isOtp)
+    /** Drop card: only the apps the user picked (or all), plus the try-out button. */
+    fun goesOnCard(enabled: Boolean, fits: Boolean, isTest: Boolean, pkg: String, apps: Set<String>, allApps: Boolean = false): Boolean =
+        enabled && fits && (isTest || allApps || pkg in apps)
+
+    /** A live event (code, delivery, download, directions) stays on the capsule: the card shows its start, and again only a new code. */
+    fun liveAlsoOnCard(alreadyLive: Boolean, isOtp: Boolean): Boolean = !alreadyLive || isOtp
 
     /** True for a message that arrived while the listener was disconnected and is still recent. */
     fun shouldReplayShort(nowMs: Long, postedMs: Long, lastConnectedMs: Long): Boolean =

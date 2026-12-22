@@ -13,6 +13,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Outline
 import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
@@ -91,8 +92,13 @@ class DropCardView(
     }
 
     private val density = resources.displayMetrics.density
-    private val ink = 0xFF16171D.toInt()
-    private val inkSoft = 0xFF23262F.toInt()
+    private val level = AppSettings.state.value.dropGlass.coerceIn(0, 2)
+    private val clear = level == 0
+
+    /** Clear glass has no colour of its own to write on, so its letters follow the phone's dark mode. */
+    private val lightInk = clear && resources.configuration.isNightModeActive
+    private val ink = if (lightInk) Color.WHITE else 0xFF16171D.toInt()
+    private val inkSoft = if (lightInk) 0xFFF1F2F6.toInt() else if (clear) ink else 0xFF23262F.toInt()
     private val corner = 30f * density
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
 
@@ -111,6 +117,14 @@ class DropCardView(
     private var low = 0f
     private var blur: BackdropBlur? = null
 
+    /** Only for the clear choice: the other two cover it with milk anyway. */
+    private val lens = if (clear) HonorGlass(this) else null
+    private val layLens = Runnable {
+        val f = frame
+        if (f != null && lens != null && atRest()) lens.put(RectF(f.left, f.top, f.right, f.bottom), f.corner) else waitForRest()
+    }
+    private val liftLens = Runnable { lens?.off() }
+
     /** Distance the bottom edge still has to travel after the text was opened or closed. */
     private var bottomShift = 0f
     private var expanded = false
@@ -125,7 +139,7 @@ class DropCardView(
     private var lowAnim: ValueAnimator? = null
     private val anims get() = listOf(mainAnim, sizeAnim, revealAnim, pulseAnim, dragAnim, lowAnim)
 
-    private val glass = GlassShader(density, hole, glassTop, glassBottom)
+    private val glass = GlassShader(density, hole, if (lightInk) SMOKE else glassTop, if (lightInk) SMOKE else glassBottom)
     private val glassPaint = Paint().apply { shader = glass.shader }
     private val focus = FocusEffect(density)
 
@@ -262,7 +276,7 @@ class DropCardView(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        blur = BackdropBlur.of(this, dp(BLUR_DP))
+        blur = BackdropBlur.of(this, dp(BLUR_DP[level]))
         DropCard.blurred = blur != null
     }
 
@@ -495,6 +509,9 @@ class DropCardView(
 
     fun stop() {
         leaving = true
+        removeCallbacks(layLens)
+        removeCallbacks(liftLens)
+        lens?.off()
         removeCallbacks(rise)
         anims.forEach {
             it?.removeAllListeners()
@@ -574,10 +591,29 @@ class DropCardView(
         frame = f
         val behind = blur?.takeIf { canvas.isHardwareAccelerated }
         if (f.show > 0.5f) behind?.draw(canvas, f)
-        // Without the blur, sharp shapes behind the text need more milk to stay out of its way.
-        val milk = MILK[AppSettings.state.value.dropGlass.coerceIn(0, 2)] + if (behind == null) 0.2f else 0f
-        glass.set(f, extraLight = pulse, milk = milk)
+        // Without the blur, sharp shapes behind the text need more milk; clear glass stays clear all the same.
+        val milk = MILK[level] + if (behind == null && !clear) 0.14f else 0f
+        glass.set(f, extraLight = pulse, milk = milk, fog = if (clear) FOG else 0f)
         canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), glassPaint)
+        if (lens != null) followLens(lens, f)
+    }
+
+    private fun atRest() = landed && !leaving && !dragging && anims.none { it?.isRunning == true }
+
+    /** The phone's glass cannot move with the card: it is lifted for a motion and laid again after it. */
+    private fun followLens(lens: HonorGlass, f: DropFrame) {
+        val at = lens.at
+        if (at != null && at.left == f.left && at.top == f.top && at.right == f.right && at.bottom == f.bottom) return
+        if (at != null) {
+            removeCallbacks(liftLens)
+            post(liftLens)
+        }
+        removeCallbacks(layLens)
+        waitForRest()
+    }
+
+    private fun waitForRest() {
+        if (!leaving) postDelayed(layLens, LENS_AFTER_MS)
     }
 
     // ---- touch: swipe up to send the card away ----
@@ -661,14 +697,15 @@ class DropCardView(
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
         if (bold) typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        // Keeps dark letters readable on glass over a dark picture.
-        setShadowLayer(5f * density, 0f, 0f, 0xA0FFFFFF.toInt())
+        // Keeps the letters readable whatever the glass lets through.
+        val halo = if (lightInk) 0xB0000000 else if (clear) 0xF0FFFFFF else 0xA0FFFFFF
+        setShadowLayer(5f * density, 0f, 0f, halo.toInt())
     }
 
     private fun pill() = GradientDrawable().apply {
         cornerRadius = 40f * density
-        setColor(0x73FFFFFF)
-        setStroke(dp(1f), 0x8CFFFFFF.toInt())
+        setColor(if (lightInk) 0x2EFFFFFF else if (clear) 0x4DFFFFFF else 0x73FFFFFF)
+        setStroke(dp(1f), if (lightInk) 0x59FFFFFF else 0x8CFFFFFF.toInt())
     }
 
     private fun button(text: Int, icon: Int, onClick: () -> Unit) = label(14.5f, ink, bold = true).apply {
@@ -709,10 +746,19 @@ class DropCardView(
         const val DONE_MS = 1_400L
         const val MAX_LINES = 8
         const val SWIPE_DP = 28
-        const val BLUR_DP = 16f
+
+        /** The card must have stood still this long before the phone's glass is laid; its text has appeared by then. */
+        const val LENS_AFTER_MS = 90L
+
+        /** Blur for the choices clear, medium and milky. */
+        val BLUR_DP = floatArrayOf(4f, 14f, 26f)
+
+        /** Clear glass: a thin veil behind the text, dark under light letters. */
+        const val FOG = 0.26f
+        const val SMOKE = 0xFF14151C.toInt()
 
         /** Tint of the resting glass for the choices clear, medium and milky. */
-        val MILK = floatArrayOf(0.36f, 0.56f, 0.76f)
+        val MILK = floatArrayOf(0.04f, 0.46f, 0.84f)
 
         /** Room and time the phone's own banner takes. */
         const val BANNER_DP = 116f

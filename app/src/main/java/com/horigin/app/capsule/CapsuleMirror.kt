@@ -973,7 +973,7 @@ object CapsuleMirror {
     ) {
         if (item.kind == CapsulePolicy.Kind.ONGOING) {
             val live = ongoingByKey.put(item.key, item) != null
-            if (CapsulePolicy.liveAlsoOnCard(item.style == CapsuleLook.Style.MESSAGE, live, item.stamp == CapsuleLook.Stamp.OTP) &&
+            if (CapsulePolicy.liveAlsoOnCard(live, item.stamp == CapsuleLook.Stamp.OTP) &&
                 isScreenUsable(context)
             ) {
                 showOnCard(context, item, s, forcedHoldMs)
@@ -1053,20 +1053,22 @@ object CapsuleMirror {
     }
 
     /**
-     * Puts a message of a chosen app on the drop card. False = not a card message, no permission, someone
+     * Puts a notification of a chosen app on the drop card. False = not one for the card, no permission, someone
      * is typing a reply, or the window failed; the capsule then shows it as before.
      */
     private fun showOnCard(context: Context, item: Item, s: SettingsData, forcedHoldMs: Long?, fresh: Boolean = true): Boolean {
+        val tryOut = item.key == TEST_KEY && item.style == CapsuleLook.Style.MESSAGE
+        val fits = CapsulePolicy.fitsCard(isCall = item.style == CapsuleLook.Style.CALL, isOwn = item.pkg == context.packageName && !tryOut)
         if (!CapsulePolicy.goesOnCard(
                 enabled = s.dropEnabled,
-                isMessage = item.style == CapsuleLook.Style.MESSAGE,
+                fits = fits,
                 isTest = item.key == TEST_KEY,
                 pkg = item.pkg,
                 apps = s.dropApps,
                 allApps = s.dropAllApps,
             )
         ) {
-            if (item.style == CapsuleLook.Style.MESSAGE) cardNote(context, s, item.app, context.getString(R.string.drop_log_not_picked))
+            if (fits) cardNote(context, s, item.app, context.getString(R.string.drop_log_not_picked))
             return false
         }
         val now = SystemClock.uptimeMillis()

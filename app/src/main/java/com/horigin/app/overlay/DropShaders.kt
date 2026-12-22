@@ -14,8 +14,12 @@ class GlassShader(density: Float, hole: CameraHole, top: Int, bottom: Int) {
         setColorUniform("uBottom", bottom)
     }
 
-    /** [milk]: how much of the background the resting card covers, 0 = clear, 1 = opaque. */
-    fun set(f: DropFrame, extraLight: Float, milk: Float) {
+    /**
+     * [milk]: how much of the background the resting card covers, 0 = clear, 1 = opaque. [fog]: added to it
+     * in the middle only, behind the text, so that the edge stays clear.
+     */
+    fun set(f: DropFrame, extraLight: Float, milk: Float, fog: Float = 0f) {
+        shader.setFloatUniform("uFog", fog)
         shader.setFloatUniform("uMilk", milk)
         shader.setFloatUniform("uBox", f.left, f.top, f.right, f.bottom)
         shader.setFloatUniform("uCorner", f.corner)
@@ -56,6 +60,7 @@ uniform float uLight;
 uniform float uRim;
 uniform float uShow;
 uniform float uMilk;
+uniform float uFog;
 layout(color) uniform half4 uTop;
 layout(color) uniform half4 uBottom;
 
@@ -88,12 +93,12 @@ half4 main(float2 p) {
     float v = clamp((p.y - uBox.y) / max(uBox.w - uBox.y, 1.0), 0.0, 1.0);
 
     // Glass: a thin tint over the blurred background, clearer still while it is liquid.
-    float ga = mix(uMilk, uMilk * 0.55, uLight);
+    float ga = mix(uMilk, uMilk * 0.55, uLight) + uFog * (1.0 - uLight) * smoothstep(0.0, 24.0 * uDp, -d);
     float3 gc = mix(float3(uTop.rgb), float3(uBottom.rgb), v);
     // Light on the glass: a soft band inside the edge, a sheen from above, and a bright line on the
     // edges that face the light (top left) or let it out (bottom right), split a little into colours.
-    float band = exp(min(d, 0.0) / (uDp * mix(5.0, 8.0, uRim))) * mix(0.30, 0.95, uRim);
-    float sheen = 0.16 * (1.0 - smoothstep(0.0, 0.5, v));
+    float band = exp(min(d, 0.0) / (uDp * mix(5.0, 8.0, uRim))) * mix(min(0.30, 0.14 + 0.35 * uMilk), 0.95, uRim);
+    float sheen = min(0.16, 0.03 + 0.3 * uMilk) * (1.0 - smoothstep(0.0, 0.5, v));
     float3 line = float3(0.0);
     if (abs(d) < 5.0 * uDp) {
         float2 n = float2(outline(p + float2(1.0, 0.0)) - d, outline(p + float2(0.0, 1.0)) - d);

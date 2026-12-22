@@ -87,11 +87,16 @@ class DropGeometryTest {
 
     @Test
     fun codesAndDeliveriesDripOnceButKeepTheirCapsule() {
-        assertTrue(CapsulePolicy.liveAlsoOnCard(isMessage = true, alreadyLive = false, isOtp = false))
-        assertFalse(CapsulePolicy.liveAlsoOnCard(isMessage = true, alreadyLive = true, isOtp = false))
-        assertTrue(CapsulePolicy.liveAlsoOnCard(isMessage = true, alreadyLive = true, isOtp = true))
-        // Weather, timers, calls and downloads are no messages.
-        assertFalse(CapsulePolicy.liveAlsoOnCard(isMessage = false, alreadyLive = false, isOtp = false))
+        assertTrue(CapsulePolicy.liveAlsoOnCard(alreadyLive = false, isOtp = false))
+        assertFalse(CapsulePolicy.liveAlsoOnCard(alreadyLive = true, isOtp = false))
+        assertTrue(CapsulePolicy.liveAlsoOnCard(alreadyLive = true, isOtp = true))
+    }
+
+    @Test
+    fun everythingButCallsAndOwnEventsFitsTheCard() {
+        assertTrue(CapsulePolicy.fitsCard(isCall = false, isOwn = false))
+        assertFalse(CapsulePolicy.fitsCard(isCall = true, isOwn = false))
+        assertFalse(CapsulePolicy.fitsCard(isCall = false, isOwn = true))
     }
 
     @Test

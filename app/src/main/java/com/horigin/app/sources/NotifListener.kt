@@ -89,6 +89,15 @@ class NotifListener : NotificationListenerService() {
             reconcileActive(missedSinceMs = lastConnectedMs)
         }
         startWeather()
+        scope.launch {
+            AppSettings.awaitLoaded()
+            com.horigin.app.capsule.IslandExtras.restore(this@NotifListener)
+        }
+    }
+
+    override fun onInterruptionFilterChanged(interruptionFilter: Int) {
+        val on = interruptionFilter != INTERRUPTION_FILTER_ALL && interruptionFilter != INTERRUPTION_FILTER_UNKNOWN
+        CapsuleMirror.showBrief(this, if (on) "🌙" else "🔔", getString(if (on) com.horigin.app.R.string.dnd_on else com.horigin.app.R.string.dnd_off))
     }
 
     private var weatherJob: Job? = null

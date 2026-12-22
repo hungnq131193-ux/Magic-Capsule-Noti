@@ -149,7 +149,7 @@
     <string name="demo_message_hint">Vòng hào quang màu app rút dần bên trái và băng chuyền chữ trượt mượt bên phải camera.</string>
     <string name="demo_live_hint">Cuộc gọi, hẹn giờ và tiến trình tải bám trên đảo tới khi kết thúc.</string>
     <string name="feat_weather">Thời tiết trên đảo</string>
-    <string name="feat_weather_desc">Nhiệt độ và trời hiện tại nằm thường trực trên đảo, tải lại 30 giây một lần khi màn hình sáng (tin nhắn vẫn chen lên trước). Nguồn Open-Meteo (ECMWF), chỉ gửi tọa độ địa điểm bạn chọn.</string>
+    <string name="feat_weather_desc">Nhiệt độ nằm thường trực trên đảo, tải lại 30 giây một lần khi màn hình sáng. Đảo tự đổi sang cảnh báo khi sắp mưa (đếm ngược phút), không khí bẩn (AQI từ 150) hoặc tia UV cao (từ 8). Nguồn Open-Meteo, chỉ gửi tọa độ địa điểm bạn chọn.</string>
     <string name="feat_weather_place">Địa điểm: %1$s</string>
     <string name="feat_weather_place_none">chưa chọn</string>
     <string name="feat_weather_choose">Chọn địa điểm</string>
@@ -172,4 +172,25 @@
     <string name="weather_snow">Tuyết</string>
     <string name="weather_showers">Mưa rào</string>
     <string name="weather_thunder">Dông</string>
+    <string name="weather_rain_soon">Sắp mưa</string>
+    <string name="weather_aqi_bad">Không khí xấu (AQI %1$d)</string>
+    <string name="weather_uv_high">Tia UV cao (%1$d)</string>
+    <string name="dnd_on">Bật Không làm phiền</string>
+    <string name="dnd_off">Tắt Không làm phiền</string>
+    <string name="extras_title">Ghim và hẹn giờ</string>
+    <string name="pin_hint">Việc cần nhớ, ví dụ Mua sữa</string>
+    <string name="pin_do">Ghim lên đảo</string>
+    <string name="pin_now">Đang ghim: %1$s</string>
+    <string name="pin_clear">Bỏ ghim</string>
+    <string name="pin_desc">Hoặc chọn chữ ở app bất kỳ → Chia sẻ → Magic Capsule Noti. Vuốt viên nang để bỏ ghim.</string>
+    <string name="pin_done">Đã ghim lên đảo</string>
+    <string name="pin_share_label">Ghim lên đảo</string>
+    <string name="timer_hint">Hẹn giờ để làm gì (không bắt buộc)</string>
+    <string name="timer_minutes">%1$d phút</string>
+    <string name="timer_running">%1$s · hết giờ lúc %2$s</string>
+    <string name="timer_cancel">Hủy hẹn giờ</string>
+    <string name="timer_default">Hẹn giờ</string>
+    <string name="timer_done">Hết giờ: %1$s</string>
+    <string name="timer_done_text">Chạm để mở Magic Capsule Noti</string>
+    <string name="timer_channel">Hết giờ hẹn</string>
 </resources>

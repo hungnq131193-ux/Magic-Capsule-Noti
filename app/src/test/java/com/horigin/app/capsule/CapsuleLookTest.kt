@@ -271,4 +271,15 @@ class CapsuleLookTest {
         assertFalse(CapsuleLook.isReplyOrReadLabel("Tắt tiếng"))
         assertFalse(CapsuleLook.isReplyOrReadLabel("Xóa"))
     }
+
+    @Test
+    fun otpValidityAndRainSlot() {
+        assertEquals(5, CapsuleLook.otpValidMinutes("Ma OTP 482913, có hiệu lực trong 5 phút"))
+        assertEquals(3, CapsuleLook.otpValidMinutes("Mã xác thực 1234 sẽ hết hạn sau 3 phút."))
+        assertEquals(10, CapsuleLook.otpValidMinutes("Your code is 5521. Valid for 10 minutes."))
+        assertEquals(null, CapsuleLook.otpValidMinutes("Mã OTP của bạn là 482913"))
+        assertEquals(2, com.horigin.app.sources.WeatherSource.firstRainSlot(listOf(0.0, 0.1, 0.4, 1.0)))
+        assertEquals(null, com.horigin.app.sources.WeatherSource.firstRainSlot(listOf(0.5, 0.0)))
+        assertEquals(null, com.horigin.app.sources.WeatherSource.firstRainSlot(listOf(0.0, 0.0)))
+    }
 }

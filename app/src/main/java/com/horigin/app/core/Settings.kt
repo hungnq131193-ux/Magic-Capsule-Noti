@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.CompletableDeferred
@@ -53,6 +54,11 @@ data class SettingsData(
     val weatherPlace: String = "",
     val weatherLat: String = "",
     val weatherLon: String = "",
+    /** Text pinned on the capsule ("" = none). */
+    val pinnedNote: String = "",
+    /** Running timer: end time (wall clock, 0 = none) and what it is for. */
+    val timerEndMs: Long = 0L,
+    val timerLabel: String = "",
 )
 
 private val Context.settingsStore: DataStore<Preferences> by preferencesDataStore("settings")
@@ -76,6 +82,9 @@ object AppSettings {
     private val kWeatherPlace = stringPreferencesKey("weather_place")
     private val kWeatherLat = stringPreferencesKey("weather_lat")
     private val kWeatherLon = stringPreferencesKey("weather_lon")
+    private val kPinnedNote = stringPreferencesKey("pinned_note")
+    private val kTimerEnd = longPreferencesKey("timer_end")
+    private val kTimerLabel = stringPreferencesKey("timer_label")
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
     private lateinit var store: DataStore<Preferences>
@@ -140,6 +149,9 @@ object AppSettings {
             weatherPlace = p[kWeatherPlace] ?: d.weatherPlace,
             weatherLat = p[kWeatherLat] ?: d.weatherLat,
             weatherLon = p[kWeatherLon] ?: d.weatherLon,
+            pinnedNote = p[kPinnedNote] ?: d.pinnedNote,
+            timerEndMs = p[kTimerEnd] ?: d.timerEndMs,
+            timerLabel = p[kTimerLabel] ?: d.timerLabel,
         )
     }
 
@@ -162,5 +174,8 @@ object AppSettings {
         p[kWeatherPlace] = s.weatherPlace
         p[kWeatherLat] = s.weatherLat
         p[kWeatherLon] = s.weatherLon
+        p[kPinnedNote] = s.pinnedNote
+        p[kTimerEnd] = s.timerEndMs
+        p[kTimerLabel] = s.timerLabel
     }
 }

@@ -123,6 +123,10 @@ object CapsuleLook {
             TRIP_WORDS.containsMatchIn(combined)
     }
 
+    /** Minutes an OTP stays valid ("hiệu lực 5 phút", "hết hạn sau 3 phút", "valid for 10 minutes"), or null. */
+    fun otpValidMinutes(body: String): Int? =
+        OTP_VALID.find(collapse(body))?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it in 1..60 }
+
     /** Labels of the source's "Reply" and "Mark as read" buttons. */
     fun isReplyOrReadLabel(label: String): Boolean = REPLY_READ_LABEL.containsMatchIn(collapse(label))
 
@@ -564,6 +568,9 @@ object CapsuleLook {
 
     private fun collapse(raw: String): String = raw.replace(Regex("\\s+"), " ").trim()
 
+    private val OTP_VALID = Regex(
+        "(?iu)(?:hiệu lực|hết hạn|có giá trị|sử dụng|valid|expires?)\\D{0,20}?(\\d{1,2})\\s*(?:phút|min)",
+    )
     private val OTP_WORDS = Regex("(?iu)\\botp\\b|mã xác (nhận|thực|minh)|verification code|mã đăng nhập|login code")
     private val OTP_CODE = Regex("(?<![\\d.,*])\\d{4,8}(?![\\d*]|[.,/]\\d)")
     private val SIGNED_MONEY =

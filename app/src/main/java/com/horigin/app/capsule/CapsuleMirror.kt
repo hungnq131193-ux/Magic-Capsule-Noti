@@ -90,6 +90,12 @@ object CapsuleMirror {
     const val ICON_PX = 192
     private const val SUMMARY_KEY = "horigin:missed"
     private const val WEATHER_KEY = "horigin:weather"
+    const val PIN_KEY = "horigin:pin"
+    const val TIMER_KEY = "horigin:timer"
+    private const val BRIEF_KEY = "horigin:brief"
+    private const val BRIEF_HOLD_MS = 3_500L
+    private const val OTP_DEFAULT_MIN = 3
+    private const val OTP_MAX_MIN = 10
 
     /** Messages that arrive while the screen is off or locked wait this long at most. */
     private const val UNSEEN_TTL_MS = 10 * 60_000L
@@ -138,6 +144,10 @@ object CapsuleMirror {
         val postedAtMs: Long = System.currentTimeMillis(),
         /** Arrival time of a delivery or ride: the system counts down to it (`setWhen`); 0 = none. */
         val etaAtMs: Long = 0L,
+        /** When this live item ends by itself (wall clock); 0 = when its source ends it. */
+        val endAtMs: Long = 0L,
+        /** Fixed text for the right side of the chip (weather, pin, OTP code, status). */
+        val pinnedChip: String? = null,
         /** The source's own Reply / Mark-as-read buttons, fired with its own PendingIntents. */
         val actions: List<Notification.Action> = emptyList(),
     ) {
@@ -362,7 +372,16 @@ object CapsuleMirror {
         }
         val etaAtMs = if (hide) 0L else arrivalAt(now, sbn.postTime, n, hasChronometer, extracted)
         // A countdown is a live event: it waits behind new messages and comes back after them.
-        val itemKind = if (etaAtMs > 0L && s.capsuleOngoingEnabled) CapsulePolicy.Kind.ONGOING else kind
+        // An OTP code stays on the capsule until it expires (only while someone is using the phone).
+        val otpEndAt = if (stamp == CapsuleLook.Stamp.OTP && kind == CapsulePolicy.Kind.SHORT &&
+            s.capsuleOngoingEnabled && isScreenUsable(context)
+        ) {
+            val minutes = (CapsuleLook.otpValidMinutes(extracted.body) ?: OTP_DEFAULT_MIN).coerceIn(1, OTP_MAX_MIN)
+            sbn.postTime + minutes * 60_000L
+        } else {
+            0L
+        }
+        val itemKind = if ((etaAtMs > 0L || otpEndAt > now) && s.capsuleOngoingEnabled) CapsulePolicy.Kind.ONGOING else kind
         val progress = if (synthDeliveryPct > 0) synthDeliveryPct else rawProgress
         val effMax = if (synthDeliveryPct > 0) 100 else maxOf(max, 0)
 
@@ -428,6 +447,12 @@ object CapsuleMirror {
             chips = (comboHead + baseChips).filter { it.isNotEmpty() },
             textHidden = hide,
             etaAtMs = etaAtMs,
+            endAtMs = if (etaAtMs > 0L) etaAtMs + ETA_GRACE_MS else otpEndAt.coerceAtLeast(0L),
+            pinnedChip = if (otpEndAt > now) {
+                (comboHead + baseChips).firstOrNull { c -> c.any(Char::isDigit) }
+            } else {
+                null
+            },
             actions = if (kind == CapsulePolicy.Kind.SHORT) sourceActions(n) else emptyList(),
         )
         presentItem(context, item, s)
@@ -548,6 +573,11 @@ object CapsuleMirror {
         } else {
             val key = displayedKey ?: return
             if (ongoingByKey.remove(key) != null) dismissedOngoing.add(key)
+            // Swiping a pin away unpins it for good.
+            if (key == PIN_KEY) {
+                dismissedOngoing.remove(key)
+                AppSettings.edit { copy(pinnedNote = "") }
+            }
         }
         restoreNextOrClear(context)
     }
@@ -577,7 +607,7 @@ object CapsuleMirror {
     /** Screen went off: keep an unread message for later instead of letting its time run out. */
     fun onScreenOff(context: Context) = runOnMain {
         val item = currentShort ?: return@runOnMain
-        if (item.key == TEST_KEY) return@runOnMain
+        if (item.key == TEST_KEY || item.key == BRIEF_KEY) return@runOnMain
         val shownMs = SystemClock.uptimeMillis() - shortShownAt
         if (shownMs < READ_ENOUGH_MS && item.key != SUMMARY_KEY) missed[item.key] = item else lastHash.remove(item.key)
         cancelShortTimers()
@@ -591,32 +621,99 @@ object CapsuleMirror {
      */
     fun showWeather(context: Context, w: WeatherSource.Weather?) = runOnMain {
         if (w == null) {
-            if (ongoingByKey.remove(WEATHER_KEY) != null && currentShort == null) restoreNextOrClear(context)
+            clearStatus(context, WEATHER_KEY)
             return@runOnMain
         }
-        val s = AppSettings.state.value
-        if (!s.capsuleEnabled || WEATHER_KEY in dismissedOngoing) return@runOnMain
         val label = context.getString(WeatherSource.label(w.code))
+        val nowMs = System.currentTimeMillis()
+        val rainAt = w.rainAtMs.takeIf { it - nowMs >= 60_000L } ?: 0L
+        val aqiBad = (w.aqi ?: 0) >= WeatherSource.AQI_ALERT
+        val uvHigh = w.isDay && w.uv >= WeatherSource.UV_ALERT
+        // Warnings first: rain soon (the system counts the minutes), bad air, strong sun; else the temperature.
+        val (emoji, chip, head) = when {
+            rainAt > 0L -> Triple("🌧️", null, context.getString(R.string.weather_rain_soon))
+            aqiBad -> Triple("😷", "AQI ${w.aqi}", context.getString(R.string.weather_aqi_bad, w.aqi ?: 0))
+            uvHigh -> Triple("🕶️", "UV ${w.uv}", context.getString(R.string.weather_uv_high, w.uv))
+            else -> Triple(WeatherSource.emoji(w), "${w.tempC}° $label", null)
+        }
         val details = listOfNotNull(
             context.getString(R.string.weather_feels, w.feelsC),
             w.rainInHours?.let { context.getString(R.string.weather_rain_warning, maxOf(it, 1), w.rainProbability) }
                 ?: context.getString(R.string.weather_humidity, w.humidity),
-            context.getString(R.string.weather_wind, w.windKmh),
+            w.aqi?.let { "AQI $it" },
+            if (w.isDay) "UV ${w.uv}" else null,
         ).joinToString(" • ")
-        val title = "${w.tempC}°C $label · ${w.place}"
-        val prev = ongoingByKey[WEATHER_KEY]
-        if (prev != null && prev.title == title && prev.text == details) return@runOnMain
-        val icon = emojiBitmap(WeatherSource.emoji(w))
+        val title = listOfNotNull(head, "${w.tempC}°C $label", w.place).joinToString(" · ")
+        showStatus(context, WEATHER_KEY, emoji, title, details, chip, countdownTo = rainAt)
+    }
+
+    /**
+     * A live item of this app itself (weather, pin, timer): waits behind messages and comes back after them.
+     * [countdownTo] lets the system count down on the chip; [endAtMs] ends it by itself. Unchanged = no re-post.
+     */
+    fun showStatus(
+        context: Context,
+        key: String,
+        emoji: String,
+        title: String,
+        text: String,
+        chip: String?,
+        countdownTo: Long = 0L,
+        endAtMs: Long = 0L,
+        timer: Boolean = false,
+        /** The user asked for it just now, so an earlier swipe no longer keeps it away. */
+        revive: Boolean = false,
+    ) = runOnMain {
+        val s = AppSettings.state.value
+        if (revive) dismissedOngoing.remove(key)
+        if (!s.capsuleEnabled || key in dismissedOngoing) return@runOnMain
+        val prev = ongoingByKey[key]
+        if (prev != null && prev.title == title && prev.text == text && prev.pinnedChip == chip &&
+            prev.etaAtMs == countdownTo && prev.endAtMs == endAtMs
+        ) {
+            return@runOnMain
+        }
+        val icon = emojiBitmap(emoji)
         presentItem(
             context,
             Item(
-                key = WEATHER_KEY, pkg = context.packageName, app = w.place, title = title, text = details,
-                appLogo = icon, largeIcon = icon, contentIntent = null, kind = CapsulePolicy.Kind.ONGOING,
+                key = key, pkg = context.packageName, app = context.getString(R.string.app_name), title = title,
+                text = text, appLogo = icon, largeIcon = icon, contentIntent = null, kind = CapsulePolicy.Kind.ONGOING,
                 progress = 0, progressMax = 0, indeterminate = false, hasChronometer = false, countDown = false,
-                whenMs = 0L, couldPopBanner = false, style = CapsuleLook.Style.PLAIN, art = icon,
-                chips = listOf("${w.tempC}° $label"),
+                whenMs = 0L, couldPopBanner = false,
+                style = if (timer) CapsuleLook.Style.TIMER else CapsuleLook.Style.PLAIN,
+                art = icon, pinnedChip = chip, etaAtMs = countdownTo, endAtMs = endAtMs,
             ),
             s,
+        )
+    }
+
+    fun clearStatus(context: Context, key: String) = runOnMain {
+        dismissedOngoing.remove(key)
+        pendingRemovals.remove(key)?.let { main.removeCallbacks(it) }
+        when {
+            ongoingByKey.remove(key) != null -> if (currentShort == null) restoreNextOrClear(context)
+            // A fresh process after MagicOS killed the app: the old capsule may still be up.
+            displayedKey == null && currentShort == null && ongoingByKey.isEmpty() ->
+                context.getSystemService(NotificationManager::class.java).cancel(CAPSULE_NOTIFICATION_ID)
+        }
+    }
+
+    /** A few seconds of status on the capsule (Do Not Disturb on/off), only while the phone is in use. */
+    fun showBrief(context: Context, emoji: String, text: String) = runOnMain {
+        val s = AppSettings.state.value
+        if (!s.capsuleEnabled || !isScreenUsable(context)) return@runOnMain
+        val icon = emojiBitmap(emoji)
+        presentItem(
+            context,
+            Item(
+                key = BRIEF_KEY, pkg = context.packageName, app = context.getString(R.string.app_name), title = text,
+                text = "", appLogo = icon, largeIcon = icon, contentIntent = null, kind = CapsulePolicy.Kind.SHORT,
+                progress = 0, progressMax = 0, indeterminate = false, hasChronometer = false, countDown = false,
+                whenMs = 0L, couldPopBanner = false, style = CapsuleLook.Style.PLAIN, art = icon, pinnedChip = text,
+            ),
+            s,
+            forcedHoldMs = BRIEF_HOLD_MS,
         )
     }
 
@@ -792,7 +889,7 @@ object CapsuleMirror {
     ) {
         if (item.kind == CapsulePolicy.Kind.ONGOING) {
             ongoingByKey[item.key] = item
-            if (item.etaAtMs > 0L) {
+            if (item.endAtMs > 0L) {
                 // The countdown ends by itself; a new post of the same source re-arms it (onPosted).
                 val endTask = Runnable {
                     pendingRemovals.remove(item.key)
@@ -800,7 +897,7 @@ object CapsuleMirror {
                 }
                 pendingRemovals.remove(item.key)?.let { main.removeCallbacks(it) }
                 pendingRemovals[item.key] = endTask
-                main.postDelayed(endTask, (item.etaAtMs - System.currentTimeMillis()).coerceAtLeast(0L) + ETA_GRACE_MS)
+                main.postDelayed(endTask, (item.endAtMs - System.currentTimeMillis()).coerceAtLeast(0L))
             }
             if (currentShort != null) return
             // Two live events must not take turns on the capsule; the more important one stays.
@@ -1100,15 +1197,15 @@ object CapsuleMirror {
             item.actions.forEach(builder::addAction)
             if (holdMs != null) {
                 builder.setTimeoutAfter(holdMs + TIMEOUT_MARGIN_MS)
-            } else if (eta != null) {
-                // Cleans up even if MagicOS has frozen this app by the time the countdown ends.
-                builder.setTimeoutAfter(eta - nowMs + ETA_GRACE_MS)
+            } else if (item.endAtMs > nowMs) {
+                // Cleans up even if MagicOS has frozen this app by the time the item ends.
+                builder.setTimeoutAfter(item.endAtMs - nowMs)
             }
             // No short text: with a future `when` the system writes "4 phút" itself and counts down.
             val chip = if (eta != null) {
                 null
-            } else if (item.key == WEATHER_KEY) {
-                item.chips.firstOrNull()
+            } else if (item.pinnedChip != null) {
+                item.pinnedChip
             } else if (!line.isNullOrBlank()) {
                 line
             } else {

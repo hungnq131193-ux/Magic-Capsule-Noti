@@ -57,6 +57,7 @@ private val testStyles = listOf(
 
 @Composable
 fun SettingsScreen(settings: SettingsData, listenerConnected: Boolean, resumeTick: Int) {
+    ExtrasCard(settings)
     LookCard(settings)
     MessageCard(settings)
     WeatherCard(settings)
@@ -70,6 +71,72 @@ fun SettingsScreen(settings: SettingsData, listenerConnected: Boolean, resumeTic
         ) { AppSettings.edit { copy(theme = it) } }
     }
     AboutCard()
+}
+
+private val timerChoices = listOf(5, 10, 15, 30, 60)
+
+/** Pin a note on the capsule, and a timer that the system counts down on the chip. */
+@Composable
+private fun ExtrasCard(settings: SettingsData) {
+    val context = LocalContext.current
+    val appContext = context.applicationContext
+    var note by remember { mutableStateOf("") }
+    var label by remember { mutableStateOf("") }
+    SectionCard {
+        CardTitle(stringResource(R.string.extras_title))
+        if (settings.pinnedNote.isNotEmpty()) {
+            Row {
+                Text(
+                    stringResource(R.string.pin_now, settings.pinnedNote),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.weight(1f).padding(top = 12.dp),
+                )
+                TextButton(onClick = { com.horigin.app.capsule.IslandExtras.unpin(appContext) }) {
+                    Text(stringResource(R.string.pin_clear))
+                }
+            }
+        }
+        OutlinedTextField(
+            value = note,
+            onValueChange = { note = it },
+            singleLine = true,
+            label = { Text(stringResource(R.string.pin_hint)) },
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        )
+        FilledTonalButton(
+            enabled = note.isNotBlank(),
+            onClick = {
+                com.horigin.app.capsule.IslandExtras.pin(appContext, note)
+                note = ""
+            },
+        ) { Text(stringResource(R.string.pin_do)) }
+        Hint(stringResource(R.string.pin_desc))
+        HorizontalDivider(Modifier.padding(vertical = 8.dp))
+        val running = settings.timerEndMs > System.currentTimeMillis()
+        if (running) {
+            val at = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(settings.timerEndMs))
+            Text(stringResource(R.string.timer_running, settings.timerLabel, at), style = MaterialTheme.typography.bodyMedium)
+            OutlinedButton(onClick = { com.horigin.app.capsule.IslandExtras.cancelTimer(appContext) }) {
+                Text(stringResource(R.string.timer_cancel))
+            }
+        } else {
+            OutlinedTextField(
+                value = label,
+                onValueChange = { label = it },
+                singleLine = true,
+                label = { Text(stringResource(R.string.timer_hint)) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                for (m in timerChoices) {
+                    TextButton(onClick = {
+                        com.horigin.app.capsule.IslandExtras.startTimer(appContext, m, label)
+                        label = ""
+                    }) { Text(stringResource(R.string.timer_minutes, m)) }
+                }
+            }
+        }
+    }
 }
 
 @Composable

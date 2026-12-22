@@ -14,7 +14,7 @@ import kotlin.math.roundToInt
 
 /**
  * The ONLY place in the app that uses the network. It talks to Open-Meteo (open-meteo.com) using
- * the ECMWF IFS forecast model, and sends nothing except the coordinates of the place the user
+ * its best-match forecast (UV, AQI, 15-minute rain), and sends nothing except the coordinates of the place the user
  * picked (or the place name while searching). No account, no key, no device or notification data.
  */
 object WeatherSource {
@@ -31,13 +31,22 @@ object WeatherSource {
         val rainProbability: Int,
         val isDay: Boolean = true,
         val windKmh: Int = 0,
+        val uv: Int = 0,
+        /** US AQI, null until the air-quality source has answered. */
+        val aqi: Int? = null,
+        /** Start of rain within the next 2 hours (wall clock), 0 = none or already raining. */
+        val rainAtMs: Long = 0L,
     )
 
     data class Place(val name: String, val detail: String, val latitude: Double, val longitude: Double)
 
     private const val FORECAST = "https://api.open-meteo.com/v1/forecast"
+    private const val AIR = "https://air-quality-api.open-meteo.com/v1/air-quality"
+    private const val AIR_REFRESH_MS = 10 * 60_000L
+    private const val RAIN_MM = 0.2
+    const val AQI_ALERT = 150
+    const val UV_ALERT = 8
     private const val GEOCODING = "https://geocoding-api.open-meteo.com/v1/search"
-    private const val MODEL = "ecmwf_ifs025"
     private const val RAIN_LIKELY = 50
 
     /** The user asked for a 30 s refresh; Open-Meteo itself renews "current" every 15 min. */
@@ -52,20 +61,41 @@ object WeatherSource {
     @Volatile
     private var fetchedFor = ""
 
+    @Volatile
+    private var aqi: Int? = null
+
+    @Volatile
+    private var aqiAt = 0L
+
     fun clear() {
         _current.value = null
         fetchedAt = 0L
         fetchedFor = ""
+        aqi = null
+        aqiAt = 0L
+    }
+
+    /** Index of the first 15-minute slot with rain, or null when it is raining now or stays dry. */
+    fun firstRainSlot(mm: List<Double>): Int? {
+        if (mm.isEmpty() || mm[0] >= RAIN_MM) return null
+        return mm.indexOfFirst { it >= RAIN_MM }.takeIf { it > 0 }
     }
 
     /** Downloads the forecast unless a fresh one for the same place is already held. */
     suspend fun refresh(place: String, latitude: String, longitude: String) {
         val key = "$latitude,$longitude"
         val now = System.currentTimeMillis()
-        if (key == fetchedFor && _current.value != null && now - fetchedAt < REFRESH_MS) return
+        if (key == fetchedFor && _current.value != null && now - fetchedAt < REFRESH_MS - 1_000L) return
+        if (key != fetchedFor) aqi = null
+        if (aqi == null || now - aqiAt >= AIR_REFRESH_MS) {
+            get("$AIR?latitude=$latitude&longitude=$longitude&current=us_aqi")
+                ?.optJSONObject("current")?.optDouble("us_aqi")?.takeIf { !it.isNaN() }
+                ?.let { aqi = it.roundToInt(); aqiAt = now }
+        }
         val url = "$FORECAST?latitude=$latitude&longitude=$longitude" +
-            "&current=temperature_2m,apparent_temperature,weather_code,relative_humidity_2m,is_day,wind_speed_10m" +
-            "&hourly=precipitation_probability&forecast_hours=6&timezone=auto&models=$MODEL"
+            "&current=temperature_2m,apparent_temperature,weather_code,relative_humidity_2m,is_day,wind_speed_10m,uv_index" +
+            "&hourly=precipitation_probability&forecast_hours=6" +
+            "&minutely_15=precipitation&forecast_minutely_15=8&timezone=auto"
         val json = get(url) ?: return
         try {
             val cur = json.getJSONObject("current")
@@ -89,6 +119,9 @@ object WeatherSource {
                 rainProbability = maxProb,
                 isDay = cur.optInt("is_day", 1) == 1,
                 windKmh = cur.optDouble("wind_speed_10m", 0.0).let { if (it.isNaN()) 0 else it.roundToInt() },
+                uv = cur.optDouble("uv_index", 0.0).let { if (it.isNaN()) 0 else it.roundToInt() },
+                aqi = aqi,
+                rainAtMs = rainStart(json),
             )
             fetchedAt = now
             fetchedFor = key
@@ -96,6 +129,22 @@ object WeatherSource {
         } catch (e: Exception) {
             DebugLog.log("Weather", "bad response: ${e.javaClass.simpleName}")
         }
+    }
+
+    /** Wall-clock start of rain from the 15-minute forecast (local times + the place's UTC offset). */
+    private fun rainStart(json: JSONObject): Long = try {
+        val m = json.getJSONObject("minutely_15")
+        val times = m.getJSONArray("time")
+        val mm = m.getJSONArray("precipitation")
+        val slot = firstRainSlot((0 until mm.length()).map { if (mm.isNull(it)) 0.0 else mm.getDouble(it) })
+        if (slot == null) {
+            0L
+        } else {
+            val offset = java.time.ZoneOffset.ofTotalSeconds(json.optInt("utc_offset_seconds", 0))
+            java.time.LocalDateTime.parse(times.getString(slot)).toEpochSecond(offset) * 1000L
+        }
+    } catch (e: Exception) {
+        0L
     }
 
     /** Looks a place up by name. Returns an empty list on any failure. */

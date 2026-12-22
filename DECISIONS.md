@@ -576,3 +576,10 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
 - **BigTextStyle** khi không dùng ProgressStyle và không ẩn nội dung.
 - Chưa thử trên máy: chip có đếm không, trả lời có tới và có xoay mãi không, ô trả lời có mất khi viên nang hết giờ/cập nhật khung không, Đã đọc có ăn không.
 - Kiểm chứng: 38 test PASS, lint, `RESULT: ALL PASS` (`Magic-Capsule-Noti-v1.0.1-test1.apk`, SHA-256 `61384aa1…d9389170`). Telegram: báo cáo 3480, APK 3481. Chưa đẩy GitHub.
+
+## 2026-12-22 — 1.0.1 test2 (thời tiết trên đảo, 30 s)
+- Người dùng xin thời tiết trên đảo cập nhật 30 s/lần. Dùng lại `sources/WeatherSource.kt` của 0.8.0 (Open-Meteo ECMWF, chọn nơi theo tên, không quyền vị trí); `REFRESH_MS = 30 s`. Open-Meteo chỉ đổi "current" 15 phút/lần.
+- Thời tiết là ONGOING ưu tiên thấp nhất (`WEATHER_KEY`), chip = `chips[0]` ("14° Trời quang"), biểu tượng emoji vẽ lên bitmap. Chỉ đăng lại khi số liệu đổi. Vuốt bỏ → hiện lại ở lần mở khóa sau.
+- Vòng lặp nằm trong `NotifListener` (chỉ khi màn hình sáng); dừng khi MagicOS đóng băng app, không dùng FGS.
+- Cổng mạng trong `verify_apk.sh` cho phép thêm `WeatherSource.kt`.
+- Kiểm chứng: 38 test PASS, lint, ALL PASS (`Magic-Capsule-Noti-v1.0.1-test2.apk`, SHA-256 `eb064ccb…affc2421`). Telegram: báo cáo 3483, APK 3484. Chưa đẩy GitHub.

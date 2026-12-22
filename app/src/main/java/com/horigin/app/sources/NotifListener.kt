@@ -190,7 +190,7 @@ class NotifListener : NotificationListenerService() {
     private fun rememberSeenApp(sbn: StatusBarNotification) {
         val pkg = sbn.packageName
         if (!CapsulePolicy.isCandidatePackage(pkg, packageName)) return
-        val info = extractAppInfo(sbn.notification)
+        val info = extractAppInfo(sbn.notification, pkg)
         if (info != null) {
             seenAppInfos[pkg] = info
         } else {
@@ -224,13 +224,17 @@ class NotifListener : NotificationListenerService() {
         private val _connected = MutableStateFlow(false)
         val connected: StateFlow<Boolean> = _connected
 
-        fun extractAppInfo(n: Notification?): ApplicationInfo? {
+        fun extractAppInfo(n: Notification?, expectedPkg: String? = null): ApplicationInfo? {
             val extras = n?.extras ?: return null
-            return try {
+            val info = try {
                 BundleCompat.getParcelable(extras, EXTRA_BUILDER_APP_INFO, ApplicationInfo::class.java)
             } catch (_: RuntimeException) {
                 null
+            } ?: return null
+            if (expectedPkg != null && !CapsulePolicy.isMatchingAppInfo(expectedPkg, info.packageName)) {
+                return null
             }
+            return info
         }
 
         fun cachedAppInfo(pkg: String): ApplicationInfo? = seenAppInfos[pkg]

@@ -9,6 +9,7 @@ import android.app.WallpaperColors
 import android.app.WallpaperManager
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -107,6 +108,15 @@ object DropCard {
     /** Re-applies ink contrast immediately on any open card when settings change. */
     fun refreshContrast() {
         if (Build.VERSION.SDK_INT >= 33) host?.view?.refreshContrast()
+    }
+
+    /** Live physical screen orientation via WindowManager bounds (reliable inside background services). */
+    fun isLandscape(context: Context): Boolean = try {
+        val disp = context.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
+        val b = context.createDisplayContext(disp).getSystemService(WindowManager::class.java).currentWindowMetrics.bounds
+        b.width() > b.height()
+    } catch (_: RuntimeException) {
+        context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     }
 
     /**
@@ -252,6 +262,21 @@ object DropCard {
             leaving = true
             main.removeCallbacks(expire)
             view.leave { main.post(::detach) }
+            model?.onGone?.invoke()
+        }
+
+        override fun userDismissedUpward() {
+            if (leaving) return
+            model?.onUserDismiss?.invoke()
+            leave()
+        }
+
+        override fun swipeOutHorizontally(direction: Float) {
+            if (leaving) return
+            leaving = true
+            main.removeCallbacks(expire)
+            model?.onUserDismiss?.invoke()
+            view.slideOutHorizontally(direction) { main.post(::detach) }
             model?.onGone?.invoke()
         }
 

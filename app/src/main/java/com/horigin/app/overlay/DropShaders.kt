@@ -19,11 +19,18 @@ class GlassShader(density: Float, hole: CameraHole, top: Int, bottom: Int) {
         shader.setColorUniform("uBottom", bottom)
     }
 
+    /** Light on the lenses inside the liquid card, so that they show over a plain background too. */
+    fun setWaves(style: Int, pitch: Float) {
+        shader.setFloatUniform("uWave", if (style == LiquidShapes.DOME) 1f else 0f, if (style == LiquidShapes.WAVES) 1f else 0f)
+        shader.setFloatUniform("uPitch", maxOf(pitch, 1f))
+    }
+
     /**
      * [milk]: how much of the background the resting card covers, 0 = clear, 1 = opaque. [fog]: added to it
      * in the middle only, behind the text, so that the edge stays clear. [thin]: 1 = razor-thin rim for clear glass.
+     * [fade]: 0 = gone, for a card pushed off sideways.
      */
-    fun set(f: DropFrame, extraLight: Float, milk: Float, fog: Float = 0f, thin: Float = 0f) {
+    fun set(f: DropFrame, extraLight: Float, milk: Float, fog: Float = 0f, thin: Float = 0f, fade: Float = 1f) {
         shader.setFloatUniform("uFog", fog)
         shader.setFloatUniform("uMilk", milk)
         shader.setFloatUniform("uThin", thin)
@@ -34,7 +41,7 @@ class GlassShader(density: Float, hole: CameraHole, top: Int, bottom: Int) {
         shader.setFloatUniform("uGlow", f.glow)
         shader.setFloatUniform("uLight", f.light)
         shader.setFloatUniform("uRim", maxOf(f.light, extraLight))
-        shader.setFloatUniform("uShow", f.show)
+        shader.setFloatUniform("uShow", f.show * fade)
     }
 }
 
@@ -68,6 +75,8 @@ uniform float uShow;
 uniform float uMilk;
 uniform float uFog;
 uniform float uThin;
+uniform float2 uWave;
+uniform float uPitch;
 layout(color) uniform half4 uTop;
 layout(color) uniform half4 uBottom;
 
@@ -112,11 +121,17 @@ half4 main(float2 p) {
     if (abs(d) < 5.0 * uDp) {
         float2 n = float2(outline(p + float2(1.0, 0.0)) - d, outline(p + float2(0.0, 1.0)) - d);
         float facing = abs(dot(n / max(length(n), 0.001), float2(-0.6, -0.8)));
-        float3 off = mix(float3(0.75, 1.1, 1.45), float3(0.24, 0.36, 0.48), restThin);
-        float rad = mix(0.75, 0.34, restThin);
+        float3 off = mix(float3(0.75, 1.1, 1.45), float3(0.14, 0.22, 0.30), restThin);
+        float rad = mix(0.75, 0.24, restThin);
         float3 at = (float3(d) + uDp * off) / (uDp * rad);
-        line = exp(-at * at) * mix(mix(0.25, 0.12, restThin), mix(0.95, 0.52, restThin), facing * facing);
+        line = exp(-at * at) * mix(mix(0.25, 0.12, restThin), mix(0.95, 0.42, restThin), facing * facing);
     }
+    // Each lens catches light on its upper side and is a little darker below.
+    float across = uWave.x * -d + uWave.y * (p.y - uBox.y);
+    float swell = cos(6.28318 * (across / uPitch - 0.22));
+    float calm = (uWave.x + uWave.y) * restThin * (1.0 - uLight) * smoothstep(2.0 * uDp, 7.0 * uDp, -d);
+    sheen = sheen + calm * 0.07 * max(swell, 0.0) * max(swell, 0.0);
+    ga = ga + calm * 0.05 * max(-swell, 0.0);
     float3 lit = float3(1.0) - (1.0 - band) * (1.0 - sheen) * (float3(1.0) - line);
     float la = max(lit.r, max(lit.g, lit.b));
 

@@ -38,7 +38,21 @@ object CapsulePolicy {
         "android",
         "com.android.systemui",
         "com.hihonor.systemui",
+        "com.huawei.systemui",
+        "com.hihonor.systemserver",
+        "com.huawei.systemserver",
+        "com.android.permissioncontroller",
+        "com.google.android.permissioncontroller",
     )
+
+    private val SYSTEM_MANAGER_PACKAGES: Set<String> = setOf(
+        "com.hihonor.systemmanager",
+        "com.huawei.systemmanager",
+        "com.android.settings",
+    )
+
+    private val OVERLAY_NOTICE_REGEX =
+        Regex("(?iu)(đang hiển thị trên (các )?ứng dụng khác|hiển thị trên ứng dụng khác|displaying over other apps)")
 
     private const val CALL_STYLE_SUFFIX = "\$CallStyle"
     private const val PROGRESS_STYLE_SUFFIX = "\$ProgressStyle"
@@ -62,6 +76,19 @@ object CapsulePolicy {
     /** True when [pkg] is an installable user/system app rather than Magic Capsule Noti itself or SystemUI. */
     fun isCandidatePackage(pkg: String, selfPkg: String): Boolean =
         pkg.isNotBlank() && pkg != selfPkg && pkg !in SYSTEM_NOISE_PACKAGES
+
+    /**
+     * Guards against `Notification.Builder.recoverBuilder(systemServerContext)` overwriting
+     * `android.appInfo` with `ApplicationInfo("android")` ("Hệ thống Android") on Android 15+/MagicOS.
+     */
+    fun isMatchingAppInfo(expectedPkg: String, embeddedPkg: String?): Boolean =
+        !embeddedPkg.isNullOrBlank() && embeddedPkg == expectedPkg && isCandidatePackage(embeddedPkg, "")
+
+    /** Filters out OEM system-manager "displaying over other apps" background reminders. */
+    fun isSystemOverlayNotice(pkg: String, title: String, body: String): Boolean {
+        if (pkg !in SYSTEM_MANAGER_PACKAGES && pkg !in SYSTEM_NOISE_PACKAGES) return false
+        return OVERLAY_NOTICE_REGEX.containsMatchIn("$title $body")
+    }
 
     /** True when notifications/media from [pkg] are allowed onto Magic Capsule. */
     fun isAppAllowed(
@@ -256,7 +283,7 @@ object CapsulePolicy {
     fun fitsCard(isCall: Boolean, isOwn: Boolean, incomingCall: Boolean = false): Boolean =
         !isOwn && (!isCall || incomingCall)
 
-    /** Drop card: only the apps the user picked (or all minus blocked), plus the try-out button. */
+    /** Drop card: only the apps the user picked (or all minus blocked), plus the try-out button, unless landscape-muted. */
     fun goesOnCard(
         enabled: Boolean,
         fits: Boolean,
@@ -265,7 +292,10 @@ object CapsulePolicy {
         apps: Set<String>,
         allApps: Boolean = false,
         blockedApps: Set<String> = emptySet(),
-    ): Boolean = enabled && fits && (isTest || (if (allApps) pkg !in blockedApps else pkg in apps))
+        hideInLandscape: Boolean = false,
+        isLandscape: Boolean = false,
+    ): Boolean = enabled && fits && !(hideInLandscape && isLandscape) &&
+        (isTest || (if (allApps) pkg !in blockedApps else pkg in apps))
 
     /** A live event (code, delivery, download, directions) stays on the capsule: the card shows its start, and again only a new code. */
     fun liveAlsoOnCard(alreadyLive: Boolean, isOtp: Boolean): Boolean = !alreadyLive || isOtp

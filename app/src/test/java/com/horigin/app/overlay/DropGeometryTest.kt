@@ -1,6 +1,8 @@
 package com.horigin.app.overlay
 
 import com.horigin.app.capsule.CapsulePolicy
+import kotlin.math.abs
+import kotlin.math.min
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -102,17 +104,17 @@ class DropGeometryTest {
 
     @Test
     fun showsDistinctFallingDropletBeforeSpreadingQuicklyEnoughToRead() {
-        // At ~110 ms into the animation, the shape is still a compact falling water droplet tethered to the camera.
-        val dropT = 110f / DropGeometry.ENTER_MS
+        // At ~300 ms into the animation, the shape is still a compact falling water droplet tethered to the camera.
+        val dropT = 300f / DropGeometry.ENTER_MS
         val drop = at(dropT)
         val dropW = drop.right - drop.left
         assertTrue("droplet should stay compact ($dropW px)", dropW <= hole.radius * 3.4f)
         assertTrue("droplet must have fallen below camera center", (drop.top + drop.bottom) / 2f > hole.cy + hole.radius)
         assertTrue("liquid neck must still tether droplet to camera", drop.neck > 2f)
 
-        // Total motion is slower than 600 ms so the drop is clearly visible, yet readable within ~450 ms.
-        assertTrue(DropGeometry.ENTER_MS in 720L..840L)
-        val readable = at(450f / DropGeometry.ENTER_MS)
+        // Total motion is slower than 1.1 s so the drop is clearly visible, yet readable within ~800 ms.
+        assertTrue(DropGeometry.ENTER_MS in 1_150L..1_350L)
+        val readable = at(800f / DropGeometry.ENTER_MS)
         assertTrue(size(readable) > 0.9f * size(at(1f)))
     }
 
@@ -123,5 +125,49 @@ class DropGeometryTest {
         assertFalse(own("k", "Mua sữa nữa", 2_000L))
         assertFalse(own("other", "Ok nhé", 2_000L))
         assertFalse(own("k", "Ok nhé", 60_000L))
+    }
+
+    @Test
+    fun classifiesUpwardAndHorizontalSwipesAndRejectsOppositeReturnFlicks() {
+        val slop = 24f
+        val density = 3f
+        // Horizontal left & right drags lock onto AXIS_X
+        assertEquals(DropGeometry.AXIS_X, DropGeometry.swipeAxis(dx = 45f, dy = 10f, touchSlop = slop))
+        assertEquals(DropGeometry.AXIS_X, DropGeometry.swipeAxis(dx = -50f, dy = -18f, touchSlop = slop))
+        // Upward drag locks onto AXIS_Y, downward drag stays AXIS_NONE
+        assertEquals(DropGeometry.AXIS_Y, DropGeometry.swipeAxis(dx = 12f, dy = -40f, touchSlop = slop))
+        assertEquals(DropGeometry.AXIS_NONE, DropGeometry.swipeAxis(dx = 8f, dy = 45f, touchSlop = slop))
+        assertEquals(DropGeometry.AXIS_NONE, DropGeometry.swipeAxis(dx = 10f, dy = -10f, touchSlop = slop))
+
+        // Horizontal dismiss: past 64dp (192px at 3x) OR fast flick in same direction
+        assertTrue(DropGeometry.shouldDismissHorizontal(dx = 210f, vx = 0f, density = density))
+        assertTrue(DropGeometry.shouldDismissHorizontal(dx = -210f, vx = 0f, density = density))
+        assertTrue(DropGeometry.shouldDismissHorizontal(dx = 95f, vx = 2400f, density = density))
+        assertTrue(DropGeometry.shouldDismissHorizontal(dx = -95f, vx = -2400f, density = density))
+        // Dragged right then flicked back left -> must snap back, NOT dismiss!
+        assertFalse(DropGeometry.shouldDismissHorizontal(dx = 100f, vx = -2500f, density = density))
+        assertFalse(DropGeometry.shouldDismissHorizontal(dx = 60f, vx = 100f, density = density))
+    }
+
+    /** The phone bends only near an edge: no point inside the card may be far from the edge of some lens. */
+    @Test
+    fun liquidLensesReachTheWholeInside() {
+        val d = 3f
+        for (h in listOf(76f, 124f, 300f)) for (style in listOf(LiquidShapes.DOME, LiquidShapes.WAVES)) {
+            val c = CardBox(36f, 24f, 1044f, 24f + h * d, 90f)
+            val all = LiquidShapes.of(style, c, emptyList(), d)
+            assertTrue(all.size <= 11)
+            assertTrue(all.all { (_, l) -> l.refraction > 1.05f })
+            for ((b, _) in all) {
+                assertTrue(b.left >= c.left && b.right <= c.right && b.top >= c.top && b.bottom <= c.bottom + 0.01f)
+                assertTrue(b.corner <= (b.bottom - b.top) / 2f + 0.01f)
+            }
+            var y = c.top + 1f
+            while (y < c.bottom) {
+                val near = all.minOf { (b, _) -> min(abs(y - b.top), abs(y - b.bottom)) }
+                assertTrue("style $style h $h y $y: $near", near <= 18f * d)
+                y += 4f
+            }
+        }
     }
 }

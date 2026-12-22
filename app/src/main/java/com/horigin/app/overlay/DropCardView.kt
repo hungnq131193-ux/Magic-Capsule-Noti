@@ -23,6 +23,7 @@ import android.text.InputType
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
@@ -63,14 +64,15 @@ class DropModel(
     val onReplied: (String) -> Unit,
     /** The card has started to leave, whatever the reason. */
     val onGone: () -> Unit,
+    val onUserDismiss: () -> Unit = {},
     val isCall: Boolean = false,
     val answer: PendingIntent? = null,
     val decline: PendingIntent? = null,
 )
 
 /**
- * Glass card that drips out of the camera. The window is always as large as the card at rest; only the
- * drawn shape moves, so the window is not resized on every frame.
+ * Liquid-glass banner that drips out of the camera. Supports both upward swipe (back into the camera)
+ * and horizontal left/right swipe dismiss.
  */
 @RequiresApi(33) // Runtime shaders.
 @SuppressLint("ViewConstructor", "ClickableViewAccessibility")
@@ -92,6 +94,8 @@ class DropCardView(
         /** Start or restart the time until the card leaves by itself. */
         fun keepFor(ms: Long)
         fun leave()
+        fun userDismissedUpward()
+        fun swipeOutHorizontally(direction: Float)
         fun sendReply(action: Notification.Action, text: String): Boolean
         fun fire(action: Notification.Action): Boolean
         fun fireIntent(intent: PendingIntent?): Boolean
@@ -136,7 +140,8 @@ class DropCardView(
 
     private val density = resources.displayMetrics.density
     private val level = AppSettings.state.value.dropGlass.coerceIn(0, 2)
-    private val clear = level == 0
+    private val liquid = level == 0
+    private val liquidStyle = AppSettings.state.value.dropLiquid
     private var flippedInk = false
     private var lightInk = resolveLightInk()
     private val corner = 30f * density
@@ -151,17 +156,23 @@ class DropCardView(
     private var landed = false
     private var leaving = false
     private var pulse = 0f
+    private var dragX = 0f
     private var dragY = 0f
+    private var swipeFade = 1f
 
     /** How far below its usual place the card stands while the phone's banner is there. */
     private var low = 0f
     private var blur: BackdropBlur? = null
 
-    /** Only for the clear choice: the other two cover it with milk anyway. */
-    private val lens = if (clear) HonorGlass(this) else null
+    /** Full-surface MagicOS liquid glass for level 0 ("Kính lỏng"). */
+    private val lens = if (liquid) HonorGlass(this) else null
     private val layLens = Runnable {
         val f = frame
-        if (f != null && lens != null && atRest()) lens.put(RectF(f.left, f.top, f.right, f.bottom), f.corner) else waitForRest()
+        if (f != null && lens != null && atRest()) {
+            lens.put(RectF(f.left, f.top, f.right, f.bottom), f.corner, lenses())
+        } else {
+            waitForRest()
+        }
     }
     private val liftLens = Runnable { lens?.off() }
     private val enterRunnable = Runnable { enter() }
@@ -357,11 +368,10 @@ class DropCardView(
     private fun applyContrast() {
         lightInk = resolveLightInk()
         val ink = if (lightInk) Color.WHITE else 0xFF13151B.toInt()
-        val inkSoft = if (lightInk) 0xFFF2F4F8.toInt() else if (clear) 0xFF191C24.toInt() else 0xFF252934.toInt()
-        // Crisp contour right behind the glyph edges prevents blending when clear glass sits over same-hue apps.
-        val contour = if (lightInk) 0xB8090B10.toInt() else if (clear) 0xDCFFFFFF.toInt() else 0xA8FFFFFF.toInt()
-        val shadow = if (lightInk) 0x99000000.toInt() else if (clear) 0xCCFFFFFF.toInt() else 0x80FFFFFF.toInt()
-        val strokeW = if (clear) 1.55f * density else 1.1f * density
+        val inkSoft = if (lightInk) 0xFFF2F4F8.toInt() else if (liquid) 0xFF191C24.toInt() else 0xFF252934.toInt()
+        val contour = if (lightInk) 0xB8090B10.toInt() else if (liquid) 0xDCFFFFFF.toInt() else 0xA8FFFFFF.toInt()
+        val shadow = if (lightInk) 0x99000000.toInt() else if (liquid) 0xCCFFFFFF.toInt() else 0x80FFFFFF.toInt()
+        val strokeW = if (liquid) 1.55f * density else 1.1f * density
 
         glass.setColors(
             if (lightInk) SMOKE_TOP else glassTop,
@@ -375,25 +385,32 @@ class DropCardView(
             tv.invalidate()
         }
         chevron.imageTintList = ColorStateList.valueOf(ink)
-        chevron.background = pill()
         input.setTextColor(ink)
         input.setHintTextColor(inkSoft and 0x00FFFFFF or (0xAA shl 24))
-        input.background = pill()
         for (btn in listOf(replyButton, readButton, sendButton)) {
             btn.setTextColor(ink)
             btn.setShadowLayer(2f * density, 0f, 0f, shadow)
             btn.compoundDrawableTintList = ColorStateList.valueOf(ink)
+        }
+        updatePillChrome()
+        invalidate()
+    }
+
+    private fun updatePillChrome() {
+        chevron.background = pill()
+        input.background = pill()
+        for (btn in listOf(replyButton, readButton, sendButton)) {
             btn.background = RippleDrawable(ColorStateList.valueOf(0x33808080), pill(), null)
         }
-        invalidate()
     }
 
     // ---- content ----
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        blur = BackdropBlur.of(this, dp(BLUR_DP[level]))
-        DropCard.blurred = blur != null
+        // Liquid glass bends what is behind it; blurred first, the bend inside the card could not be seen.
+        blur = if (liquid) null else BackdropBlur.of(this, dp(BLUR_DP[level]))
+        DropCard.blurred = if (liquid) null else blur != null
     }
 
     /** Drips the card in; another post of the same notification only swaps the words inside the open card. */
@@ -436,8 +453,11 @@ class DropCardView(
         frame = null
         time = 0f
         pulse = 0f
+        dragX = 0f
         dragY = 0f
-        dragging = false
+        swipeFade = 1f
+        dragAxis = DropGeometry.AXIS_NONE
+        content.translationX = 0f
         content.alpha = 0f
         setShift(0f)
     }
@@ -446,7 +466,7 @@ class DropCardView(
         lowAnim = ValueAnimator.ofFloat(low, 0f).apply {
             duration = RISE_MS
             interpolator = DecelerateInterpolator(1.6f)
-            addUpdateListener { place(dragY, it.animatedValue as Float) }
+            addUpdateListener { place(dragX, dragY, it.animatedValue as Float) }
             addListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) {
                     if (low == 0f) roomBelow(0f)
@@ -461,7 +481,7 @@ class DropCardView(
         lowAnim?.cancel()
         val by = if (on) BANNER_DP * density else 0f
         roomBelow(by)
-        place(0f, by)
+        place(0f, 0f, by)
         if (on) postDelayed(rise, BANNER_MS)
     }
 
@@ -469,10 +489,15 @@ class DropCardView(
         content.layoutParams = (content.layoutParams as LayoutParams).apply { bottomMargin = dp(ROOM_BELOW) + extra.roundToInt() }
     }
 
-    private fun place(drag: Float, down: Float) {
-        dragY = drag
+    private fun place(dx: Float, dy: Float, down: Float) {
+        dragX = dx
+        dragY = dy
         low = down
-        content.translationY = drag + down
+        content.translationX = dx
+        content.translationY = dy + down
+        val span = width.takeIf { it > 0 }?.toFloat() ?: (360f * density)
+        swipeFade = (1f - abs(dx) / (span * 0.80f)).coerceIn(0f, 1f)
+        if (landed && !leaving) content.alpha = swipeFade
         invalidate()
     }
 
@@ -591,7 +616,7 @@ class DropCardView(
             interpolator = LinearInterpolator()
             addUpdateListener {
                 time = it.animatedValue as Float
-                content.alpha = DropGeometry.seg(time, CONTENT_AT, CONTENT_AT + 0.18f)
+                content.alpha = DropGeometry.seg(time, CONTENT_AT, CONTENT_AT + 0.18f) * swipeFade
                 if (time >= CONTENT_AT && !landed) land()
                 invalidate()
             }
@@ -615,6 +640,7 @@ class DropCardView(
         removeCallbacks(enterRunnable)
         removeCallbacks(rise)
         anims.forEach { it?.cancel() }
+        lens?.off()
         texts.setRenderEffect(null)
         pulse = 0f
         exitFrom = frame
@@ -637,8 +663,45 @@ class DropCardView(
         return true
     }
 
+    /** Smoothly glides the card off the left or right edge when horizontally swiped away. */
+    fun slideOutHorizontally(direction: Float, onEnd: () -> Unit): Boolean {
+        if (leaving) return false
+        leaving = true
+        if (typing) {
+            typing = false
+            host.setTyping(false)
+        }
+        removeCallbacks(enterRunnable)
+        removeCallbacks(rise)
+        anims.forEach { it?.cancel() }
+        lens?.off()
+        texts.setRenderEffect(null)
+        val startX = dragX
+        val span = width.takeIf { it > 0 }?.toFloat() ?: (380f * density)
+        val targetX = (if (direction >= 0f) 1f else -1f) * span * 0.96f
+        val startFade = swipeFade
+        mainAnim = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = SLIDE_OUT_MS
+            interpolator = DecelerateInterpolator(1.5f)
+            addUpdateListener {
+                val p = it.animatedValue as Float
+                dragX = DropGeometry.lerp(startX, targetX, p)
+                content.translationX = dragX
+                swipeFade = startFade * (1f - p)
+                content.alpha = swipeFade
+                invalidate()
+            }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) = onEnd()
+            })
+            start()
+        }
+        return true
+    }
+
     fun stop() {
         leaving = true
+        recycleVelocity()
         removeCallbacks(enterRunnable)
         removeCallbacks(releaseHeight)
         removeCallbacks(layLens)
@@ -710,47 +773,79 @@ class DropCardView(
     }
 
     private fun box() = CardBox(
-        content.left.toFloat(), content.top + dragY + low, content.right.toFloat(), content.bottom + dragY + low + bottomShift, corner,
+        content.left + dragX,
+        content.top + dragY + low,
+        content.right + dragX,
+        content.bottom + dragY + low + bottomShift,
+        corner,
     )
 
     // ---- drawing ----
 
     override fun onDraw(canvas: Canvas) {
         val from = exitFrom
-        if (content.width == 0 || (leaving && from == null)) return
+        if (content.width == 0 || (leaving && from == null && mainAnim == null)) return
         val f = if (from != null) DropGeometry.exit(time, from, hole, density) else DropGeometry.enter(time, box(), hole, density)
         frame = f
         val behind = blur?.takeIf { canvas.isHardwareAccelerated }
-        if (f.show > 0.5f) behind?.draw(canvas, f)
+        // The blur cannot fade with the card, so on the way out sideways it goes first.
+        if (f.show > 0.5f && swipeFade > 0.4f) behind?.draw(canvas, f)
         val baseMilk = if (level == 1 && lightInk) 0.52f else MILK[level]
-        val milk = baseMilk + if (behind == null && !clear) 0.14f else 0f
-        glass.set(f, extraLight = pulse, milk = milk, fog = if (clear) FOG else 0f, thin = if (clear) 1f else 0f)
+        val milk = baseMilk + if (behind == null && !liquid) 0.14f else 0f
+        glass.set(f, pulse, milk, fog = if (liquid) FOG else 0f, thin = if (liquid) 1f else 0f, fade = swipeFade)
+        if (liquid) glass.setWaves(liquidStyle, LiquidShapes.pitch(liquidStyle, f.bottom - f.top, density))
         canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), glassPaint)
         if (lens != null) followLens(lens, f)
     }
 
-    private fun atRest() = landed && !leaving && !dragging && anims.none { it?.isRunning == true }
+    private fun atRest() =
+        landed && !leaving && dragAxis == DropGeometry.AXIS_NONE && dragX == 0f && dragY == 0f &&
+            anims.none { it?.isRunning == true }
 
     private fun followLens(lens: HonorGlass, f: DropFrame) {
-        val at = lens.at
-        if (at != null && at.left == f.left && at.top == f.top && at.right == f.right && at.bottom == f.bottom) return
-        if (at != null) {
+        if (lens.matches(f, ::lenses)) return
+        if (lens.at != null) {
             removeCallbacks(liftLens)
             post(liftLens)
         }
         removeCallbacks(layLens)
+        // Always ask again: the text goes on appearing after the last frame of the card itself, and nothing
+        // else redraws the card once it is still. Asking only at rest left the glass off for good (build 128-130).
         waitForRest()
     }
+
+    private fun lenses() = LiquidShapes.of(liquidStyle, box(), buttonBoxes(), density)
+
+    /** The buttons that can be seen, in this view's coordinates. */
+    private fun buttonBoxes(): List<CardBox> = listOf(chevron, replyButton, readButton, input, sendButton)
+        .filter { it.isShown && it.width > 0 && it.height > 0 }
+        .map { child ->
+            var x = 0f
+            var y = 0f
+            var v: View = child
+            while (v !== this) {
+                x += v.left + v.translationX
+                y += v.top + v.translationY
+                v = v.parent as? View ?: break
+            }
+            CardBox(x, y, x + child.width, y + child.height, min(child.width, child.height) / 2f)
+        }
 
     private fun waitForRest() {
         if (!leaving) postDelayed(layLens, LENS_AFTER_MS)
     }
 
-    // ---- touch: swipe up to send the card away ----
+    // ---- touch: swipe up OR swipe left/right to dismiss ----
 
     private var downX = 0f
     private var downY = 0f
-    private var dragging = false
+    private var dragAxis = DropGeometry.AXIS_NONE
+    private var velocity: VelocityTracker? = null
+
+    private fun recycleVelocity() {
+        velocity?.recycle()
+        velocity = null
+    }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         val outside = ev.actionMasked == MotionEvent.ACTION_OUTSIDE ||
@@ -768,42 +863,82 @@ class DropCardView(
             MotionEvent.ACTION_DOWN -> {
                 downX = ev.rawX
                 downY = ev.rawY
-                dragging = false
+                dragAxis = DropGeometry.AXIS_NONE
                 dragAnim?.cancel()
+                recycleVelocity()
+                velocity = VelocityTracker.obtain().also { it.addMovement(ev) }
             }
             MotionEvent.ACTION_MOVE -> {
-                val dy = ev.rawY - downY
-                if (!typing && dy < -touchSlop && abs(dy) > abs(ev.rawX - downX)) {
-                    dragging = true
-                    return true
+                velocity?.addMovement(ev)
+                if (!typing) {
+                    val axis = DropGeometry.swipeAxis(ev.rawX - downX, ev.rawY - downY, touchSlop.toFloat())
+                    if (axis != DropGeometry.AXIS_NONE) {
+                        dragAxis = axis
+                        lens?.off()
+                        return true
+                    }
                 }
             }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> recycleVelocity()
         }
         return false
     }
 
     override fun onTouchEvent(ev: MotionEvent): Boolean {
-        if (!dragging || leaving) return true
+        if (dragAxis == DropGeometry.AXIS_NONE || leaving) return true
+        velocity?.addMovement(ev)
         when (ev.actionMasked) {
-            MotionEvent.ACTION_MOVE -> setDrag(min(0f, ev.rawY - downY + touchSlop) * 0.6f)
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                dragging = false
-                if (ev.actionMasked == MotionEvent.ACTION_UP && ev.rawY - downY < -SWIPE_DP * density) {
-                    host.leave()
+            MotionEvent.ACTION_MOVE -> {
+                if (dragAxis == DropGeometry.AXIS_X) {
+                    place(ev.rawX - downX, 0f, low)
                 } else {
-                    dragAnim = ValueAnimator.ofFloat(dragY, 0f).apply {
-                        duration = SIZE_MS
-                        interpolator = DecelerateInterpolator(1.6f)
-                        addUpdateListener { setDrag(it.animatedValue as Float) }
-                        start()
+                    place(0f, min(0f, ev.rawY - downY + touchSlop) * 0.6f, low)
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                val axis = dragAxis
+                dragAxis = DropGeometry.AXIS_NONE
+                val vt = velocity
+                vt?.computeCurrentVelocity(1000)
+                val vx = vt?.xVelocity ?: 0f
+                val vy = vt?.yVelocity ?: 0f
+                recycleVelocity()
+
+                val dx = ev.rawX - downX
+                val dy = ev.rawY - downY
+                val dismissX = ev.actionMasked == MotionEvent.ACTION_UP &&
+                    axis == DropGeometry.AXIS_X &&
+                    DropGeometry.shouldDismissHorizontal(dx, vx, density)
+                val dismissY = ev.actionMasked == MotionEvent.ACTION_UP &&
+                    axis == DropGeometry.AXIS_Y &&
+                    (dy < -SWIPE_DP * density || (dy < -14f * density && vy < -550f * density))
+
+                when {
+                    dismissX -> host.swipeOutHorizontally(if (dx >= 0f) 1f else -1f)
+                    dismissY -> host.userDismissedUpward()
+                    else -> {
+                        val startX = dragX
+                        val startY = dragY
+                        dragAnim = ValueAnimator.ofFloat(0f, 1f).apply {
+                            duration = SIZE_MS
+                            interpolator = DecelerateInterpolator(1.6f)
+                            addUpdateListener {
+                                val p = 1f - (it.animatedValue as Float)
+                                place(startX * p, startY * p, low)
+                            }
+                            addListener(object : AnimatorListenerAdapter() {
+                                override fun onAnimationEnd(animation: Animator) {
+                                    if (lens != null && atRest()) waitForRest()
+                                }
+                            })
+                            start()
+                        }
                     }
                 }
             }
         }
         return true
     }
-
-    private fun setDrag(v: Float) = place(v, low)
 
     private var orientation = resources.configuration.orientation
 
@@ -832,16 +967,16 @@ class DropCardView(
         cornerRadius = 40f * density
         setColor(
             when {
-                lightInk && clear -> 0x26FFFFFF
+                lightInk && liquid -> 0x26FFFFFF
                 lightInk -> 0x28FFFFFF
-                clear -> 0x42FFFFFF
+                liquid -> 0x42FFFFFF
                 else -> 0x73FFFFFF
             },
         )
-        val strokePx = if (clear) maxOf(1, (0.55f * density).roundToInt()) else dp(1f)
+        val strokePx = if (liquid) maxOf(1, (0.35f * density).roundToInt()) else dp(1f)
         val strokeCol = when {
-            clear && lightInk -> 0x38FFFFFF
-            clear -> 0x55FFFFFF
+            liquid && lightInk -> 0x38FFFFFF
+            liquid -> 0x55FFFFFF
             lightInk -> 0x4DFFFFFF
             else -> 0x8CFFFFFF.toInt()
         }
@@ -892,8 +1027,7 @@ class DropCardView(
     }
 
     private companion object {
-        /** Fraction of the way in at which the content starts to appear (~340 ms of 760 ms). */
-        const val CONTENT_AT = 0.45f
+        const val CONTENT_AT = 0.53f
         const val CONTENT_OUT = 0.17f
         const val FIRST_FRAME_MS = 100L
 
@@ -901,6 +1035,7 @@ class DropCardView(
         const val TEXT_ROOM = 5f
         const val REVEAL_MS = 480L
         const val SIZE_MS = 260L
+        const val SLIDE_OUT_MS = 210L
         const val PULSE_MS = 600L
         const val EXPANDED_MS = 8_000L
         const val TYPING_MS = 60_000L
@@ -910,10 +1045,10 @@ class DropCardView(
 
         const val LENS_AFTER_MS = 90L
 
-        val BLUR_DP = floatArrayOf(4f, 14f, 26f)
+        /** Backdrop blur; none for Liquid Glass (index 0). */
+        val BLUR_DP = floatArrayOf(0f, 14f, 26f)
 
-        /** Clear glass: subtle contrast cushion behind text while keeping outer edges completely clear. */
-        const val FOG = 0.22f
+        const val FOG = 0.16f
         const val SMOKE_TOP = 0xFF1A1D26.toInt()
         const val SMOKE_BOTTOM = 0xFF11131A.toInt()
 

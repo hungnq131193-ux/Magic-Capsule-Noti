@@ -66,10 +66,14 @@ data class SettingsData(
     val dropBlockedApps: Set<String> = emptySet(),
     /** Every app uses the card, also ones installed later; [dropApps] is then ignored. */
     val dropAllApps: Boolean = false,
-    /** Glass of the card: 0 clear, 1 medium, 2 milky. */
+    /** Glass of the card: 0 liquid glass (full-body), 1 medium frost, 2 milky. */
     val dropGlass: Int = 1,
+    /** Lenses of the liquid glass (dropGlass 0), see LiquidShapes: 0 dome, 1 waves, 2 rim only. */
+    val dropLiquid: Int = 0,
     /** Text contrast on the glass card: 0 auto (wallpaper + dark mode), 1 light ink, 2 dark ink. */
     val dropInkMode: Int = 0,
+    /** Suppresses the glass drop banner while the screen is in landscape (games, full-screen video). */
+    val dropHideLandscape: Boolean = false,
     /** Apps whose banner the user says is off; the phone may still report it as on. */
     val dropBannerDone: Set<String> = emptySet(),
 )
@@ -103,7 +107,9 @@ object AppSettings {
     private val kDropBlockedApps = stringSetPreferencesKey("drop_card_blocked_apps")
     private val kDropAllApps = booleanPreferencesKey("drop_card_all_apps")
     private val kDropGlass = intPreferencesKey("drop_card_glass")
+    private val kDropLiquid = intPreferencesKey("drop_card_liquid_style")
     private val kDropInkMode = intPreferencesKey("drop_card_ink")
+    private val kDropHideLandscape = booleanPreferencesKey("drop_card_hide_landscape")
     private val kDropBannerDone = stringSetPreferencesKey("drop_card_banner_done")
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
@@ -177,7 +183,9 @@ object AppSettings {
             dropBlockedApps = p[kDropBlockedApps] ?: d.dropBlockedApps,
             dropAllApps = p[kDropAllApps] ?: d.dropAllApps,
             dropGlass = (p[kDropGlass] ?: d.dropGlass).coerceIn(0, 2),
+            dropLiquid = (p[kDropLiquid] ?: d.dropLiquid).coerceIn(0, 2),
             dropInkMode = (p[kDropInkMode] ?: d.dropInkMode).coerceIn(0, 2),
+            dropHideLandscape = p[kDropHideLandscape] ?: d.dropHideLandscape,
             dropBannerDone = p[kDropBannerDone] ?: d.dropBannerDone,
         )
     }
@@ -209,7 +217,9 @@ object AppSettings {
         p[kDropBlockedApps] = s.dropBlockedApps
         p[kDropAllApps] = s.dropAllApps
         p[kDropGlass] = s.dropGlass
+        p[kDropLiquid] = s.dropLiquid
         p[kDropInkMode] = s.dropInkMode
+        p[kDropHideLandscape] = s.dropHideLandscape
         p[kDropBannerDone] = s.dropBannerDone
     }
 }

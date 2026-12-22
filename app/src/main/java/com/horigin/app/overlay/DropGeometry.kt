@@ -1,6 +1,7 @@
 package com.horigin.app.overlay
 
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.min
@@ -34,17 +35,17 @@ data class DropFrame(
 
 /** The whole motion as a function of time, free of Android classes so it can be checked on the JVM. */
 object DropGeometry {
-    /** Lets the falling droplet show clearly out of the camera (~120 ms), yet reaches readable size by ~430 ms. */
-    const val ENTER_MS = 760L
+    /** Lets the falling droplet show clearly out of the camera (~300 ms), yet reaches readable size by ~800 ms. */
+    const val ENTER_MS = 1_250L
     const val EXIT_MS = 480L
 
     /** The droplet falls out as a compact bead first, then blooms continuously before slowing down. */
     private const val FALL_AT = 0.03f
-    private const val SPREAD_AT = 0.155f
+    private const val SPREAD_AT = 0.24f
 
     /** [t] 0 = nothing but the camera, 1 = exactly the card at rest. */
     fun enter(t: Float, card: CardBox, hole: CameraHole, density: Float): DropFrame {
-        val fall = spring(t, FALL_AT, omega = 13.5f, zeta = 0.95f)
+        val fall = spring(t, FALL_AT, omega = 9f, zeta = 0.95f)
         val wide = spring(t, SPREAD_AT, omega = 10.6f, zeta = 0.76f)
         val tall = spring(t, SPREAD_AT + 0.025f, omega = 10.3f, zeta = 0.70f)
         val cardW = card.right - card.left
@@ -66,7 +67,7 @@ object DropGeometry {
             bottom = cy + h / 2f,
             corner = min(card.corner, min(w, h) / 2f),
             sag = sag,
-            neck = if (t <= FALL_AT) 0f else hole.radius * 0.58f * (1f - seg(t, 0.18f, 0.50f)),
+            neck = if (t <= FALL_AT) 0f else hole.radius * 0.58f * (1f - seg(t, 0.27f, 0.56f)),
             glow = smooth(seg(t, 0f, 0.14f)) * (1f - smooth(seg(t, 0.44f, 0.92f))),
             light = 1f - smooth(seg(t, 0.45f, 0.92f)),
             show = seg(t, 0.025f, 0.075f),
@@ -115,4 +116,28 @@ object DropGeometry {
     fun lerp(a: Float, b: Float, p: Float): Float = a + (b - a) * p
 
     private fun smooth(p: Float): Float = p * p * (3f - 2f * p)
+
+    const val AXIS_NONE = 0
+    const val AXIS_X = 1
+    const val AXIS_Y = 2
+    private const val SWIPE_X_DP = 64f
+    private const val FLING_X_DPS = 650f
+
+    /** Picks horizontal (left/right) vs upward swipe dismiss once movement exceeds [touchSlop]. */
+    fun swipeAxis(dx: Float, dy: Float, touchSlop: Float): Int {
+        val ax = abs(dx)
+        val ay = abs(dy)
+        return when {
+            ax > touchSlop && ax > ay -> AXIS_X
+            dy < -touchSlop && ay >= ax -> AXIS_Y
+            else -> AXIS_NONE
+        }
+    }
+
+    /** True when a horizontal drag or same-direction flick should dismiss the banner off-screen. */
+    fun shouldDismissHorizontal(dx: Float, vx: Float, density: Float): Boolean {
+        val ax = abs(dx)
+        if (ax >= SWIPE_X_DP * density) return vx == 0f || (dx * vx) >= -120f * density * ax
+        return ax >= 22f * density && abs(vx) >= FLING_X_DPS * density && (dx * vx) > 0f
+    }
 }

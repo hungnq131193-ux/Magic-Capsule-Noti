@@ -121,6 +121,20 @@ fun BannerScreen(settings: SettingsData, resumeTick: Int) {
                 picking = true
             }
         }
+        AnimatedVisibility(visible = settings.dropEnabled) {
+            Column {
+                CardDivider()
+                SettingSwitch(
+                    title = stringResource(R.string.drop_hide_landscape),
+                    description = stringResource(R.string.drop_hide_landscape_desc),
+                    checked = settings.dropHideLandscape,
+                ) { on ->
+                    AppSettings.edit(onSaved = { CapsuleMirror.onLookChanged(appContext) }) {
+                        copy(dropHideLandscape = on)
+                    }
+                }
+            }
+        }
         AnimatedVisibility(visible = settings.dropEnabled && allowed) {
             Column {
                 Spacer(Modifier.height(8.dp))
@@ -173,6 +187,14 @@ fun BannerScreen(settings: SettingsData, resumeTick: Int) {
             DropCard.hide(animated = false)
         }
         if (settings.dropGlass == 0) {
+            Segments(
+                listOf(R.string.drop_liquid_dome, R.string.drop_liquid_waves, R.string.drop_liquid_rim).map { stringResource(it) },
+                settings.dropLiquid,
+                Modifier.padding(bottom = 8.dp),
+            ) {
+                AppSettings.edit { copy(dropLiquid = it) }
+                DropCard.hide(animated = false)
+            }
             HintText(stringResource(R.string.drop_glass_clear_hint))
             when (HonorGlass.state) {
                 HonorGlass.OK -> HintText(stringResource(R.string.drop_lens_ok))
@@ -307,14 +329,22 @@ private fun GlassBannerPreview(settings: SettingsData) {
         nightMode = darkUi,
         wallpaperDark = darkUi,
     )
-    val clear = settings.dropGlass == 0
-    val cardFill = when (settings.dropGlass) {
-        0 -> if (lightInk) Color(0x33161822) else Color(0x38FFFFFF)
-        1 -> if (lightInk) Color(0x881A1D26) else Color(0x88F4EFFA)
-        else -> Color(0xDCF7F5FC)
+    val liquid = settings.dropGlass == 0
+    val cardBrush = when (settings.dropGlass) {
+        0 -> if (lightInk) {
+            Brush.linearGradient(listOf(Color(0x52343C52), Color(0x361B202E), Color(0x4A2E384E)))
+        } else {
+            Brush.linearGradient(listOf(Color(0x66FFFFFF), Color(0x3BE8F2FF), Color(0x5CF6FAFF)))
+        }
+        1 -> if (lightInk) {
+            Brush.verticalGradient(listOf(Color(0x8E1E222D), Color(0x88151821)))
+        } else {
+            Brush.verticalGradient(listOf(Color(0x94F7F3FD), Color(0x88EFE9F8)))
+        }
+        else -> Brush.verticalGradient(listOf(Color(0xE0F9F8FD), Color(0xD8F2EFF9)))
     }
-    val rimWidth = if (clear) 0.55.dp else 1.2.dp
-    val rimColor = if (clear) Color.White.copy(alpha = 0.34f) else Color.White.copy(alpha = 0.68f)
+    val rimWidth = if (liquid) 0.55.dp else 1.2.dp
+    val rimColor = if (liquid) Color.White.copy(alpha = 0.42f) else Color.White.copy(alpha = 0.68f)
     val ink = if (lightInk) Color.White else Color(0xFF141720)
     val subInk = if (lightInk) Color(0xFFE7ECF5) else Color(0xFF282D3B)
 
@@ -346,7 +376,7 @@ private fun GlassBannerPreview(settings: SettingsData) {
                     Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(22.dp))
-                        .background(cardFill)
+                        .background(cardBrush)
                         .border(rimWidth, rimColor, RoundedCornerShape(22.dp))
                         .padding(horizontal = 13.dp, vertical = 11.dp),
                     verticalAlignment = Alignment.CenterVertically,

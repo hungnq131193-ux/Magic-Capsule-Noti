@@ -21,10 +21,12 @@ class HonorGlass(private val view: View) {
     /** Where the glass is now, in the view; null when it is off. */
     var at: RectF? = null
         private set
+    private var laid: List<Pair<CardBox, Lens>> = emptyList()
     private var surface: SurfaceControl? = null
     private var windowMaterial: Any? = null
 
-    fun put(box: RectF, corner: Float) {
+    /** [lenses]: see [LiquidShapes]. */
+    fun put(box: RectF, corner: Float, lenses: List<Pair<CardBox, Lens>>) {
         if (state == FAILED || !view.isHardwareAccelerated) return
         val start = SystemClock.uptimeMillis()
         try {
@@ -35,18 +37,22 @@ class HonorGlass(private val view: View) {
             val inWindow = RectF(box).apply { offset(origin[0].toFloat(), origin[1].toFloat()) }
             // Marked first, so that a failure half way is undone by off().
             at = RectF(box)
+            laid = lenses
             surface = sc
-            windowMaterial = api.material(inWindow, corner, bend = false)
+            windowMaterial = api.material(inWindow, corner, null)
             api.setWindow.invoke(null, sc, true, windowMaterial)
-            val list = Arrays.newInstance(api.materialBase, 1).also { Arrays.set(it, 0, api.material(box, corner, bend = true)) }
+            val list = Arrays.newInstance(api.materialBase, lenses.size)
+            lenses.forEachIndexed { i, (r, lens) ->
+                Arrays.set(list, i, api.material(RectF(r.left, r.top, r.right, r.bottom), r.corner, lens))
+            }
             api.setMaterials.invoke(null, view, list, api.options())
             view.invalidate()
             val took = SystemClock.uptimeMillis() - start
             state = OK
             if (took > TOO_SLOW_MS) {
-                // Cold shader compile on first rest can exceed 150 ms once; lift this card without disabling permanently.
-                DebugLog.log("Drop", "phone glass slow once: $took ms")
-                off()
+                // A cold shader compile is slow once and already paid for: keep the glass. Slow again and again: give up.
+                DebugLog.log("Drop", "phone glass slow: $took ms")
+                if (++slow >= MAX_SLOW) fail("slow $took ms")
             }
         } catch (e: Exception) {
             val cause = (e as? InvocationTargetException)?.cause ?: e
@@ -59,6 +65,11 @@ class HonorGlass(private val view: View) {
         } catch (e: LinkageError) {
             fail(e.javaClass.simpleName)
         }
+    }
+
+    fun matches(f: DropFrame, lenses: () -> List<Pair<CardBox, Lens>>): Boolean {
+        val a = at ?: return false
+        return a.left == f.left && a.top == f.top && a.right == f.right && a.bottom == f.bottom && laid == lenses()
     }
 
     fun off() {
@@ -97,13 +108,13 @@ class HonorGlass(private val view: View) {
         val setMaterials = Class.forName(P + "HnMaterialManager")
             .getMethod("setHnMaterials", View::class.java, Arrays.newInstance(materialBase, 0).javaClass, opt)
 
-        fun material(box: RectF, corner: Float, bend: Boolean): Any {
+        fun material(box: RectF, corner: Float, lens: Lens?): Any {
             val blur = blurEx.getConstructor(float, float, float, int).newInstance(0f, 1f, 2f, 2)
-            val glass = glassEx.getConstructor(int, float, float).newInstance(0xFFFFFF, 0f, if (bend) 1.3f else 1f)
-            fun lens(name: String, v: Float) = glassEx.getMethod(name, float).invoke(glass, if (bend) v else 0f)
-            lens("setDepth", 0.55f)
-            lens("setThickness", 0.35f)
-            lens("setDispersion", 0.15f)
+            val glass = glassEx.getConstructor(int, float, float).newInstance(0xFFFFFF, 0f, lens?.refraction ?: 1f)
+            fun set(name: String, v: Float?) = glassEx.getMethod(name, float).invoke(glass, v ?: 0f)
+            set("setDepth", lens?.depth)
+            set("setThickness", lens?.thickness)
+            set("setDispersion", lens?.dispersion)
             val shape = shapeEx.getConstructor(shapeKind, float, RectF::class.java)
                 .newInstance(shapeKind.getField("RRect").get(null), corner, box)
             shapeEx.getMethod("setAlpha", float).invoke(shape, 1f)
@@ -126,6 +137,8 @@ class HonorGlass(private val view: View) {
         const val OK = 1
         const val FAILED = 2
         private const val TOO_SLOW_MS = 150L
+        private const val MAX_SLOW = 3
+        private var slow = 0
 
         /** Accepted by the phone is all this can know; whether the glass shows only the eye can tell. */
         var state = UNTRIED

@@ -8,6 +8,8 @@ import android.app.PendingIntent
 import android.app.Person
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.content.pm.LauncherApps
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.Canvas
@@ -255,6 +257,9 @@ object CapsuleMirror {
     /** Ongoing events the user swiped away; they stay away until the source ends them. */
     private val dismissedOngoing = HashSet<String>()
 
+    /** Notifications whose glass banner the user manually swiped away so ongoing ticks do not pop it back. */
+    private val dismissedCardKeys = HashSet<String>()
+
     private var pendingOngoingRunnable: Runnable? = null
 
     /** Delayed post of [currentShort] while a burst of messages is being merged. */
@@ -343,7 +348,7 @@ object CapsuleMirror {
             isFreshAlert = isFreshAlert,
         )
         if (kind == CapsulePolicy.Kind.REJECT) {
-            if (!sbn.isOngoing) cardNote(context, s, resolveAppLabel(context, sbn.packageName, n), context.getString(R.string.drop_log_off))
+            if (!sbn.isOngoing) cardNote(context, s, resolveAppLabel(context, sbn.packageName, n, sbn.user), context.getString(R.string.drop_log_off))
             skip("kind rejected ongoing=${sbn.isOngoing} importance=$importance category=${n.category}")
             return@runOnMain
         }
@@ -353,6 +358,10 @@ object CapsuleMirror {
         }
 
         val extracted = extractNotificationText(context, sbn.packageName, n, extras)
+        if (CapsulePolicy.isSystemOverlayNotice(sbn.packageName, extracted.title, extracted.body)) {
+            skip("system overlay notice")
+            return@runOnMain
+        }
         @Suppress("DEPRECATION")
         val hasCustomView = n.contentView != null || n.bigContentView != null || n.headsUpContentView != null
         val hasContent = extracted.title.isNotEmpty() || extracted.body.isNotEmpty()
@@ -377,7 +386,7 @@ object CapsuleMirror {
             recentGroupChildAt[groupId] = now
         }
 
-        val app = resolveAppLabel(context, sbn.packageName, n)
+        val app = resolveAppLabel(context, sbn.packageName, n, sbn.user)
         val hide = (s.capsuleHideText && kind == CapsulePolicy.Kind.SHORT) ||
             CapsulePolicy.isSensitivePlaceholder(extracted.title, redactedText) ||
             CapsulePolicy.isSensitivePlaceholder(extracted.body, redactedText)
@@ -639,6 +648,7 @@ object CapsuleMirror {
         lastHash.remove(key)
         missed.remove(key)
         dismissedOngoing.remove(key)
+        dismissedCardKeys.remove(key)
         // A half-written reply outlives its notification.
         if (cardItem?.key == key && !DropCard.typing) DropCard.hide()
         val removedOngoing = ongoingByKey.remove(key) != null
@@ -678,7 +688,9 @@ object CapsuleMirror {
     /** Re-renders the active capsule immediately when visual preferences change. */
     fun onLookChanged(context: Context) = runOnMain {
         val s = AppSettings.state.value
-        if (!s.capsuleEnabled || !s.dropEnabled) DropCard.hide()
+        if (!s.capsuleEnabled || !s.dropEnabled || (s.dropHideLandscape && DropCard.isLandscape(context))) {
+            DropCard.hide()
+        }
         if (!s.capsuleEnabled) {
             context.getSystemService(NotificationManager::class.java).cancel(CAPSULE_NOTIFICATION_ID)
             return@runOnMain
@@ -881,6 +893,7 @@ object CapsuleMirror {
         pendingRemovals.values.forEach { main.removeCallbacks(it) }
         pendingRemovals.clear()
         dismissedOngoing.clear()
+        dismissedCardKeys.clear()
         cancelPendingOngoing()
         ongoingByKey.clear()
         displayedKey = null
@@ -951,7 +964,10 @@ object CapsuleMirror {
         short: Boolean = false,
     ) = runOnMain {
         if (ongoing) {
-            for (key in ongoingByKey.keys) lastHash.remove(key)
+            for (key in ongoingByKey.keys) {
+                lastHash.remove(key)
+                dismissedCardKeys.remove(key)
+            }
             ongoingByKey.clear()
         }
         if (short) {
@@ -1135,7 +1151,9 @@ object CapsuleMirror {
     private fun showOnCard(context: Context, item: Item, s: SettingsData, forcedHoldMs: Long?, fresh: Boolean = true): Boolean {
         val isCall = item.style == CapsuleLook.Style.CALL
         val tryOut = item.key == TEST_KEY && (item.style == CapsuleLook.Style.MESSAGE || isCall)
+        if (!tryOut && item.key in dismissedCardKeys && cardItem?.key != item.key) return false
         val fits = CapsulePolicy.fitsCard(isCall = isCall, isOwn = item.pkg == context.packageName && !tryOut, incomingCall = item.incomingCall)
+        val landscape = DropCard.isLandscape(context)
         if (!CapsulePolicy.goesOnCard(
                 enabled = s.dropEnabled,
                 fits = fits,
@@ -1144,9 +1162,18 @@ object CapsuleMirror {
                 apps = s.dropApps,
                 allApps = s.dropAllApps,
                 blockedApps = s.dropBlockedApps,
+                hideInLandscape = s.dropHideLandscape,
+                isLandscape = landscape,
             )
         ) {
-            if (fits) cardNote(context, s, item.app, context.getString(R.string.drop_log_not_picked))
+            if (s.dropEnabled && fits && s.dropHideLandscape && landscape) {
+                cardNote(context, s, item.app, context.getString(R.string.drop_log_landscape))
+                if (tryOut) {
+                    Toast.makeText(context.applicationContext, R.string.drop_landscape_muted_toast, Toast.LENGTH_SHORT).show()
+                }
+            } else if (fits) {
+                cardNote(context, s, item.app, context.getString(R.string.drop_log_not_picked))
+            }
             return false
         }
         val now = SystemClock.uptimeMillis()
@@ -1187,6 +1214,12 @@ object CapsuleMirror {
                     if (cardItem === item) {
                         cardItem = null
                         if (item.kind == CapsulePolicy.Kind.SHORT) lastHash.remove(item.key)
+                    }
+                },
+                onUserDismiss = {
+                    // Only live events tick on under one key; in a chat the same key brings the next message, or a new code.
+                    if (item.key != TEST_KEY && item.kind == CapsulePolicy.Kind.ONGOING && item.stamp != CapsuleLook.Stamp.OTP) {
+                        dismissedCardKeys.add(item.key)
                     }
                 },
                 isCall = item.incomingCall,
@@ -1781,21 +1814,46 @@ object CapsuleMirror {
     private fun stamp(text: String): String =
         SimpleDateFormat("HH:mm:ss", Locale.US).format(Date()) + "\n" + text
 
-    fun resolveAppLabel(context: Context, pkg: String, n: Notification? = null): String {
+    private fun resolveVerifiedAppInfo(
+        context: Context,
+        pkg: String,
+        n: Notification?,
+        user: UserHandle?,
+    ): ApplicationInfo? {
         val pm = context.packageManager
-        val embedded = NotifListener.extractAppInfo(n) ?: NotifListener.cachedAppInfo(pkg)
-        if (embedded != null) {
+        try {
+            return pm.getApplicationInfo(pkg, 0)
+        } catch (_: Exception) {
+        }
+        if (user != null) {
             try {
-                val label = embedded.loadLabel(pm).toString().trim()
+                val la = context.getSystemService(LauncherApps::class.java)
+                val info = la?.getApplicationInfo(pkg, 0, user)
+                if (info != null && CapsulePolicy.isMatchingAppInfo(pkg, info.packageName)) return info
+            } catch (_: Exception) {
+            }
+        }
+        return NotifListener.extractAppInfo(n, pkg) ?: NotifListener.cachedAppInfo(pkg)?.takeIf {
+            CapsulePolicy.isMatchingAppInfo(pkg, it.packageName)
+        }
+    }
+
+    fun resolveAppLabel(
+        context: Context,
+        pkg: String,
+        n: Notification? = null,
+        user: UserHandle? = null,
+    ): String {
+        val pm = context.packageManager
+        val info = resolveVerifiedAppInfo(context, pkg, n, user)
+        if (info != null) {
+            try {
+                val label = info.loadLabel(pm).toString().trim()
                 if (label.isNotEmpty()) return label
             } catch (_: Exception) {
             }
         }
-        return try {
-            pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString().trim()
-        } catch (_: Exception) {
-            ""
-        }
+        return ""
     }
 
     /**
@@ -1820,10 +1878,10 @@ object CapsuleMirror {
             if (!cached.first.isRecycled) return cached
         }
         val pm = context.packageManager
-        val embedded = NotifListener.extractAppInfo(n) ?: NotifListener.cachedAppInfo(pkg)
+        val verified = resolveVerifiedAppInfo(context, pkg, n, user)
         var cacheable = true
-        val bmp = drawableToLogoBitmap(pm, embedded?.let { safeLoadIcon(pm, it) }, user)
-            ?: drawableToLogoBitmap(pm, safePkgIcon(pm, pkg), user)
+        val bmp = drawableToLogoBitmap(pm, safePkgIcon(pm, pkg), user)
+            ?: drawableToLogoBitmap(pm, verified?.let { safeLoadIcon(pm, it) }, user)
             ?: run {
                 cacheable = false
                 iconToBitmap(context, n?.getLargeIcon())?.let(::trimAndRoundLogo)

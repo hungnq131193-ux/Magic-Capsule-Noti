@@ -329,4 +329,72 @@ class CapsulePolicyTest {
         assertFalse(CapsulePolicy.isDropAllowed("com.android.systemui", "com.horigin.app", dropEnabled = true, dropAllApps = true, dropApps = pickedDrop))
         assertFalse(CapsulePolicy.isDropAllowed("com.zing.zalo", "com.horigin.app", dropEnabled = false, dropAllApps = true, dropApps = pickedDrop))
     }
+
+    @Test
+    fun suppressesDropBannerInLandscapeWhenOptionIsEnabled() {
+        val apps = setOf("com.zing.zalo")
+        assertFalse(
+            CapsulePolicy.goesOnCard(
+                enabled = true,
+                fits = true,
+                isTest = false,
+                pkg = "com.zing.zalo",
+                apps = apps,
+                hideInLandscape = true,
+                isLandscape = true,
+            ),
+        )
+        assertTrue(
+            CapsulePolicy.goesOnCard(
+                enabled = true,
+                fits = true,
+                isTest = false,
+                pkg = "com.zing.zalo",
+                apps = apps,
+                hideInLandscape = true,
+                isLandscape = false,
+            ),
+        )
+        assertTrue(
+            CapsulePolicy.goesOnCard(
+                enabled = true,
+                fits = true,
+                isTest = false,
+                pkg = "com.zing.zalo",
+                apps = apps,
+                hideInLandscape = false,
+                isLandscape = true,
+            ),
+        )
+    }
+
+    @Test
+    fun rejectsSystemServerAppInfoOverwritesAndFiltersSystemOverlayNoise() {
+        // system_server rebuilds notifications via recoverBuilder(systemContext), setting android.appInfo = "android"
+        assertFalse(CapsulePolicy.isMatchingAppInfo(expectedPkg = "com.zing.zalo", embeddedPkg = "android"))
+        assertFalse(CapsulePolicy.isMatchingAppInfo(expectedPkg = "com.shopee.vn", embeddedPkg = "com.hihonor.systemserver"))
+        assertFalse(CapsulePolicy.isMatchingAppInfo(expectedPkg = "com.zing.zalo", embeddedPkg = null))
+        assertTrue(CapsulePolicy.isMatchingAppInfo(expectedPkg = "com.zing.zalo", embeddedPkg = "com.zing.zalo"))
+
+        // HONOR / Android system daemons that surface as "Hệ thống Android" must not be treated as user apps
+        assertFalse(CapsulePolicy.isCandidatePackage("com.hihonor.systemserver", "com.horigin.app"))
+        assertFalse(CapsulePolicy.isCandidatePackage("com.android.permissioncontroller", "com.horigin.app"))
+        assertFalse(CapsulePolicy.isCandidatePackage("com.google.android.permissioncontroller", "com.horigin.app"))
+
+        // System Manager overlay reminder about Magic Capsule Noti must be filtered out
+        assertTrue(
+            CapsulePolicy.isSystemOverlayNotice(
+                pkg = "com.hihonor.systemmanager",
+                title = "Magic Capsule Noti đang hiển thị trên các ứng dụng khác",
+                body = "Chạm để mở cài đặt",
+            ),
+        )
+        assertFalse(
+            CapsulePolicy.isSystemOverlayNotice(
+                pkg = "com.zing.zalo",
+                title = "Minh Anh",
+                body = "Đang hiển thị ảnh mới",
+            ),
+        )
+    }
 }

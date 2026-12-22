@@ -588,3 +588,12 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
 - Người dùng muốn viên nang không hiện trong thanh thông báo. Không làm được: chip Live Update sinh từ chính thông báo; muốn biết lúc kéo thanh xuống chỉ có Trợ năng, người dùng từ chối ("Dùng trợ năng thì thôi đi") → R1 giữ nguyên, bản ShadeWatcher đã bỏ, không gửi.
 - Thay bằng thẻ gọn: bỏ `setLargeIcon`, bỏ BigTextStyle (gỡ tính năng 3 của test1), `setShowWhen` chỉ khi đếm ngược/đồng hồ. Giữ nút Trả lời/Đã đọc.
 - Kiểm chứng: 38 test PASS, lint, ALL PASS (`Magic-Capsule-Noti-v1.0.1-test3.apk`, SHA-256 `50ce8f51…aa87edc8`). Telegram: báo cáo 3485, APK 3486. Chưa đẩy GitHub.
+
+## 2026-12-22 — 1.0.1 test4 (mưa sắp tới, AQI, UV, OTP ở lại, Không làm phiền, ghim, hẹn giờ)
+- Người dùng chọn 7 mục từ danh sách đề xuất. Item có thêm `endAtMs` (tự hết) và `pinnedChip` (chữ cố định bên phải); `showStatus`/`clearStatus`/`showBrief` cho mục của chính app.
+- Thời tiết: `minutely_15` precipitation (mưa trong 2 h → `setWhen` đếm ngược), `uv_index` (≥ 8 ban ngày), US AQI từ air-quality-api (≥ 150, tải 10 phút/lần). Bỏ `models=ecmwf_ifs025` vì ECMWF trả UV null và mưa 15 phút nội suy.
+- OTP: khi đang dùng máy, mã thành ONGOING tới hạn (`otpValidMinutes`, mặc định 3, tối đa 10 phút).
+- Không làm phiền: `onInterruptionFilterChanged` → viên nang 3,5 s.
+- Ghim: thẻ "Ghim và hẹn giờ" + `PinShareActivity` (Chia sẻ chữ); lưu trong settings; vuốt viên nang = bỏ ghim.
+- Hẹn giờ: `setWhen` đếm ngược + `USE_EXACT_ALARM` → `TimerDoneReceiver` → thông báo kênh `timer_done` (HIGH, âm báo thức), lần duy nhất app tự kêu.
+- Kiểm chứng: 39 test PASS, lint, ALL PASS (`Magic-Capsule-Noti-v1.0.1-test4.apk`, SHA-256 `28fbe4e0…80dc43a6`). Telegram: báo cáo 3487, APK 3488. Chưa đẩy GitHub.

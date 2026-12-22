@@ -195,7 +195,7 @@
     <string name="timer_channel">Hết giờ hẹn</string>
     <string name="drop_title">Thẻ giọt nước (thử nghiệm)</string>
     <string name="drop_switch">Thông báo chảy ra từ camera thành thẻ kính</string>
-    <string name="drop_switch_desc">Áp dụng cho mọi loại thông báo của ứng dụng bạn chọn: tin nhắn, email, ngân hàng, mua sắm, nhắc lịch… OTP, giao hàng, tải xuống, chỉ đường ra thẻ một lần lúc bắt đầu rồi giữ trên viên nang. Cuộc gọi và nhạc để máy tự hiện. Khi bật, máy có thể báo app đang “hiển thị trên ứng dụng khác”: đó là điểm ảnh ẩn giữ app sẵn sàng.</string>
+    <string name="drop_switch_desc">Áp dụng cho mọi loại thông báo của ứng dụng bạn chọn: tin nhắn, email, ngân hàng, mua sắm, nhắc lịch… Viên nang vẫn hiện cùng lúc với thẻ. OTP, giao hàng, tải xuống, chỉ đường ra thẻ một lần lúc bắt đầu. Cuộc gọi và nhạc để máy tự hiện. Khi bật, máy có thể báo app đang “hiển thị trên ứng dụng khác”: đó là điểm ảnh ẩn giữ app sẵn sàng.</string>
     <string name="drop_need_overlay">Cần quyền “Hiển thị trên ứng dụng khác”. Chưa có quyền thì tin vẫn hiện trên viên nang.</string>
     <string name="drop_grant">Cấp quyền</string>
     <string name="drop_pick">Chọn ứng dụng (%1$d)</string>

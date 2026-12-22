@@ -625,6 +625,7 @@ object CapsuleMirror {
 
     /** A message capsule was tapped and its app is opening. */
     fun onOpened(context: Context) = runOnMain {
+        if (cardItem != null && cardItem?.key == currentShort?.key && !DropCard.typing) DropCard.hide()
         if (currentShort != null) dismissShown(context)
     }
 
@@ -793,13 +794,7 @@ object CapsuleMirror {
         cancelShortTimers()
         cancelPendingOngoing()
         val item = if (items.size == 1) items[0] else summaryOf(context, items)
-        if (showOnCard(context, item, s, forcedHoldMs = null, fresh = false)) {
-            if (currentShort != null) {
-                currentShort = null
-                restoreNextOrClear(context)
-            }
-            return@runOnMain
-        }
+        if (showOnCard(context, item, s, forcedHoldMs = null, fresh = false) && cardItem !== item) return@runOnMain
         if (item.cardOnly) return@runOnMain
         currentShort = item
         postShort(context, item, s, forcedHoldMs = null, replay = true)
@@ -1024,15 +1019,8 @@ object CapsuleMirror {
 
         // Short notification: preempts any ongoing activity or media playback immediately.
         missed.clear()
-        if (showOnCard(context, item, s, forcedHoldMs)) {
-            // An older message may still be on the capsule; give it back to the live events.
-            if (currentShort != null) {
-                cancelShortTimers()
-                currentShort = null
-                restoreNextOrClear(context)
-            }
-            return
-        }
+        // The card comes on top of the capsule, not instead of it; the user's own reply shows on neither.
+        if (showOnCard(context, item, s, forcedHoldMs) && cardItem !== item) return
         if (item.cardOnly) return
         cancelShortTimers()
         cancelPendingOngoing()
@@ -1101,7 +1089,10 @@ object CapsuleMirror {
                 holdMs = forcedHoldMs ?: (s.capsuleSeconds.coerceIn(3, 60) * 1000L),
                 onReplied = { lastReply = Triple(item.key, it, SystemClock.uptimeMillis()) },
                 // Straight to the chat; the detour through CapsuleOpenActivity would also clear the capsule.
-                onOpen = { if (!DropCard.sendFrom(app, item.contentIntent, null)) DropCard.sendFrom(app, tap, null) },
+                onOpen = {
+                    if (!DropCard.sendFrom(app, item.contentIntent, null)) DropCard.sendFrom(app, tap, null)
+                    if (currentShort?.key == item.key) dismissShown(app)
+                },
                 onGone = {
                     if (cardItem === item) {
                         cardItem = null

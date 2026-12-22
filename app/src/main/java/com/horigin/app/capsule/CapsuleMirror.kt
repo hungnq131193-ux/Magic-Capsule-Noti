@@ -135,6 +135,7 @@ object CapsuleMirror {
         val countDown: Boolean,
         val whenMs: Long,
         val couldPopBanner: Boolean,
+        val channelId: String = "",
         val style: CapsuleLook.Style = CapsuleLook.Style.MESSAGE,
         val stamp: CapsuleLook.Stamp = CapsuleLook.Stamp.NONE,
         val combo: Int = 1,
@@ -207,6 +208,11 @@ object CapsuleMirror {
     /** Message on the drop card. It lives beside the capsule, which keeps weather, timers and codes. */
     private var cardItem: Item? = null
     private var cardShownAt = 0L
+
+    private val _bannerOverCard = kotlinx.coroutines.flow.MutableStateFlow<Map<String, String>>(emptyMap())
+
+    /** Package to channel of messages whose own banner may have covered the card since the app started. */
+    val bannerOverCard: kotlinx.coroutines.flow.StateFlow<Map<String, String>> = _bannerOverCard
 
     /** Source key, text and time of the last reply: apps post the chat again with that reply in it. */
     private var lastReply: Triple<String, String, Long>? = null
@@ -449,6 +455,7 @@ object CapsuleMirror {
             whenMs = n.`when`,
             couldPopBanner = kind == CapsulePolicy.Kind.SHORT &&
                 CapsulePolicy.shouldSchedulePostBannerRefresh(importance, hasFullScreenIntent),
+            channelId = n.channelId.orEmpty(),
             style = style,
             stamp = stamp,
             combo = combo,
@@ -1072,12 +1079,12 @@ object CapsuleMirror {
                     }
                 },
             ),
-            s.theme,
         )
         if (shown) {
             cardItem = item
             cardShownAt = SystemClock.uptimeMillis()
             if (item.key != TEST_KEY) _postedCount.value += 1
+            if (item.couldPopBanner) _bannerOverCard.value += item.pkg to item.channelId
             DebugLog.log("Drop", "${Diag.id(item.key)} shown mayBanner=${item.couldPopBanner}")
         } else if (item.key == TEST_KEY) {
             // The try-out must not look as if nothing had changed.

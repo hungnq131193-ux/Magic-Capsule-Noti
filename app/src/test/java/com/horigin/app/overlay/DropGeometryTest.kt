@@ -10,7 +10,7 @@ class DropGeometryTest {
     // 1080 x 2400 at 3x, camera in the middle of the status bar.
     private val card = CardBox(30f, 140f, 1050f, 560f, 90f)
     private val hole = CameraHole(540f, 60f, 36f)
-    private fun at(t: Float) = DropGeometry.frame(t, card, hole, 3f)
+    private fun at(t: Float) = DropGeometry.enter(t, card, hole, 3f)
 
     @Test
     fun startsHiddenBehindTheCamera() {
@@ -32,28 +32,46 @@ class DropGeometryTest {
         assertEquals(0f, f.sag, 0.01f)
         assertEquals(0f, f.neck, 0f)
         assertEquals(0f, f.glow, 0f)
-        assertEquals(0f, f.milk, 0.001f)
+        assertEquals(0f, f.light, 0.001f)
+        assertEquals(1f, f.show, 0f)
     }
 
+    private fun size(f: DropFrame) = (f.right - f.left) + (f.bottom - f.top)
+
     @Test
-    fun staysInsideTheWindowAndNeverJumps() {
-        var prev = at(0f)
-        for (i in 1..720) {
-            val f = at(i / 720f)
-            assertTrue(f.left >= card.left - 0.01f && f.right <= card.right + 0.01f)
-            // 20 dp below the card belong to the window; glow needs about 7 of them.
-            assertTrue(f.bottom + maxOf(f.sag, 0f) <= card.bottom + 13 * 3f)
+    fun entersWithoutAHitchAndStaysInTheWindow() {
+        val frames = (0..60).map { at(it / 60f) }
+        for (f in frames) {
+            // 10 dp beside the card and 30 dp below it belong to the window.
+            assertTrue(f.left >= card.left - 10 * 3f && f.right <= card.right + 10 * 3f)
+            assertTrue(f.bottom + maxOf(f.sag, 0f) <= card.bottom + 26 * 3f)
             assertTrue(f.corner * 2 <= minOf(f.right - f.left, f.bottom - f.top) + 0.01f)
-            assertTrue(f.right - f.left >= prev.right - prev.left - 0.01f)
-            assertTrue("jump at $i", kotlin.math.abs(f.bottom - prev.bottom) < 12f && kotlin.math.abs(f.left - prev.left) < 12f)
-            for (v in listOf(f.glow, f.milk)) assertTrue(v in 0f..1f)
-            prev = f
+            for (v in listOf(f.glow, f.light, f.show)) assertTrue(v in 0f..1f)
         }
+        val steps = frames.zipWithNext { a, b -> size(b) - size(a) }
+        val fastest = steps.max()
+        val peak = steps.indexOf(fastest)
+        assertTrue("largest step $fastest", fastest < 0.13f * size(at(1f)))
+        // Growth only speeds up until its peak. test2 stopped after the fall and then shot out.
+        for (i in 9 until peak) assertTrue("hitch at frame $i: ${steps[i]} -> ${steps[i + 1]}", steps[i + 1] >= steps[i] * 0.9f)
     }
 
     @Test
-    fun leavingDoesNotWobble() {
-        for (i in 0..100) assertEquals(0f, DropGeometry.frame(i / 100f, card, hole, 3f, entering = false).sag, 0f)
+    fun leavesFromWhateverWasOnScreen() {
+        for (start in listOf(0.3f, 0.45f, 1f)) {
+            val from = at(start)
+            val first = DropGeometry.exit(0f, from, hole, 3f)
+            assertEquals(from.left, first.left, 0.01f)
+            assertEquals(from.bottom, first.bottom, 0.01f)
+            assertEquals(from.light, first.light, 0.01f)
+            var prev = first
+            for (i in 1..40) {
+                val f = DropGeometry.exit(i / 40f, from, hole, 3f)
+                assertTrue("grows at $i", size(f) <= size(prev) + 0.01f)
+                prev = f
+            }
+            assertTrue(prev.bottom <= hole.cy + hole.radius && prev.show == 0f && prev.glow == 0f)
+        }
     }
 
     @Test

@@ -620,3 +620,11 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
 - Lỗi thì thử lại bằng display context thường; vẫn lỗi thì hiện tên lỗi trong Tùy chỉnh và bằng Toast khi xem thử.
 - Từ `consult/antigravity-1.0.2.md`: bàn phím mở khi cửa sổ có focus, chạm ngoài thì thôi gõ, sáng ở vành trong, giọt trong, không rung khi thu về, mở thẳng cuộc trò chuyện, tự mở bảng chọn app. Không làm `FLAG_NOT_TOUCHABLE` khi hoạt ảnh: từ Android 12 hệ thống chặn chạm xuyên qua lớp phủ có alpha trên 0.8 nên không có tác dụng.
 - Kiểm chứng: 46 test PASS, lint, ALL PASS (`Magic-Capsule-Noti-v1.0.2-test2.apk`, vc118, SHA-256 `ca20cb77…e0d1410`). Telegram: APK 3494. Chưa đẩy GitHub.
+
+## 2026-12-22 — 1.0.2 test3 (hết khựng, kính sáng như mẫu)
+- Phone (test2): thẻ đã hiện → bỏ cửa sổ blur `Glass` là đúng. Người dùng chê giật, hơi đen, chưa giống mẫu.
+- Đo từ video quay màn hình: khung đều ~16 ms, nhưng pha rơi dừng hẳn rồi pha bung mới chạy (độ đổi hình 1.4 → 20). Sửa: lò xo giải tích, bung bắt đầu khi giọt còn rơi, 720 ms; thu về nội suy từ khung đang hiện, 480 ms. Có test bắt "khựng".
+- Vẽ bằng một `RuntimeShader` (`DropShaders.kt`) thay cho Path/clip/nhiều nét → thẻ cần Android 13+, máy cũ ẩn mục này và dùng viên nang. Hoạt ảnh chờ khung đầu lên màn hình rồi mới chạy.
+- Luôn kính sáng, chữ đậm, không theo giao diện tối. Màu pha từ `getWallpaperColors`; không blur nền thật (không có API công khai an toàn).
+- Biểu ngữ của máy đè lên thẻ: app không chặn được mà không mất thông báo gốc. Tùy chỉnh liệt kê đúng app vừa đè thẻ, mở thẳng kênh, có nút "Đã tắt" vì MagicOS có thể vẫn báo mức HIGH.
+- Bàn với Antigravity: `~/.horigin/consult/claude-1.0.2-test3.md` và `antigravity-1.0.2-test3.md`.

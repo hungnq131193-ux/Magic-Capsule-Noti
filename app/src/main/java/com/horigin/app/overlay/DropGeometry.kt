@@ -1,9 +1,11 @@
 package com.horigin.app.overlay
 
 import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.min
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /** Resting place of the card, in window pixels. */
 data class CardBox(val left: Float, val top: Float, val right: Float, val bottom: Float, val corner: Float)
@@ -24,38 +26,37 @@ data class DropFrame(
     val neck: Float,
     /** Light around the camera, 0..1. */
     val glow: Float,
-    /** How liquid and lit the drop still is, 0..1. */
-    val milk: Float,
+    /** How liquid and lit the shape is: 1 = drop, 0 = card at rest. */
+    val light: Float,
+    /** 0 = nothing of the shape is drawn yet, 1 = all of it. */
+    val show: Float,
 )
 
 /** The whole motion as a function of time, free of Android classes so it can be checked on the JVM. */
 object DropGeometry {
-    private const val FALL_FROM = 0.16f
-    private const val FALL_TO = 0.42f
-    private const val SPREAD_TO = 0.80f
+    /** Like the reference clip: about 0.45 s until the card stands, the rest is the settling light. */
+    const val ENTER_MS = 720L
+    const val EXIT_MS = 480L
 
-    /** [t] 0 = nothing but the camera, 1 = card at rest. Leaving plays it backwards, without the wobble. */
-    fun frame(t: Float, card: CardBox, hole: CameraHole, density: Float, entering: Boolean = true): DropFrame {
-        val fall = easeOut(seg(t, FALL_FROM, FALL_TO))
-        val spreadLinear = seg(t, FALL_TO, SPREAD_TO)
-        val spread = easeInOut(spreadLinear)
+    /** The card spreads while the drop is still falling, so the motion never stops in between. */
+    private const val FALL_AT = 0.10f
+    private const val SPREAD_AT = 0.22f
+
+    /** [t] 0 = nothing but the camera, 1 = exactly the card at rest. */
+    fun enter(t: Float, card: CardBox, hole: CameraHole, density: Float): DropFrame {
+        val fall = spring(t, FALL_AT, omega = 15f, zeta = 0.95f)
+        val wide = spring(t, SPREAD_AT, omega = 12f, zeta = 0.74f)
+        val tall = spring(t, SPREAD_AT + 0.03f, omega = 12f, zeta = 0.68f)
         val cardW = card.right - card.left
         val cardH = card.bottom - card.top
 
-        val pillH = min(30f * density, cardH)
-        val dropW = lerp(hole.radius * 0.8f, cardW * 0.30f, fall)
-        val dropH = lerp(hole.radius * 0.8f, pillH, fall)
-        val dropCy = lerp(hole.cy, card.top + pillH / 2f, fall)
+        val w = lerp(lerp(hole.radius * 0.8f, cardW * 0.22f, fall), cardW, wide)
+        val h = lerp(lerp(hole.radius * 0.8f, min(26f * density, cardH), fall), cardH, tall)
+        val cx = lerp(hole.cx, (card.left + card.right) / 2f, wide)
+        val cy = lerp(lerp(hole.cy, card.top + cardH * 0.36f, fall), (card.top + card.bottom) / 2f, tall)
 
-        val cx = lerp(hole.cx, (card.left + card.right) / 2f, spread)
-        val w = lerp(dropW, cardW, spread)
-        val h = lerp(dropH, cardH, spread)
-        val cy = lerp(dropCy, (card.top + card.bottom) / 2f, spread)
-
-        // The landing wobbles a little and settles; exactly 0 at rest.
-        val settle = seg(t, FALL_TO, 1f)
-        val sag = if (!entering) 0f else 7f * density * sin(settle * 2.5f * PI.toFloat()) * exp(-2.2f * settle) * (1f - settle)
-        val neck = if (t <= FALL_FROM) 0f else hole.radius * 0.42f * (1f - seg(t, FALL_FROM + 0.06f, 0.50f))
+        val since = (t - SPREAD_AT).coerceAtLeast(0f)
+        val sag = 13f * density * sin(since / 0.28f * PI.toFloat()) * exp(-4.5f * since) * (1f - smooth(seg(t, 0.75f, 1f)))
         return DropFrame(
             left = cx - w / 2f,
             top = cy - h / 2f,
@@ -63,10 +64,47 @@ object DropGeometry {
             bottom = cy + h / 2f,
             corner = min(card.corner, min(w, h) / 2f),
             sag = sag,
-            neck = neck,
-            glow = seg(t, 0f, 0.22f) * (1f - seg(t, 0.55f, 0.95f)),
-            milk = (1f - easeInOut(seg(t, 0.72f, 1f))),
+            neck = if (t <= FALL_AT) 0f else hole.radius * 0.5f * (1f - seg(t, 0.20f, 0.50f)),
+            glow = smooth(seg(t, 0f, 0.18f)) * (1f - smooth(seg(t, 0.45f, 0.95f))),
+            light = 1f - smooth(seg(t, 0.50f, 0.95f)),
+            show = seg(t, 0.09f, 0.15f),
         )
+    }
+
+    /** The way back into the camera. Starts at [from], whatever was on screen, so it can never jump. */
+    fun exit(p: Float, from: DropFrame, hole: CameraHole, density: Float): DropFrame {
+        val shrink = smooth(seg(p, 0f, 0.72f))
+        val rise = smooth(seg(p, 0.28f, 1f))
+        val fromW = from.right - from.left
+        val fromH = from.bottom - from.top
+        val pillW = min(fromW, 74f * density)
+        val pillH = min(fromH, 26f * density)
+        val end = hole.radius * 0.8f
+        val w = lerp(lerp(fromW, pillW, shrink), end, rise)
+        val h = lerp(lerp(fromH, pillH, shrink), end, rise)
+        val cx = lerp((from.left + from.right) / 2f, hole.cx, shrink)
+        val cy = lerp(lerp((from.top + from.bottom) / 2f, from.top + fromH * 0.3f, shrink), hole.cy, rise)
+        return DropFrame(
+            left = cx - w / 2f,
+            top = cy - h / 2f,
+            right = cx + w / 2f,
+            bottom = cy + h / 2f,
+            corner = min(from.corner, min(w, h) / 2f),
+            sag = from.sag * (1f - smooth(seg(p, 0f, 0.3f))),
+            neck = lerp(from.neck, hole.radius * 0.4f, smooth(seg(p, 0.45f, 0.75f))),
+            glow = lerp(from.glow, 0.8f, smooth(seg(p, 0.1f, 0.5f))) * (1f - smooth(seg(p, 0.65f, 1f))),
+            light = lerp(from.light, 1f, smooth(seg(p, 0f, 0.35f))),
+            show = from.show * (1f - seg(p, 0.92f, 1f)),
+        )
+    }
+
+    /** Damped spring from 0 to 1 that starts at [from] without a jolt; exactly 1 at t = 1. */
+    private fun spring(t: Float, from: Float, omega: Float, zeta: Float): Float {
+        val x = t - from
+        if (x <= 0f) return 0f
+        val wd = omega * sqrt(1f - zeta * zeta)
+        val away = exp(-zeta * omega * x) * (cos(wd * x) + zeta * omega / wd * sin(wd * x))
+        return 1f - away * (1f - smooth(seg(t, 0.8f, 1f)))
     }
 
     /** 0 before [from], 1 after [to], straight line between. */
@@ -74,7 +112,5 @@ object DropGeometry {
 
     fun lerp(a: Float, b: Float, p: Float): Float = a + (b - a) * p
 
-    private fun easeOut(p: Float): Float = 1f - (1f - p) * (1f - p)
-
-    private fun easeInOut(p: Float): Float = p * p * (3f - 2f * p)
+    private fun smooth(p: Float): Float = p * p * (3f - 2f * p)
 }

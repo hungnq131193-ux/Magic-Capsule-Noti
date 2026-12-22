@@ -64,7 +64,7 @@ private val testStyles = listOf(
 @Composable
 fun SettingsScreen(settings: SettingsData, listenerConnected: Boolean, resumeTick: Int) {
     ExtrasCard(settings)
-    DropCardSettings(settings, resumeTick)
+    if (DropCard.supported) DropCardSettings(settings, resumeTick)
     LookCard(settings)
     MessageCard(settings)
     WeatherCard(settings)
@@ -88,7 +88,7 @@ private fun DropCardSettings(settings: SettingsData, resumeTick: Int) {
     val allowed = remember(resumeTick) { DropCard.canDraw(context) }
     val failure by DropCard.failure.collectAsState()
     var picking by remember { mutableStateOf(false) }
-    var listing by remember { mutableStateOf(false) }
+    val banners by CapsuleMirror.bannerOverCard.collectAsState()
     val askPermission = {
         val direct = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.fromParts("package", context.packageName, null))
         if (!context.tryStart(direct)) context.tryStart(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION))
@@ -125,15 +125,23 @@ private fun DropCardSettings(settings: SettingsData, resumeTick: Int) {
                 Hint(stringResource(R.string.drop_none))
             } else {
                 Hint(stringResource(R.string.drop_banner_hint))
-                TextButton(onClick = { listing = !listing }) {
-                    Text(stringResource(if (listing) R.string.drop_banner_hide else R.string.drop_banner_show))
-                }
-                if (listing) for (pkg in settings.dropApps.sorted()) {
-                    TextButton(onClick = {
-                        context.tryStart(
-                            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, pkg),
-                        )
-                    }) { Text(remember(pkg) { CapsuleMirror.resolveAppLabel(context, pkg).ifEmpty { pkg } }) }
+                for ((pkg, channel) in banners) {
+                    if (pkg in settings.dropBannerDone) continue
+                    val name = remember(pkg) { CapsuleMirror.resolveAppLabel(context, pkg).ifEmpty { pkg } }
+                    Row {
+                        TextButton(
+                            onClick = {
+                                val ofApp = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, pkg)
+                                val ofChannel = Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                                    .putExtra(Settings.EXTRA_APP_PACKAGE, pkg).putExtra(Settings.EXTRA_CHANNEL_ID, channel)
+                                if (channel.isEmpty() || !context.tryStart(ofChannel)) context.tryStart(ofApp)
+                            },
+                            modifier = Modifier.weight(1f),
+                        ) { Text(stringResource(R.string.drop_banner_open, name)) }
+                        TextButton(onClick = { AppSettings.edit { copy(dropBannerDone = dropBannerDone + pkg) } }) {
+                            Text(stringResource(R.string.drop_banner_done))
+                        }
+                    }
                 }
             }
         }

@@ -5,9 +5,10 @@ import android.app.ActivityOptions
 import android.app.Notification
 import android.app.PendingIntent
 import android.app.RemoteInput
+import android.app.WallpaperManager
 import android.content.Context
 import android.content.Intent
-import android.content.res.Configuration
+import android.graphics.Color
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
 import android.os.Build
@@ -44,11 +45,13 @@ object DropCard {
     /** Why the last card could not be drawn; null when it was, or when none was tried. Shown in the settings. */
     val failure: StateFlow<String?> = _failure
 
-    fun canDraw(context: Context): Boolean = Settings.canDrawOverlays(context)
+    /** The glass needs runtime shaders; older phones keep the capsule. */
+    val supported: Boolean get() = Build.VERSION.SDK_INT >= 33
 
-    /** [theme]: 0 follow system, 1 light, 2 dark. */
-    fun show(context: Context, model: DropModel, theme: Int): Boolean {
-        if (!canDraw(context)) return false
+    fun canDraw(context: Context): Boolean = supported && Settings.canDrawOverlays(context)
+
+    fun show(context: Context, model: DropModel): Boolean {
+        if (Build.VERSION.SDK_INT < 33 || !canDraw(context)) return false
         val open = host
         if (open != null && !open.leaving) {
             // Never pull the card away from under someone who is writing.
@@ -61,7 +64,7 @@ object DropCard {
         // Some phones refuse one kind of window context; the plain one is the second try.
         for (windowContext in listOf(true, false)) {
             try {
-                host = Host(context.applicationContext, theme, windowContext).also { it.attach(model) }
+                host = Host(context.applicationContext, windowContext).also { it.attach(model) }
                 _failure.value = null
                 return true
             } catch (e: Exception) {
@@ -74,14 +77,16 @@ object DropCard {
     }
 
     /** Someone is writing a reply on the card right now. */
-    val typing: Boolean get() = host?.view?.typing == true
+    val typing: Boolean get() = Build.VERSION.SDK_INT >= 33 && host?.view?.typing == true
 
     fun hide(animated: Boolean = true) {
+        if (Build.VERSION.SDK_INT < 33) return
         val h = host ?: return
         if (animated) h.leave() else h.drop()
     }
 
-    private class Host(app: Context, theme: Int, windowContext: Boolean) : DropCardView.Callbacks {
+    @RequiresApi(33)
+    private class Host(app: Context, windowContext: Boolean) : DropCardView.Callbacks {
         private val main = Handler(Looper.getMainLooper())
         private val ctx: Context = app
             .createDisplayContext(app.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY))
@@ -89,7 +94,7 @@ object DropCard {
         private val wm = ctx.getSystemService(WindowManager::class.java)
         val view: DropCardView
         private var model: DropModel? = null
-        private var backCallback: Any? = null
+        private var backCallback: OnBackInvokedCallback? = null
         var leaving = false
             private set
         private val expire = Runnable { leave() }
@@ -110,20 +115,33 @@ object DropCard {
             } else {
                 CameraHole(screenW / 2f, bar / 2f, 9f * density)
             }
-            val night = when (theme) {
-                1 -> false
-                2 -> true
-                else -> ctx.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
-            }
+            val (glassTop, glassBottom) = glassColors()
             view = DropCardView(
                 context = ctx,
                 hole = hole,
                 cardTop = maxOf(bar, cut?.bottom ?: 0) + (8 * density).roundToInt(),
-                cardWidth = min(screenW - (20 * density).roundToInt(), (480 * density).roundToInt()),
-                dark = night,
+                cardWidth = min(screenW - (24 * density).roundToInt(), (480 * density).roundToInt()),
+                glassTop = glassTop,
+                glassBottom = glassBottom,
                 host = this,
             )
             DebugLog.log("Drop", "cut=${cut != null} bar=$bar w=$screenW")
+        }
+
+        /**
+         * Pale tints of the wallpaper, so the card looks like frosted glass over it. An app cannot read or
+         * reliably blur what is behind its window on this phone; these colours need no permission.
+         */
+        private fun glassColors(): Pair<Int, Int> {
+            val c = runCatching { WallpaperManager.getInstance(ctx).getWallpaperColors(WallpaperManager.FLAG_SYSTEM) }.getOrNull()
+                ?: return 0xFFE9E2F6.toInt() to 0xFFFFE6D8.toInt()
+            return pale(c.primaryColor, 0.13f) to pale(c.secondaryColor ?: c.primaryColor, 0.20f)
+        }
+
+        private fun pale(color: Color, most: Float): Int {
+            val hsv = FloatArray(3)
+            Color.colorToHSV(color.toArgb(), hsv)
+            return Color.HSVToColor(floatArrayOf(hsv[0], min(hsv[1] * 0.4f, most), 1f))
         }
 
         fun attach(first: DropModel) {
@@ -188,13 +206,12 @@ object DropCard {
             }
             runCatching { wm.updateViewLayout(view, params) }
             if (on) {
-                if (Build.VERSION.SDK_INT >= 33) registerBack()
+                registerBack()
             } else {
                 unregisterBack()
             }
         }
 
-        @RequiresApi(33)
         private fun registerBack() {
             if (backCallback != null) return
             val cb = OnBackInvokedCallback { view.endTyping() }
@@ -206,9 +223,7 @@ object DropCard {
         private fun unregisterBack() {
             val cb = backCallback ?: return
             backCallback = null
-            if (Build.VERSION.SDK_INT >= 33) {
-                view.findOnBackInvokedDispatcher()?.unregisterOnBackInvokedCallback(cb as OnBackInvokedCallback)
-            }
+            view.findOnBackInvokedDispatcher()?.unregisterOnBackInvokedCallback(cb)
         }
 
         override fun sendReply(action: Notification.Action, text: String): Boolean {

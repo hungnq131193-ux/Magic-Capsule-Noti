@@ -200,12 +200,12 @@
     <string name="drop_grant">Cấp quyền</string>
     <string name="drop_pick">Chọn ứng dụng (%1$d)</string>
     <string name="drop_none">Chưa chọn ứng dụng nào nên thẻ chưa hiện với tin thật.</string>
-    <string name="drop_banner_hint">Để không hiện hai thông báo cùng lúc, hãy tắt Biểu ngữ của mục tin nhắn trong từng ứng dụng dưới đây. Giữ nguyên mục cuộc gọi để còn nút Nghe/Từ chối.</string>
+    <string name="drop_banner_hint">Biểu ngữ của máy luôn nằm trên và che mất thẻ. App nào vừa che thẻ sẽ hiện ở đây: mở cài đặt, tắt Biểu ngữ của mục tin nhắn, giữ nguyên mục cuộc gọi.</string>
+    <string name="drop_banner_open">Tắt Biểu ngữ: %1$s</string>
+    <string name="drop_banner_done">Đã tắt</string>
     <string name="drop_try">Xem thử thẻ (sau 3 giây)</string>
     <string name="drop_test_text">Tối nay ăn gì? Em đang ở siêu thị nè, mua thêm ít trái cây với sữa cho con nhé. Bấm mũi tên để thu gọn.</string>
     <string name="drop_error">Thẻ chưa vẽ được, tin tạm hiện trên viên nang. Lỗi: %1$s</string>
-    <string name="drop_banner_show">Mở danh sách cài đặt Biểu ngữ</string>
-    <string name="drop_banner_hide">Ẩn danh sách</string>
     <string name="drop_now">vừa xong</string>
     <string name="drop_expand">Mở rộng</string>
     <string name="drop_collapse">Thu gọn</string>

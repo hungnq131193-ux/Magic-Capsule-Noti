@@ -11,20 +11,15 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.LinearGradient
-import android.graphics.Matrix
 import android.graphics.Outline
 import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.RadialGradient
-import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
+import android.os.Build
 import android.text.InputType
 import android.text.TextUtils
 import android.view.Gravity
-import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
@@ -39,6 +34,7 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.annotation.RequiresApi
 import androidx.core.widget.doAfterTextChanged
 import com.horigin.app.R
 import kotlin.math.abs
@@ -66,13 +62,15 @@ class DropModel(
  * Glass card that drips out of the camera. The window is always as large as the card at rest; only the
  * drawn shape moves, so the window is not resized on every frame.
  */
+@RequiresApi(33) // Runtime shaders.
 @SuppressLint("ViewConstructor", "ClickableViewAccessibility")
 class DropCardView(
     context: Context,
     private val hole: CameraHole,
     private val cardTop: Int,
     cardWidth: Int,
-    private val dark: Boolean,
+    glassTop: Int,
+    glassBottom: Int,
     private val host: Callbacks,
 ) : FrameLayout(context) {
 
@@ -88,13 +86,17 @@ class DropCardView(
     }
 
     private val density = resources.displayMetrics.density
-    private val ink = if (dark) Color.WHITE else 0xFF1B1D25.toInt()
-    private val inkSoft = if (dark) 0xFFCDD1DC.toInt() else 0xFF464A58.toInt()
+    private val ink = 0xFF16171D.toInt()
+    private val inkSoft = 0xFF454955.toInt()
     private val corner = 30f * density
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
 
     private var model: DropModel? = null
     private var time = 0f
+
+    /** What is on screen now; the way out starts from here. */
+    private var frame: DropFrame? = null
+    private var exitFrom: DropFrame? = null
     private var landed = false
     private var leaving = false
     private var pulse = 0f
@@ -110,30 +112,11 @@ class DropCardView(
     private var sizeAnim: ValueAnimator? = null
     private var pulseAnim: ValueAnimator? = null
     private var revealAnim: ValueAnimator? = null
+    private var dragAnim: ValueAnimator? = null
 
-    private val shape = Path()
-    private val thread = Path()
-    private val shaderMatrix = Matrix()
-    private val fillShader = LinearGradient(
-        0f, 0f, 0f, 1f,
-        if (dark) 0xFF343848.toInt() else 0xFFF1EFFA.toInt(),
-        if (dark) 0xFF1B1D26.toInt() else 0xFFFFF4EC.toInt(),
-        Shader.TileMode.CLAMP,
-    )
-    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = fillShader }
-    private val milkPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = if (dark) 0xFFB8C4E0.toInt() else Color.WHITE }
-    private val edgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        color = Color.WHITE
-        strokeJoin = Paint.Join.ROUND
-    }
-    private val glowRadius = 120f * density
-    private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        shader = RadialGradient(
-            hole.cx, hole.cy, glowRadius,
-            intArrayOf(0xE6FFFFFF.toInt(), 0x66FFFFFF, 0x00FFFFFF), floatArrayOf(0f, 0.35f, 1f), Shader.TileMode.CLAMP,
-        )
-    }
+    private val glass = GlassShader(density, hole, glassTop, glassBottom)
+    private val glassPaint = Paint().apply { shader = glass.shader }
+    private val focus = FocusEffect(density)
 
     private val picture = ImageView(context).apply {
         scaleType = ImageView.ScaleType.CENTER_CROP
@@ -194,6 +177,25 @@ class DropCardView(
         gravity = Gravity.CENTER
         visibility = GONE
     }
+    /** The room above and below keeps Vietnamese accents whole while the text is blurred. */
+    private val texts = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(0, dp(TEXT_ROOM), 0, dp(TEXT_ROOM))
+        addView(
+            LinearLayout(context).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                // Wrapping row + weight: the time follows a short title and is never pushed out by a long one.
+                addView(title, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                addView(
+                    time0,
+                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                        .apply { marginStart = dp(6f) },
+                )
+            },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT),
+        )
+        addView(body, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+    }
     private val content = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(16f), dp(14f), dp(14f), dp(14f))
@@ -211,27 +213,11 @@ class DropCardView(
                     LinearLayout.LayoutParams(dp(50f), dp(48f)),
                 )
                 addView(
-                    LinearLayout(context).apply {
-                        orientation = LinearLayout.VERTICAL
-                        addView(
-                            LinearLayout(context).apply {
-                                gravity = Gravity.CENTER_VERTICAL
-                                // Wrapping row + weight: the time follows a short title and is never pushed out by a long one.
-                                addView(title, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                                addView(
-                                    time0,
-                                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                                        .apply { marginStart = dp(6f) },
-                                )
-                            },
-                            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT),
-                        )
-                        addView(body, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-                    },
+                    texts,
                     LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                         marginStart = dp(10f)
                         marginEnd = dp(8f)
-                        topMargin = dp(2f)
+                        topMargin = dp(2f - TEXT_ROOM)
                     },
                 )
                 addView(chevron, LinearLayout.LayoutParams(dp(34f), dp(34f)).apply { topMargin = dp(5f) })
@@ -245,13 +231,15 @@ class DropCardView(
 
     init {
         setWillNotDraw(false)
+        // Phones with a variable refresh rate otherwise give an overlay 60 Hz or less.
+        if (Build.VERSION.SDK_INT >= 35) requestedFrameRate = REQUESTED_FRAME_RATE_CATEGORY_HIGH
         clipChildren = false
         clipToPadding = false
         addView(
             content,
             LayoutParams(cardWidth, LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
                 topMargin = cardTop
-                bottomMargin = dp(20f)
+                bottomMargin = dp(ROOM_BELOW)
             },
         )
         content.addOnLayoutChangeListener { _, _, _, _, bottom, _, _, _, oldBottom ->
@@ -274,7 +262,10 @@ class DropCardView(
             addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
                 if (!started) {
                     started = true
-                    post(::enter)
+                    // The first frame builds the window and the shader and may be late; time starts after it.
+                    viewTreeObserver.registerFrameCommitCallback { post(::enter) }
+                    postDelayed(::enter, FIRST_FRAME_MS)
+                    invalidate()
                 }
             }
         } else if (landed) {
@@ -382,14 +373,14 @@ class DropCardView(
     // ---- motion ----
 
     private fun enter() {
-        if (leaving) return
+        if (leaving || mainAnim != null) return
         mainAnim = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = ENTER_MS
+            duration = DropGeometry.ENTER_MS
             interpolator = LinearInterpolator()
             addUpdateListener {
                 time = it.animatedValue as Float
-                content.alpha = DropGeometry.seg(time, 0.80f, 1f)
-                if (time >= 0.80f && !landed) land()
+                content.alpha = DropGeometry.seg(time, CONTENT_AT, CONTENT_AT + 0.18f)
+                if (time >= CONTENT_AT && !landed) land()
                 invalidate()
             }
             start()
@@ -410,14 +401,18 @@ class DropCardView(
             typing = false
             host.setTyping(false)
         }
-        listOf(mainAnim, sizeAnim, revealAnim, pulseAnim).forEach { it?.cancel() }
+        listOf(mainAnim, sizeAnim, revealAnim, pulseAnim, dragAnim).forEach { it?.cancel() }
         pulse = 0f
-        mainAnim = ValueAnimator.ofFloat(time, 0f).apply {
-            duration = (LEAVE_MS * time).toLong().coerceAtLeast(80L)
+        exitFrom = frame
+        val alpha0 = content.alpha
+        val shift0 = content.translationY
+        mainAnim = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = DropGeometry.EXIT_MS
             interpolator = LinearInterpolator()
             addUpdateListener {
                 time = it.animatedValue as Float
-                content.alpha = min(content.alpha, DropGeometry.seg(time, 0.72f, 1f))
+                content.alpha = alpha0 * (1f - DropGeometry.seg(time, 0f, CONTENT_OUT))
+                content.translationY = shift0 - 10f * density * DropGeometry.seg(time, 0f, CONTENT_OUT)
                 invalidate()
             }
             addListener(object : AnimatorListenerAdapter() {
@@ -430,7 +425,7 @@ class DropCardView(
 
     fun stop() {
         leaving = true
-        listOf(mainAnim, sizeAnim, revealAnim, pulseAnim).forEach {
+        listOf(mainAnim, sizeAnim, revealAnim, pulseAnim, dragAnim).forEach {
             it?.removeAllListeners()
             it?.cancel()
         }
@@ -444,30 +439,15 @@ class DropCardView(
             interpolator = LinearInterpolator()
             addUpdateListener {
                 val p = it.animatedValue as Float
-                title.wipe(DropGeometry.seg(p, 0f, 0.55f), ink)
-                time0.alpha = DropGeometry.seg(p, 0.4f, 0.6f)
-                body.wipe(DropGeometry.seg(p, 0.35f, 1f), inkSoft)
+                texts.setRenderEffect(
+                    focus.at(DropGeometry.seg(p, 0f, 0.6f), DropGeometry.seg(p, 0.25f, 1f), body.top.toFloat(), texts.width),
+                )
             }
             addListener(object : AnimatorListenerAdapter() {
-                override fun onAnimationEnd(animation: Animator) {
-                    title.wipe(1f, ink)
-                    body.wipe(1f, inkSoft)
-                    time0.alpha = 1f
-                }
+                override fun onAnimationEnd(animation: Animator) = texts.setRenderEffect(null)
             })
             start()
         }
-    }
-
-    private fun TextView.wipe(p: Float, color: Int) {
-        if (p >= 1f) {
-            paint.shader = null
-        } else {
-            val soft = 56f * density
-            val x = p * (width + soft)
-            paint.shader = LinearGradient(x - soft, 0f, x, 0f, color, color and 0x00FFFFFF, Shader.TileMode.CLAMP)
-        }
-        invalidate()
     }
 
     private fun glowOnce() {
@@ -511,83 +491,18 @@ class DropCardView(
     }
 
     private fun box() = CardBox(
-        content.left.toFloat(), content.top.toFloat(), content.right.toFloat(), content.bottom.toFloat(), corner,
+        content.left.toFloat(), content.top + dragY, content.right.toFloat(), content.bottom + dragY + bottomShift, corner,
     )
 
     // ---- drawing ----
 
     override fun onDraw(canvas: Canvas) {
-        if (content.width == 0) return
-        val rest = box()
-        val f = DropGeometry.frame(time, rest.copy(bottom = rest.bottom + bottomShift), hole, density, entering = !leaving)
-        if (f.glow > 0f) {
-            glowPaint.alpha = (255 * f.glow).toInt()
-            canvas.drawCircle(hole.cx, hole.cy, glowRadius, glowPaint)
-        }
-        // Before the drop leaves the camera there is only light.
-        if (time < 0.14f) return
-        canvas.save()
-        canvas.translate(0f, dragY)
-        buildShape(f)
-
-        shaderMatrix.setScale(1f, (f.bottom - f.top).coerceAtLeast(1f))
-        shaderMatrix.postTranslate(0f, f.top)
-        fillShader.setLocalMatrix(shaderMatrix)
-        // Clear while it is liquid, frosted enough to read on once it is a card.
-        fillPaint.alpha = (255 * DropGeometry.lerp(LIQUID_ALPHA, CARD_ALPHA, 1f - f.milk)).toInt()
-        canvas.drawPath(shape, fillPaint)
-
-        val light = maxOf(if (dark) 0.45f else 0.7f, f.milk, pulse)
-        val milk = maxOf(f.milk, pulse) * if (dark) 0.18f else 0.42f
-        if (milk > 0f) {
-            milkPaint.alpha = (255 * milk).toInt()
-            canvas.drawPath(shape, milkPaint)
-        }
-        // Light gathers inside the rim: the wide strokes are cut at the outline, so only their inner half shows.
-        canvas.save()
-        canvas.clipPath(shape)
-        for (i in RIM_STEPS downTo 1) drawEdge(canvas, 2.4f * i, 0.09f * light)
-        canvas.restore()
-        drawEdge(canvas, 1.2f, light)
-        canvas.restore()
-    }
-
-    private fun drawEdge(canvas: Canvas, widthDp: Float, alpha: Float) {
-        edgePaint.strokeWidth = widthDp * density
-        edgePaint.alpha = (255 * alpha).toInt()
-        canvas.drawPath(shape, edgePaint)
-    }
-
-    private fun buildShape(f: DropFrame) {
-        val c = f.corner
-        val cx = (f.left + f.right) / 2f
-        shape.rewind()
-        shape.moveTo(f.left + c, f.top)
-        shape.lineTo(f.right - c, f.top)
-        shape.arcTo(f.right - 2 * c, f.top, f.right, f.top + 2 * c, -90f, 90f, false)
-        shape.lineTo(f.right, f.bottom - c)
-        shape.arcTo(f.right - 2 * c, f.bottom - 2 * c, f.right, f.bottom, 0f, 90f, false)
-        shape.quadTo(cx, f.bottom + 2 * f.sag, f.left + c, f.bottom)
-        shape.arcTo(f.left, f.bottom - 2 * c, f.left + 2 * c, f.bottom, 90f, 90f, false)
-        shape.lineTo(f.left, f.top + c)
-        shape.arcTo(f.left, f.top, f.left + 2 * c, f.top + 2 * c, 180f, 90f, false)
-        shape.close()
-
-        if (f.neck <= 0.3f || f.top <= hole.cy) return
-        val top = hole.cy
-        val bottom = f.top + min(4f * density, (f.bottom - f.top) / 2f)
-        val mid = (top + bottom) / 2f
-        val wideTop = hole.radius * 0.7f
-        val wideBottom = min(f.neck * 3f, (f.right - f.left) / 2f)
-        thread.rewind()
-        thread.moveTo(hole.cx - wideTop, top)
-        thread.quadTo(hole.cx - f.neck, top + (mid - top) * 0.5f, hole.cx - f.neck, mid)
-        thread.quadTo(hole.cx - f.neck, mid + (bottom - mid) * 0.7f, hole.cx - wideBottom, bottom)
-        thread.lineTo(hole.cx + wideBottom, bottom)
-        thread.quadTo(hole.cx + f.neck, mid + (bottom - mid) * 0.7f, hole.cx + f.neck, mid)
-        thread.quadTo(hole.cx + f.neck, top + (mid - top) * 0.5f, hole.cx + wideTop, top)
-        thread.close()
-        shape.op(thread, Path.Op.UNION)
+        val from = exitFrom
+        if (content.width == 0 || (leaving && from == null)) return
+        val f = if (from != null) DropGeometry.exit(time, from, hole, density) else DropGeometry.enter(time, box(), hole, density)
+        frame = f
+        glass.set(f, extraLight = pulse)
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), glassPaint)
     }
 
     // ---- touch: swipe up to send the card away ----
@@ -614,6 +529,7 @@ class DropCardView(
                 downX = ev.rawX
                 downY = ev.rawY
                 dragging = false
+                dragAnim?.cancel()
             }
             MotionEvent.ACTION_MOVE -> {
                 val dy = ev.rawY - downY
@@ -632,9 +548,16 @@ class DropCardView(
             MotionEvent.ACTION_MOVE -> setDrag(min(0f, ev.rawY - downY + touchSlop) * 0.6f)
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 dragging = false
-                val away = ev.actionMasked == MotionEvent.ACTION_UP && ev.rawY - downY < -SWIPE_DP * density
-                setDrag(0f)
-                if (away) host.leave()
+                if (ev.actionMasked == MotionEvent.ACTION_UP && ev.rawY - downY < -SWIPE_DP * density) {
+                    host.leave()
+                } else {
+                    dragAnim = ValueAnimator.ofFloat(dragY, 0f).apply {
+                        duration = SIZE_MS
+                        interpolator = DecelerateInterpolator(1.6f)
+                        addUpdateListener { setDrag(it.animatedValue as Float) }
+                        start()
+                    }
+                }
             }
         }
         return true
@@ -657,15 +580,6 @@ class DropCardView(
         }
     }
 
-    /** Android 12 and older; newer versions use the back callback registered by the host. */
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (typing && event.keyCode == KeyEvent.KEYCODE_BACK) {
-            if (event.action == KeyEvent.ACTION_UP) endTyping()
-            return true
-        }
-        return super.dispatchKeyEvent(event)
-    }
-
     // ---- small builders ----
 
     private fun dp(v: Float): Int = (v * density).roundToInt()
@@ -680,7 +594,7 @@ class DropCardView(
 
     private fun pill() = GradientDrawable().apply {
         cornerRadius = 40f * density
-        setColor(if (dark) 0x33FFFFFF else 0x99FFFFFF.toInt())
+        setColor(0xD9FFFFFF.toInt())
     }
 
     private fun button(text: Int, icon: Int, onClick: () -> Unit) = label(14.5f, ink, bold = true).apply {
@@ -704,9 +618,16 @@ class DropCardView(
     }
 
     private companion object {
-        const val ENTER_MS = 720L
-        const val LEAVE_MS = 520L
-        const val REVEAL_MS = 1_000L
+        /** Fraction of the way in at which the content starts to appear. */
+        const val CONTENT_AT = 0.52f
+        /** Content is gone before the shrinking edge reaches the picture. */
+        const val CONTENT_OUT = 0.17f
+        const val FIRST_FRAME_MS = 150L
+
+        /** dp under the card that belong to the window: overshoot, bulge and halo. */
+        const val ROOM_BELOW = 30f
+        const val TEXT_ROOM = 5f
+        const val REVEAL_MS = 800L
         const val SIZE_MS = 260L
         const val PULSE_MS = 600L
         const val EXPANDED_MS = 8_000L
@@ -714,8 +635,5 @@ class DropCardView(
         const val DONE_MS = 1_400L
         const val MAX_LINES = 8
         const val SWIPE_DP = 28
-        const val RIM_STEPS = 10
-        const val LIQUID_ALPHA = 0.35f
-        const val CARD_ALPHA = 0.90f
     }
 }

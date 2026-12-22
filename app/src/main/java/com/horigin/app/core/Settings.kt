@@ -62,6 +62,8 @@ data class SettingsData(
     /** Messages of [dropApps] drip out of the camera as a glass card (needs "display over other apps"). */
     val dropEnabled: Boolean = false,
     val dropApps: Set<String> = emptySet(),
+    /** Apps whose banner the user says is off; the phone may still report it as on. */
+    val dropBannerDone: Set<String> = emptySet(),
 )
 
 private val Context.settingsStore: DataStore<Preferences> by preferencesDataStore("settings")
@@ -90,6 +92,7 @@ object AppSettings {
     private val kTimerLabel = stringPreferencesKey("timer_label")
     private val kDrop = booleanPreferencesKey("drop_card")
     private val kDropApps = stringSetPreferencesKey("drop_card_apps")
+    private val kDropBannerDone = stringSetPreferencesKey("drop_card_banner_done")
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
     private lateinit var store: DataStore<Preferences>
@@ -159,6 +162,7 @@ object AppSettings {
             timerLabel = p[kTimerLabel] ?: d.timerLabel,
             dropEnabled = p[kDrop] ?: d.dropEnabled,
             dropApps = p[kDropApps] ?: d.dropApps,
+            dropBannerDone = p[kDropBannerDone] ?: d.dropBannerDone,
         )
     }
 
@@ -186,5 +190,6 @@ object AppSettings {
         p[kTimerLabel] = s.timerLabel
         p[kDrop] = s.dropEnabled
         p[kDropApps] = s.dropApps
+        p[kDropBannerDone] = s.dropBannerDone
     }
 }

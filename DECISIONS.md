@@ -569,3 +569,10 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
 - **B2 — Băng chuyền trượt mép mờ (`ribbonWindows`)**: trượt cửa sổ 11 ký tự theo ranh giới từ tiếng Việt mỗi `320 ms` (~3.1 FPS, an toàn dưới trần 5 lần/giây của Android 17) để chữ trồi mượt từ lớp mờ mép phải gốc của MagicOS và dừng gọn ở cụm từ cuối.
 - **Bỏ hiển thị số thứ tự bản dựng**: bỏ hậu tố số thứ tự khỏi tên tệp xuất ra (`Magic-Capsule-Noti-v1.0.0.apk`), giao diện Giới thiệu / hộp thoại OTA (`Phiên bản 1.0.0`) và cấu hình CI; `versionCode` nội bộ vẫn tự tăng để cài đè liền mạch.
 - Kiểm chứng: 36 test PASS, `lintRelease` 0 lỗi, `RESULT: ALL PASS` (`Magic-Capsule-Noti-v1.0.0.apk`, SHA-256 `cc9d75a3…e5a328`). Đã gửi qua Telegram (tin nhắn `3475`).
+
+## 2026-12-22 — 1.0.1 test1 (đếm ngược hệ thống, nút app gốc, BigText)
+- **Đếm ngược `setWhen`**: tin giao hàng/đặt xe có giờ đến (`CapsuleLook.etaMinutes`, hoặc `when` tương lai của app gốc khi `isTrip`/`CATEGORY_NAVIGATION`) thành sự kiện ONGOING với `when = giờ đến` và không có `shortCriticalText`, để SystemUI tự viết và đếm "N phút"; không đăng lại. Tự hết sau giờ đến + 60 s (`pendingRemovals` + `setTimeoutAfter`). Cần công tắc Hoạt động đang diễn ra.
+- **Nút app gốc**: chép nguyên `Notification.Action` có RemoteInput / semantic REPLY, MARK_AS_READ / nhãn Trả lời–Đã đọc (tối đa 3) cho tin SHORT.
+- **BigTextStyle** khi không dùng ProgressStyle và không ẩn nội dung.
+- Chưa thử trên máy: chip có đếm không, trả lời có tới và có xoay mãi không, ô trả lời có mất khi viên nang hết giờ/cập nhật khung không, Đã đọc có ăn không.
+- Kiểm chứng: 38 test PASS, lint, `RESULT: ALL PASS` (`Magic-Capsule-Noti-v1.0.1-test1.apk`, SHA-256 `61384aa1…d9389170`). Telegram: báo cáo 3480, APK 3481. Chưa đẩy GitHub.

@@ -612,3 +612,4 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
 - Mặc định tắt; chỉ tin nhắn của app được chọn (`dropApps`). OTP, giao hàng, thời tiết, hẹn giờ ở lại viên nang. Lỗi cửa sổ, thiếu quyền hoặc đang gõ trả lời → tin hiện trên viên nang như cũ.
 - Biểu ngữ của máy nằm trên lớp phủ: người dùng tự tắt Biểu ngữ từng app, có nút mở thẳng cài đặt.
 - Chưa chạy trên máy nào (người dùng không muốn thử máy ảo): độ mờ kính, bàn phím khi trả lời, độ mượt.
+- Kiểm chứng: 45 test PASS, lint 0 lỗi, ALL PASS (`Magic-Capsule-Noti-v1.0.2-test1.apk`, vc116, SHA-256 `fd9da9c3…1358d82`). Telegram: báo cáo 3492, APK 3493. Chưa đẩy GitHub.

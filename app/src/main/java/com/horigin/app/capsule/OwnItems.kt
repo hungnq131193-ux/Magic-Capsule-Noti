@@ -8,44 +8,62 @@ import android.content.Intent
 import android.graphics.drawable.Icon
 import com.horigin.app.R
 import com.horigin.app.core.SettingsData
-import com.horigin.app.sources.WeatherSource
+import com.horigin.app.sources.FootballSource
+import com.horigin.app.sources.PriceSource
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
-/** Events that come from this app itself: weather, status lines, the try-out samples and the summary after unlock. */
+/** Events that come from this app itself: football, prices, status lines, the try-out samples and the summary after unlock. */
 internal object OwnItems {
     private const val SAMPLE_REPLY_REQUEST = CapsulePoster.CAPSULE_NOTIFICATION_ID + 1
     private const val SAMPLE_CALL_REQUEST = CapsulePoster.CAPSULE_NOTIFICATION_ID + 3
 
-    class WeatherLine(val emoji: String, val title: String, val details: String, val chip: String?, val rainAtMs: Long)
-
-    fun weather(context: Context, w: WeatherSource.Weather): WeatherLine {
-        val label = context.getString(WeatherSource.label(w.code))
-        val nowMs = System.currentTimeMillis()
-        val rainAt = w.rainAtMs.takeIf { it - nowMs >= 60_000L } ?: 0L
-        val aqiBad = (w.aqi ?: 0) >= WeatherSource.AQI_ALERT
-        val uvHigh = w.isDay && w.uv >= WeatherSource.UV_ALERT
-        // Rain soon takes the chip (the system counts the minutes). Bad air and strong sun take turns with
-        // the temperature, one per 30 s refresh, so the weather itself stays visible (Hà Nội AQI is often > 150).
-        val temp = Triple(WeatherSource.emoji(w), "${w.tempC}° $label", null as String?)
-        val alerts = listOfNotNull(
-            if (aqiBad) Triple("😷", "AQI ${w.aqi}", context.getString(R.string.weather_aqi_bad, w.aqi ?: 0)) else null,
-            if (uvHigh) Triple("🕶️", "UV ${w.uv}", context.getString(R.string.weather_uv_high, w.uv)) else null,
-        )
-        val turns = listOf(temp) + alerts
-        val (emoji, chip, head) = if (rainAt > 0L) {
-            Triple("🌧️", null, context.getString(R.string.weather_rain_soon))
-        } else {
-            turns[CapsuleLook.weatherTurn(nowMs, turns.size, WeatherSource.REFRESH_MS)]
+    /** The score with the followed team first on the chip; the full line keeps home before away. */
+    fun football(context: Context, m: FootballSource.Match, team: String, nowMs: Long): Ambient.Line {
+        val (own, other) = if (m.away.id == team) m.away to m.home else m.home to m.away
+        val kickOff = SimpleDateFormat("HH:mm", Locale.ROOT).format(Date(m.startMs))
+        val started = m.state != "pre"
+        val state = when {
+            m.completed -> context.getString(R.string.football_over)
+            !started -> context.getString(R.string.football_starts, kickOff)
+            m.status == "STATUS_HALFTIME" -> context.getString(R.string.football_half)
+            m.status == "STATUS_SHOOTOUT" -> context.getString(R.string.football_shootout)
+            else -> m.clock
         }
-        val details = listOfNotNull(
-            context.getString(R.string.weather_feels, w.feelsC),
-            w.rainInHours?.let { context.getString(R.string.weather_rain_warning, maxOf(it, 1), w.rainProbability) }
-                ?: context.getString(R.string.weather_humidity, w.humidity),
-            w.aqi?.let { "AQI $it" },
-            if (w.isDay) "UV ${w.uv}" else null,
-        ).joinToString(" • ")
-        val title = listOfNotNull(head, "${w.tempC}°C $label", w.place).joinToString(" · ")
-        return WeatherLine(emoji, title, details, chip, rainAt)
+        return Ambient.Line(
+            emoji = "⚽",
+            title = if (started) "${m.home.name} ${m.home.goals ?: 0}–${m.away.goals ?: 0} ${m.away.name}" else "${m.home.name} – ${m.away.name}",
+            details = listOf(state, m.league).filter { it.isNotBlank() }.joinToString(" • "),
+            chip = when {
+                started -> "${own.abbr} ${own.goals ?: 0}-${other.goals ?: 0}"
+                m.startMs > nowMs -> null
+                else -> "${own.abbr}-${other.abbr}"
+            },
+            // Before the match the system counts down to the kick-off.
+            countdownTo = if (!started && m.startMs > nowMs) m.startMs else 0L,
+        )
     }
+
+    fun gold(context: Context, g: PriceSource.Gold, seen: Long): Ambient.Line = Ambient.Line(
+        emoji = "🥇",
+        title = context.getString(R.string.gold_title, PriceSource.millions(g.sell)) + change(g.sell - seen, seen) { PriceSource.millions(it) },
+        details = context.getString(R.string.gold_text, PriceSource.millions(g.buy), PriceSource.millions(g.sell)),
+        chip = PriceSource.millions(g.sell),
+    )
+
+    fun fuel(context: Context, main: PriceSource.Fuel, all: List<PriceSource.Fuel>, zone: Int, seen: Int): Ambient.Line = Ambient.Line(
+        emoji = "⛽",
+        title = "${main.name}: ${PriceSource.dong(main.price(zone))}" +
+            change((main.price(zone) - seen).toLong(), seen.toLong()) { PriceSource.dong(it.toInt()) },
+        details = all.filter { it !== main }.take(3).joinToString(" • ") { "${it.name} ${PriceSource.dong(it.price(zone))}" }
+            .ifEmpty { context.getString(R.string.fuel_zone, zone) },
+        chip = PriceSource.dong(main.price(zone)),
+    )
+
+    /** " ▲ 0,5tr", or nothing when there was no earlier price. */
+    private fun change(by: Long, seen: Long, write: (Long) -> String): String =
+        if (seen <= 0L || by == 0L) "" else (if (by > 0) " ▲ " else " ▼ ") + write(kotlin.math.abs(by))
 
     fun status(
         context: Context,

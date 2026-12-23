@@ -26,8 +26,8 @@ android {
         applicationId = "com.horigin.app"
         minSdk = 30
         targetSdk = 37
-        versionCode = maxOf(gitCommitCount, 135)
-        versionName = "1.0.6"
+        versionCode = maxOf(gitCommitCount, 137)
+        versionName = "1.0.7"
     }
 
     signingConfigs {
@@ -82,4 +82,6 @@ dependencies {
     implementation("org.lsposed.hiddenapibypass:hiddenapibypass:6.2")
 
     testImplementation("junit:junit:4.13.2")
+    // The real one: the android.jar of unit tests only has empty stubs.
+    testImplementation("org.json:json:20250517")
 }

@@ -17,7 +17,6 @@ import com.horigin.app.core.Diag
 import com.horigin.app.core.PermissionChecker
 import com.horigin.app.core.SettingsData
 import com.horigin.app.overlay.DropCard
-import com.horigin.app.sources.WeatherSource
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -55,7 +54,11 @@ object CapsuleMirror {
     private const val LIVE_FRAME_STEP_MS = 1_150L
     private const val HALO_IDLE_TICK_MS = 1_800L
     private const val SUMMARY_KEY = "horigin:missed"
-    private const val WEATHER_KEY = "horigin:weather"
+
+    /** Weather, lunar date and charging in turns: the lowest live event, anything else goes in front of it. */
+    const val AMBIENT_KEY = "horigin:weather"
+    const val FOOTBALL_KEY = "horigin:football"
+    const val PRICE_KEY = "horigin:price"
     const val PIN_KEY = "horigin:pin"
     const val TIMER_KEY = "horigin:timer"
     private const val BRIEF_KEY = "horigin:brief"
@@ -572,17 +575,7 @@ object CapsuleMirror {
     }
 
     /**
-     * Weather as the lowest live event: any message, call or countdown goes in front of it.
-     * Null takes it away. Unchanged weather is not re-posted.
-     */
-    fun showWeather(context: Context, w: WeatherSource.Weather?) {
-        if (w == null) return clearStatus(context, WEATHER_KEY)
-        val line = OwnItems.weather(context, w)
-        showStatus(context, WEATHER_KEY, line.emoji, line.title, line.details, line.chip, countdownTo = line.rainAtMs)
-    }
-
-    /**
-     * A live item of this app itself (weather, pin, timer): waits behind messages and comes back after them.
+     * A live item of this app itself (weather, score, pin, timer): waits behind messages and comes back after them.
      * [countdownTo] lets the system count down on the chip; [endAtMs] ends it by itself. Unchanged = no re-post.
      */
     fun showStatus(
@@ -614,8 +607,9 @@ object CapsuleMirror {
         presentItem(context, item, s)
     }
 
-    fun clearStatus(context: Context, key: String) = runOnMain {
-        dismissedOngoing.remove(key)
+    /** [resting] = it comes back by itself, so if the user has swiped it away it stays away. */
+    fun clearStatus(context: Context, key: String, resting: Boolean = false) = runOnMain {
+        if (!resting) dismissedOngoing.remove(key)
         pendingRemovals.remove(key)?.let { main.removeCallbacks(it) }
         when {
             ongoingByKey.remove(key) != null -> if (currentShort == null) restoreNextOrClear(context)
@@ -625,18 +619,35 @@ object CapsuleMirror {
         }
     }
 
-    /** A few seconds of status on the capsule (Do Not Disturb on/off), only while the phone is in use. */
-    fun showBrief(context: Context, emoji: String, text: String) = runOnMain {
-        val s = AppSettings.state.value
-        if (!s.capsuleEnabled || !isScreenUsable(context)) return@runOnMain
-        val item = OwnItems.status(context, BRIEF_KEY, emoji, text, "", text, CapsulePolicy.Kind.SHORT)
-        presentItem(context, item, s, forcedHoldMs = BRIEF_HOLD_MS)
+    /**
+     * A few seconds of status on the capsule (Do Not Disturb, charger plugged in), only while the phone is in use.
+     * [polite] = not while a message is on the capsule.
+     */
+    fun showBrief(
+        context: Context,
+        emoji: String,
+        text: String,
+        details: String = "",
+        chip: String? = text,
+        holdMs: Long = BRIEF_HOLD_MS,
+        polite: Boolean = false,
+        delayMs: Long = 0L,
+    ) {
+        val app = context.applicationContext
+        val show = {
+            val s = AppSettings.state.value
+            if (s.capsuleEnabled && isScreenUsable(app) && !(polite && currentShort != null && currentShort?.key != BRIEF_KEY)) {
+                val item = OwnItems.status(app, BRIEF_KEY, emoji, text, details, chip, CapsulePolicy.Kind.SHORT)
+                presentItem(app, item, s, forcedHoldMs = holdMs)
+            }
+        }
+        if (delayMs > 0L) main.postDelayed(show, delayMs) else runOnMain { show() }
     }
 
     /** Screen is on and unlocked: show what arrived meanwhile, for its full time. */
     fun onScreenUsable(context: Context) = runOnMain {
-        // A swiped-away weather capsule comes back with the next unlock.
-        dismissedOngoing.remove(WEATHER_KEY)
+        // Swiped-away weather comes back with the next unlock.
+        dismissedOngoing.remove(AMBIENT_KEY)
         dropExpired(context)
         if (missed.isEmpty()) return@runOnMain
         val oldest = System.currentTimeMillis() - UNSEEN_TTL_MS
@@ -684,7 +695,7 @@ object CapsuleMirror {
         val it = ongoingByKey.entries.iterator()
         while (it.hasNext()) {
             val (key, item) = it.next()
-            // Weather, pin and timer belong to no app in the list.
+            // Weather, score, pin and timer belong to no app in the list.
             if (item.pkg != selfPkg && !CapsulePolicy.isAppAllowed(item.pkg, selfPkg, allApps, allowedApps, blockedApps)) {
                 lastHash.remove(key)
                 it.remove()
@@ -1013,12 +1024,12 @@ object CapsuleMirror {
                     CapsuleLook.Style.CALL -> 4
                     CapsuleLook.Style.NAVIGATION -> 3
                     CapsuleLook.Style.TIMER -> 2
-                    else -> if (it.key == WEATHER_KEY) 0 else 1
+                    else -> if (it.key == AMBIENT_KEY) 0 else 1
                 }
             }
         }
 
-    private fun isScreenUsable(context: Context): Boolean =
+    fun isScreenUsable(context: Context): Boolean =
         context.getSystemService(PowerManager::class.java).isInteractive &&
             !context.getSystemService(KeyguardManager::class.java).isKeyguardLocked
 

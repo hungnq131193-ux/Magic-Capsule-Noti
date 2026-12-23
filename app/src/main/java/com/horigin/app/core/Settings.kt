@@ -51,7 +51,7 @@ data class SettingsData(
     val capsuleExperimental: Boolean = false,
     /** 0 follow system, 1 light, 2 dark. */
     val theme: Int = 0,
-    /** Weather capsule (Open-Meteo); off by default, the only feature besides OTA that uses the network. */
+    /** Weather capsule (Open-Meteo); off by default like everything else that uses the network, except OTA. */
     val weatherEnabled: Boolean = false,
     val weatherPlace: String = "",
     val weatherLat: String = "",
@@ -61,6 +61,23 @@ data class SettingsData(
     /** Running timer: end time (wall clock, 0 = none) and what it is for. */
     val timerEndMs: Long = 0L,
     val timerLabel: String = "",
+    /** Lunar date in the turns with the weather. */
+    val lunarEnabled: Boolean = false,
+    /** Charging level and battery temperature, on plugging in and in the turns. */
+    val chargeEnabled: Boolean = false,
+    /** Minutes the capsule stays empty after a round of the turns; 0 = never. */
+    val ambientRestMin: Int = 0,
+    /** Live score of the teams in [footballTeams], each as `id|abbreviation|name`. */
+    val footballEnabled: Boolean = false,
+    val footballTeams: Set<String> = emptySet(),
+    /** Tell when the gold or fuel price has changed. */
+    val goldEnabled: Boolean = false,
+    val fuelEnabled: Boolean = false,
+    /** Petrolimex price zone, 1 or 2. */
+    val fuelZone: Int = 1,
+    /** Last prices shown (VND), so only a change is told; 0 = none yet. */
+    val goldSeen: Long = 0L,
+    val fuelSeen: Int = 0,
     /** Messages of [dropApps] drip out of the camera as a glass card (needs "display over other apps"). */
     val dropEnabled: Boolean = false,
     val dropApps: Set<String> = emptySet(),
@@ -78,6 +95,8 @@ data class SettingsData(
     val dropInkMode: Int = 0,
     /** Suppresses the glass drop banner while the screen is in landscape (games, full-screen video). */
     val dropHideLandscape: Boolean = false,
+    /** Suppresses the glass drop banner while an app uses the camera. */
+    val dropHideCamera: Boolean = false,
     /** Channels (`pkg|channel`) whose banner the user says is off; the phone may still report it as on. Up to 1.0.4: whole apps. */
     val dropBannerDone: Set<String> = emptySet(),
 )
@@ -109,6 +128,16 @@ object AppSettings {
     private val kPinnedNote = stringPreferencesKey("pinned_note")
     private val kTimerEnd = longPreferencesKey("timer_end")
     private val kTimerLabel = stringPreferencesKey("timer_label")
+    private val kLunar = booleanPreferencesKey("lunar")
+    private val kCharge = booleanPreferencesKey("charge")
+    private val kAmbientRest = intPreferencesKey("ambient_rest")
+    private val kFootball = booleanPreferencesKey("football")
+    private val kFootballTeams = stringSetPreferencesKey("football_teams")
+    private val kGold = booleanPreferencesKey("gold")
+    private val kFuel = booleanPreferencesKey("fuel")
+    private val kFuelZone = intPreferencesKey("fuel_zone")
+    private val kGoldSeen = longPreferencesKey("gold_seen")
+    private val kFuelSeen = intPreferencesKey("fuel_seen")
     private val kDrop = booleanPreferencesKey("drop_card")
     private val kDropApps = stringSetPreferencesKey("drop_card_apps")
     private val kDropBlockedApps = stringSetPreferencesKey("drop_card_blocked_apps")
@@ -118,6 +147,7 @@ object AppSettings {
     private val kDropSpeed = intPreferencesKey("drop_card_speed_ms")
     private val kDropInkMode = intPreferencesKey("drop_card_ink")
     private val kDropHideLandscape = booleanPreferencesKey("drop_card_hide_landscape")
+    private val kDropHideCamera = booleanPreferencesKey("drop_card_hide_camera")
     private val kDropBannerDone = stringSetPreferencesKey("drop_card_banner_done")
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
@@ -185,6 +215,16 @@ object AppSettings {
             pinnedNote = p[kPinnedNote] ?: d.pinnedNote,
             timerEndMs = p[kTimerEnd] ?: d.timerEndMs,
             timerLabel = p[kTimerLabel] ?: d.timerLabel,
+            lunarEnabled = p[kLunar] ?: d.lunarEnabled,
+            chargeEnabled = p[kCharge] ?: d.chargeEnabled,
+            ambientRestMin = (p[kAmbientRest] ?: d.ambientRestMin).coerceIn(0, 60),
+            footballEnabled = p[kFootball] ?: d.footballEnabled,
+            footballTeams = p[kFootballTeams] ?: d.footballTeams,
+            goldEnabled = p[kGold] ?: d.goldEnabled,
+            fuelEnabled = p[kFuel] ?: d.fuelEnabled,
+            fuelZone = (p[kFuelZone] ?: d.fuelZone).coerceIn(1, 2),
+            goldSeen = p[kGoldSeen] ?: d.goldSeen,
+            fuelSeen = p[kFuelSeen] ?: d.fuelSeen,
             dropEnabled = p[kDrop] ?: d.dropEnabled,
             dropApps = p[kDropApps] ?: d.dropApps,
             dropBlockedApps = p[kDropBlockedApps] ?: d.dropBlockedApps,
@@ -194,6 +234,7 @@ object AppSettings {
             dropSpeedMs = DropGeometry.enterMs(p[kDropSpeed] ?: d.dropSpeedMs),
             dropInkMode = (p[kDropInkMode] ?: d.dropInkMode).coerceIn(0, 2),
             dropHideLandscape = p[kDropHideLandscape] ?: d.dropHideLandscape,
+            dropHideCamera = p[kDropHideCamera] ?: d.dropHideCamera,
             dropBannerDone = p[kDropBannerDone] ?: d.dropBannerDone,
         )
     }
@@ -219,6 +260,16 @@ object AppSettings {
         p[kPinnedNote] = s.pinnedNote
         p[kTimerEnd] = s.timerEndMs
         p[kTimerLabel] = s.timerLabel
+        p[kLunar] = s.lunarEnabled
+        p[kCharge] = s.chargeEnabled
+        p[kAmbientRest] = s.ambientRestMin
+        p[kFootball] = s.footballEnabled
+        p[kFootballTeams] = s.footballTeams
+        p[kGold] = s.goldEnabled
+        p[kFuel] = s.fuelEnabled
+        p[kFuelZone] = s.fuelZone
+        p[kGoldSeen] = s.goldSeen
+        p[kFuelSeen] = s.fuelSeen
         p[kDrop] = s.dropEnabled
         p[kDropApps] = s.dropApps
         p[kDropBlockedApps] = s.dropBlockedApps
@@ -228,6 +279,7 @@ object AppSettings {
         p[kDropSpeed] = s.dropSpeedMs
         p[kDropInkMode] = s.dropInkMode
         p[kDropHideLandscape] = s.dropHideLandscape
+        p[kDropHideCamera] = s.dropHideCamera
         p[kDropBannerDone] = s.dropBannerDone
     }
 }

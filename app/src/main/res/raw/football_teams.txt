@@ -1,0 +1,310 @@
+#aff.championship
+5518|CAM|Cambodia
+4895|IDN|Indonesia
+7348|LAO|Laos
+2405|MAS|Malaysia
+6770|MYA|Myanmar
+7347|PHI|Philippines
+4384|SIN|Singapore
+4396|THA|Thailand
+8664|TLS|Timor-Leste
+7349|VIE|Vietnam
+#eng.1
+349|BOU|AFC Bournemouth
+359|ARS|Arsenal
+362|AVL|Aston Villa
+337|BRE|Brentford
+331|BHA|Brighton & Hove Albion
+363|CHE|Chelsea
+388|COV|Coventry City
+384|CRY|Crystal Palace
+368|EVE|Everton
+370|FUL|Fulham
+306|HUL|Hull City
+373|IPS|Ipswich Town
+357|LEE|Leeds United
+364|LIV|Liverpool
+382|MNC|Manchester City
+360|MAN|Manchester United
+361|NEW|Newcastle United
+393|NFO|Nottingham Forest
+366|SUN|Sunderland
+367|TOT|Tottenham Hotspur
+#esp.1
+96|ALA|Alavés
+93|ATH|Athletic Club
+1068|ATM|Atlético Madrid
+83|BAR|Barcelona
+85|CEL|Celta Vigo
+90|DEP|Deportivo
+3751|ELC|Elche
+88|ESP|Espanyol
+2922|GET|Getafe
+1538|LEV|Levante
+99|MCF|Málaga
+97|OSA|Osasuna
+87|RAC|Racing Santander
+101|RAY|Rayo Vallecano
+244|BET|Real Betis
+86|RMA|Real Madrid
+89|RSO|Real Sociedad
+243|SEV|Sevilla
+94|VAL|Valencia
+102|VIL|Villarreal
+#ita.1
+103|MIL|AC Milan
+104|ROMA|AS Roma
+105|ATA|Atalanta
+107|BOL|Bologna
+2925|CAG|Cagliari
+2572|COMO|Como
+109|FIO|Fiorentina
+4057|FRO|Frosinone
+3263|GEN|Genoa
+110|INT|Internazionale
+111|JUV|Juventus
+112|LAZ|Lazio
+113|LEC|Lecce
+4007|MON|Monza
+114|NAP|Napoli
+115|PAR|Parma
+3997|SAS|Sassuolo
+239|TOR|Torino
+118|UDI|Udinese
+17530|VEN|Venezia
+#ger.1
+598|FCU|1. FC Union Berlin
+131|B04|Bayer Leverkusen
+132|MUN|Bayern Munich
+124|DOR|Borussia Dortmund
+268|BMG|Borussia Mönchengladbach
+125|SGE|Eintracht Frankfurt
+3841|FCA|FC Augsburg
+122|KOE|FC Cologne
+127|HSV|Hamburg SV
+2950|M05|Mainz
+11420|RBL|RB Leipzig
+126|SCF|SC Freiburg
+3307|SCP|SC Paderborn 07
+10388|ELV|SV Elversberg
+133|S04|Schalke 04
+7911|TSG|TSG Hoffenheim
+134|VFB|VfB Stuttgart
+137|SVW|Werder Bremen
+#fra.1
+172|AUX|AJ Auxerre
+174|MON|AS Monaco
+7868|ANG|Angers
+6997|BRE|Brest
+3236|HAC|Le Havre AC
+2697|MNS|Le Mans
+175|RCL|Lens
+166|LILL|Lille
+273|LOR|Lorient
+167|LYON|Lyon
+176|OLM|Marseille
+2502|NICE|Nice
+6851|PAR|Paris FC
+160|PSG|Paris Saint-Germain
+169|REN|Stade Rennais
+180|STR|Strasbourg
+179|TOU|Toulouse
+170|TRY|Troyes
+#uefa.champions
+887|AEK|AEK Athens
+104|ROMA|AS Roma
+359|ARS|Arsenal
+362|AVL|Aston Villa
+1068|ATM|Atlético Madrid
+83|BAR|Barcelona
+132|MUN|Bayern Munich
+2980|BODO|Bodo/Glimt
+124|DOR|Borussia Dortmund
+570|BRU|Club Brugge
+2572|COMO|Como
+437|FCP|FC Porto
+436|FEN|Fenerbahce
+142|FEY|Feyenoord Rotterdam
+432|GAL|Galatasaray
+110|INT|Internazionale
+4411|LAS|LASK Linz
+175|RCL|Lens
+166|LILL|Lille
+364|LIV|Liverpool
+382|MNC|Manchester City
+360|MAN|Manchester United
+114|NAP|Napoli
+148|PSV|PSV Eindhoven
+160|PSG|Paris Saint-Germain
+11420|RBL|RB Leipzig
+244|BET|Real Betis
+86|RMA|Real Madrid
+21922|SAB|Sabah FK
+493|SHK|Shakhtar Donetsk
+494|SLP|Slavia Prague
+521|SLB|Slovan Bratislava
+2250|SCP|Sporting CP
+134|VFB|VfB Stuttgart
+510|VFK|Viking FK
+102|VIL|Villarreal
+#uefa.europa
+103|MIL|AC Milan
+349|BOU|AFC Bournemouth
+140|AZ|AZ Alkmaar
+441|AND|Anderlecht
+20024|ARA|Ararat-Armenia
+131|B04|Bayer Leverkusen
+1929|SLB|Benfica
+1895|BES|Besiktas
+85|CEL|Celta Vigo
+256|CEL|Celtic
+384|CRY|Crystal Palace
+597|DZG|Dinamo Zagreb
+622|FER|Ferencvaros
+13083|HBE|Hapoel Be'er
+11505|JAG|Jagiellonia Bialystok
+111|JUV|Juventus
+2990|LECH|Lech Poznan
+490|LEV|Levski Sofia
+987|LSK|Lillestrom
+167|LYON|Lyon
+176|OLM|Marseille
+147|NEC|NEC Nijmegen
+3362|NKC|NK Celje
+1010|OFI|OFI Crete
+435|OLY|Olympiacos
+617|OMON|Omonia Nicosia
+2790|SLZ|RB Salzburg
+89|RSO|Real Sociedad
+3746|STG|SK Sturm Graz
+433|SPP|Sparta Prague
+169|REN|Stade Rennais
+366|SUN|Sunderland
+7911|TSG|TSG Hoffenheim
+21615|TOR|Torreense
+5807|USG|Union St.-Gilloise
+11706|PLZ|Viktoria Plzen
+#afc.asian.cup
+628|AUS|Australia
+4381|BHR|Bahrain
+658|CHN|China
+4895|IDN|Indonesia
+469|IRN|Iran
+4375|IRQ|Iraq
+627|JPN|Japan
+2917|JOR|Jordan
+841|KUW|Kuwait
+6724|KGZ|Kyrgyz Republic
+4860|PRK|North Korea
+2841|OMA|Oman
+6167|PLE|Palestine
+4398|QAT|Qatar
+655|KSA|Saudi Arabia
+4384|SIN|Singapore
+451|KOR|South Korea
+4380|SYR|Syria
+6723|TJK|Tajikistan
+4396|THA|Thailand
+4397|UAE|United Arab Emirates
+2570|UZB|Uzbekistan
+7349|VIE|Vietnam
+6014|YEM|Yemen
+#fifa.world
+624|ALG|Algeria
+202|ARG|Argentina
+628|AUS|Australia
+474|AUT|Austria
+459|BEL|Belgium
+452|BIH|Bosnia-Herzegovina
+205|BRA|Brazil
+206|CAN|Canada
+2597|CPV|Cape Verde
+208|COL|Colombia
+2850|COD|Congo DR
+477|CRO|Croatia
+11678|CUW|Curaçao
+450|CZE|Czechia
+209|ECU|Ecuador
+2620|EGY|Egypt
+448|ENG|England
+478|FRA|France
+481|GER|Germany
+4469|GHA|Ghana
+2654|HAI|Haiti
+469|IRN|Iran
+4375|IRQ|Iraq
+4789|CIV|Ivory Coast
+627|JPN|Japan
+2917|JOR|Jordan
+203|MEX|Mexico
+2869|MAR|Morocco
+449|NED|Netherlands
+2666|NZL|New Zealand
+464|NOR|Norway
+2659|PAN|Panama
+210|PAR|Paraguay
+482|POR|Portugal
+4398|QAT|Qatar
+655|KSA|Saudi Arabia
+580|SCO|Scotland
+654|SEN|Senegal
+467|RSA|South Africa
+451|KOR|South Korea
+164|ESP|Spain
+466|SWE|Sweden
+475|SUI|Switzerland
+659|TUN|Tunisia
+465|TUR|Türkiye
+660|USA|United States
+212|URU|Uruguay
+2570|UZB|Uzbekistan
+#ksa.1
+21833|ABH|Abha
+8346|AHL|Al Ahli
+131746|DIR|Al Diriyah
+8363|ETT|Al Ettifaq
+21446|ALF|Al Faisaly
+13033|FAT|Al Fateh
+21827|FAY|Al Fayha
+21964|HAZ|Al Hazem
+929|HIL|Al Hilal
+2276|ITT|Al Ittihad
+21829|KHA|Al Khaleej
+22028|KHO|Al Kholood
+817|NSR|Al Nassr
+22022|QAD|Al Qadsiah
+21965|RIY|Al Riyadh
+793|SHA|Al Shabab
+18459|TAA|Al Taawoun
+130899|NEOM|Neom SC
+#usa.1
+18418|ATL|Atlanta United FC
+20906|ATX|Austin FC
+9720|MTL|CF Montréal
+21300|CLT|Charlotte FC
+182|CHI|Chicago Fire FC
+184|COL|Colorado Rapids
+183|CLB|Columbus Crew
+193|DC|D.C. United
+18267|CIN|FC Cincinnati
+185|DAL|FC Dallas
+6077|HOU|Houston Dynamo FC
+20232|MIA|Inter Miami CF
+187|LA|LA Galaxy
+18966|LAFC|LAFC
+17362|MIN|Minnesota United FC
+18986|NSH|Nashville SC
+189|NE|New England Revolution
+17606|NYC|New York City FC
+12011|ORL|Orlando City SC
+10739|PHI|Philadelphia Union
+9723|POR|Portland Timbers
+4771|RSL|Real Salt Lake
+190|RBNY|Red Bull New York
+22529|SD|San Diego FC
+191|SJ|San Jose Earthquakes
+9726|SEA|Seattle Sounders FC
+186|SKC|Sporting Kansas City
+21812|STL|St. Louis CITY SC
+7318|TOR|Toronto FC
+9727|VAN|Vancouver Whitecaps

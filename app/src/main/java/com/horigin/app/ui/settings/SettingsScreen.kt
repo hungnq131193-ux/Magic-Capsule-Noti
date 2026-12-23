@@ -38,37 +38,47 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.horigin.app.R
+import com.horigin.app.capsule.Ambient
 import com.horigin.app.capsule.IslandExtras
 import com.horigin.app.core.AppSettings
 import com.horigin.app.core.SettingsData
+import com.horigin.app.sources.Lunar
 import com.horigin.app.sources.WeatherSource
 import com.horigin.app.ui.common.CardDivider
 import com.horigin.app.ui.common.CardTitle
 import com.horigin.app.ui.common.HintText
 import com.horigin.app.ui.common.SectionCard
+import com.horigin.app.ui.common.Segments
 import com.horigin.app.ui.common.SettingSwitch
 import java.text.DateFormat
+import java.time.LocalDate
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.launch
 
+private val restChoices = listOf(0, 2, 5, 10)
 private val timerChoices = listOf(5, 10, 15, 30, 60)
 
-/** Tab 3 ("Tiện ích"): Live weather on the capsule, pinned reminders, and quick countdown timers. */
+/** Tab 3 ("Tiện ích"): information in turns, football, prices, pinned reminders, and quick countdown timers. */
 @Composable
 fun SettingsScreen(settings: SettingsData) {
-    WeatherCard(settings)
+    TurnsCard(settings)
+    FootballCard(settings)
+    PriceCard(settings)
     PinCard(settings)
     TimerCard(settings)
 }
 
+/** Weather, lunar date and charging share the capsule, so they share a card and the rest between rounds. */
 @Composable
-private fun WeatherCard(settings: SettingsData) {
+private fun TurnsCard(settings: SettingsData) {
     var picking by remember { mutableStateOf(false) }
     val liveWeather by WeatherSource.current.collectAsState()
 
     SectionCard {
-        CardTitle(stringResource(R.string.feat_weather))
+        CardTitle(stringResource(R.string.turns_title))
+        HintText(stringResource(R.string.turns_desc))
+        Spacer(Modifier.height(4.dp))
         SettingSwitch(
             title = stringResource(R.string.feat_weather),
             description = stringResource(R.string.feat_weather_desc),
@@ -77,7 +87,6 @@ private fun WeatherCard(settings: SettingsData) {
             AppSettings.edit { copy(weatherEnabled = on) }
             if (on && settings.weatherLat.isEmpty()) picking = true
         }
-        CardDivider()
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -104,6 +113,27 @@ private fun WeatherCard(settings: SettingsData) {
                 Text(stringResource(R.string.feat_weather_choose))
             }
         }
+        CardDivider()
+        SettingSwitch(
+            title = stringResource(R.string.feat_lunar),
+            description = stringResource(R.string.feat_lunar_desc, Ambient.lunarDate(LocalContext.current, Lunar.of(LocalDate.now()))),
+            checked = settings.lunarEnabled,
+        ) { on -> AppSettings.edit { copy(lunarEnabled = on) } }
+        CardDivider()
+        SettingSwitch(
+            title = stringResource(R.string.feat_charge),
+            description = stringResource(R.string.feat_charge_desc),
+            checked = settings.chargeEnabled,
+        ) { on -> AppSettings.edit { copy(chargeEnabled = on) } }
+        CardDivider()
+        Text(stringResource(R.string.turns_rest), fontSize = 13.5.sp, color = MaterialTheme.colorScheme.onSurface)
+        Spacer(Modifier.height(6.dp))
+        Segments(
+            labels = restChoices.map { if (it == 0) stringResource(R.string.turns_rest_none) else stringResource(R.string.turns_rest_minutes, it) },
+            selected = restChoices.indexOf(settings.ambientRestMin),
+        ) { i -> AppSettings.edit { copy(ambientRestMin = restChoices[i]) } }
+        Spacer(Modifier.height(4.dp))
+        HintText(stringResource(R.string.turns_rest_desc))
     }
 
     if (picking) {

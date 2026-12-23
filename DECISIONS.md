@@ -689,3 +689,21 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
 - **Tách code**, giữ nguyên logic: `CapsuleMirror` 2092 → ~1090 dòng (chỉ quyết định hiện gì, bao lâu) + `NotifReader`, `AppIdentity`, `CapsulePoster`, `CardPresenter`, `OwnItems`, `CapsuleItem`; `OtaRelease` tách khỏi `OtaUpdater`; `DropModel`, `ContrastLabel` tách khỏi `DropCardView`; `BannerOverlaps`, `GlassBannerPreview` tách khỏi `BannerScreen`. Xóa phụ đề kiểu cũ không còn dùng.
 - **Sửa lỗi**: mã OTP hết hạn trong lúc máy ngủ có thể hiện lại sau khi mở khóa (`dropExpired`, `isOver`); app đã loại khỏi viên nang vẫn lên viên nang trong tin tổng hợp sau mở khóa; sửa danh sách ứng dụng làm mất tin chỉ-hiện-biểu-ngữ đang chờ mở khóa.
 - Kiểm chứng: 62 test PASS, lint 0 lỗi, ALL PASS (`Magic-Capsule-Noti-v1.0.6-b135.apk`, vc135, SHA-256 `4372dd57…aa4469`). Telegram: báo cáo 3513, APK 3514. Người dùng duyệt, đưa lên GitHub 2026-12-23.
+
+## 2026-12-23 — 1.0.7 (thông tin luân phiên, bóng đá, giá vàng xăng, sạc pin, tắt biểu ngữ khi dùng camera)
+- Người dùng duyệt cả 6 ý A–F sau khi đọc báo cáo về một app thông tin trên viên nang. Mọi mục mới mặc định tắt.
+- **Một chỗ luân phiên** (`Ambient`, `AMBIENT_KEY`): sạc pin, thời tiết (AQI, UV), ngày âm thay nhau 30 giây một mục, thay vì mỗi mục một viên nang giành chỗ. "Nghỉ sau mỗi lượt" 0/2/5/10 phút; mở khóa thì bắt đầu lượt mới; sắp mưa thì không nghỉ.
+- **Âm lịch**: dùng lại `Lunar.java` của app Lịch Âm (bỏ bộ nhớ đệm). Bộ tính của app kia sai ở năm nhuận nên không dùng. Test có ngày lễ của 2023, 2025, 2028 và kiểm liền mạch 30 năm.
+- **Bóng đá** (`FootballSource`, ESPN): địa chỉ `all/...` theo từng đội ở mọi giải. Hỏi trận tới 1 giờ/lần, hỏi tỷ số 1 phút/lần chỉ trong lúc đá; đếm ngược từ 15 phút trước trận; kết quả ở lại 10 phút; tỷ số cũ quá 5 phút không coi là trực tiếp. Không có V.League.
+- **Giá** (`PriceSource`, webgia.com; sjc.com.vn chặn máy): 30 phút/lần, chỉ báo khi giá đổi, 3 phút, lần lượt từng loại, chỉ khi có người nhìn. Vàng phải có đơn vị trên trang (đồng/chỉ hoặc đồng/lượng) và nằm trong khoảng hợp lý, nếu không thì coi như chưa có giá.
+- **Sạc pin**: báo 6 giây khi cắm, khi đầy, khi pin từ 45°C (báo lại sau khi đã xuống dưới 42°C); cắm lúc khóa máy thì báo khi mở khóa.
+- **Camera** (`CameraWatch`): `AvailabilityCallback` không cần quyền. Chỉ tính khi camera bị giữ từ 2,5 giây, để mở khóa khuôn mặt không làm mất biểu ngữ.
+- `LiveInfo` gom mọi vòng lặp, tách khỏi `NotifListener`; tất cả dừng khi tắt màn hình. Vẫn không dịch vụ nền, không Trợ năng, không thêm quyền.
+- Mạng: gom về `Http.kt`; `verify_apk.sh` đổi luật "network only" theo (OtaUpdater + Http). Thêm `org.json` chỉ cho unit test.
+
+### 1.0.7 test 2 (vc137) — bóng đá
+- Người dùng báo không tải được danh sách đội và muốn chọn nhiều đội. Không tái hiện được lỗi tải từ máy chủ ở Việt Nam (cả 12 giải trả 200), nên bỏ hẳn sự phụ thuộc: danh sách đội nằm trong app (`raw/football_teams.txt`, tạo bằng `scripts/update_teams.py`, chạy lại mỗi mùa giải).
+- Chọn tối đa 10 đội ở nhiều giải; mỗi đội một `Follow`. Nhiều trận cùng lúc thay nhau 20 giây; hai đội đã chọn gặp nhau chỉ là một trận.
+- Lịch và tỷ số hỏi `site.web.api.espn.com` trước, hỏng thì `site.api.espn.com` (hai hệ thống máy chủ khác nhau, địa chỉ sau có bộ lọc 403). Cả hai hỏng thì thẻ Bóng đá ghi mã lỗi.
+- ESPN ghi trận hoãn là `post` + chưa xong: không lên viên nang, thẻ ghi "chưa có lịch hoặc bị hoãn".
+- Người dùng thử vc137 và duyệt đưa lên GitHub (2026-12-23). Tỷ số trong lúc trận đang đá chưa từng được thấy từ nguồn thật.

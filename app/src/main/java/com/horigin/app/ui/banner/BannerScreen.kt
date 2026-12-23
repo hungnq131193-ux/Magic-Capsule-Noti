@@ -126,6 +126,14 @@ fun BannerScreen(settings: SettingsData, resumeTick: Int) {
                         copy(dropHideLandscape = on)
                     }
                 }
+                Spacer(Modifier.height(4.dp))
+                SettingSwitch(
+                    title = stringResource(R.string.drop_hide_camera),
+                    description = stringResource(R.string.drop_hide_camera_desc),
+                    checked = settings.dropHideCamera,
+                ) { on ->
+                    AppSettings.edit { copy(dropHideCamera = on) }
+                }
             }
         }
         AnimatedVisibility(visible = settings.dropEnabled && allowed) {

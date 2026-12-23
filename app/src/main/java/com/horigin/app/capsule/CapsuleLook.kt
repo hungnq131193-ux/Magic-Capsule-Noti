@@ -121,10 +121,6 @@ object CapsuleLook {
     fun otpValidMinutes(body: String): Int? =
         OTP_VALID.find(collapse(body))?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it in 1..60 }
 
-    /** Which of [count] weather lines is on the chip now; changes every [stepMs]. */
-    fun weatherTurn(nowMs: Long, count: Int, stepMs: Long): Int =
-        if (count <= 1) 0 else ((nowMs / stepMs) % count).toInt()
-
     /** Labels of the source's "Reply" and "Mark as read" buttons. */
     fun isReplyOrReadLabel(label: String): Boolean = REPLY_READ_LABEL.containsMatchIn(collapse(label))
 

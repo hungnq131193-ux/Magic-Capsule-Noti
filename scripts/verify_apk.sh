@@ -29,7 +29,7 @@ check() { if "${@:2}"; then echo "PASS  $1"; else echo "FAIL  $1"; fail=1; fi; }
   check "R3 manifest: no mic/usage/fgs" bash -c "! grep -qi 'RECORD_AUDIO\|PACKAGE_USAGE_STATS\|FOREGROUND_SERVICE' '$MAN'"
   # Allowed again by the user on 2026-12-22, for the drop card only.
   check "R3 source: overlay windows only in overlay/" bash -c "! (grep -rl 'TYPE_APPLICATION_OVERLAY' app/src/main/java | grep -v '/com/horigin/app/overlay/')"
-  check "R3 source: network only in OtaUpdater + WeatherSource" bash -c "! (grep -rlE 'java\.net\.|HttpURLConnection|okhttp|Socket|WebView' app/src/main/java | grep -vE '^app/src/main/java/com/horigin/app/(core/OtaUpdater|sources/WeatherSource)\.kt$')"
+  check "R3 source: network only in OtaUpdater + Http" bash -c "! (grep -rlE 'java\.net\.|HttpURLConnection|okhttp|Socket|WebView' app/src/main/java | grep -vE '^app/src/main/java/com/horigin/app/(core/OtaUpdater|sources/Http)\.kt$')"
   check "Clean branding: no external app name in repo" bash -c "! grep -ri 'isle' app/src/ DECISIONS.md KNOWN_ISSUES.md"
   check "Clean branding: no external app name in APK"  bash -c "! grep -riw 'isle' '$STR' '$MAN'"
   sha256sum "$OUT"

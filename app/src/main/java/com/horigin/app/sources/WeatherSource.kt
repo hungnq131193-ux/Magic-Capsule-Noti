@@ -1,19 +1,15 @@
 package com.horigin.app.sources
 
+import android.net.Uri
 import com.horigin.app.R
 import com.horigin.app.core.DebugLog
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.withContext
 import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
-import java.net.URLEncoder
 import kotlin.math.roundToInt
 
 /**
- * The ONLY place in the app that uses the network. It talks to Open-Meteo (open-meteo.com) using
+ * Weather from Open-Meteo (open-meteo.com) using
  * its best-match forecast (UV, AQI, 15-minute rain), and sends nothing except the coordinates of the place the user
  * picked (or the place name while searching). No account, no key, no device or notification data.
  */
@@ -50,7 +46,7 @@ object WeatherSource {
     private const val GEOCODING = "https://geocoding-api.open-meteo.com/v1/search"
     private const val RAIN_LIKELY = 50
 
-    /** The capsule looks again every 30 s (countdown to rain, AQI and temperature in turns). */
+    /** The capsule looks again every 30 s; also how long one line of the turns stays. */
     const val REFRESH_MS = 30_000L
 
     /** Open-Meteo renews "current" every 15 min, so asking every 30 s only kept the radio awake. */
@@ -169,7 +165,7 @@ object WeatherSource {
 
     /** Looks a place up by name. Returns an empty list on any failure. */
     suspend fun search(query: String): List<Place> {
-        val q = URLEncoder.encode(query.trim(), "UTF-8")
+        val q = Uri.encode(query.trim())
         if (q.isEmpty()) return emptyList()
         val json = get("$GEOCODING?name=$q&count=8&language=vi&format=json") ?: return emptyList()
         val results = json.optJSONArray("results") ?: return emptyList()
@@ -216,25 +212,5 @@ object WeatherSource {
         else -> R.string.weather_cloudy
     }
 
-    private suspend fun get(url: String): JSONObject? = withContext(Dispatchers.IO) {
-        var connection: HttpURLConnection? = null
-        try {
-            connection = (URL(url).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 10_000
-                readTimeout = 10_000
-                requestMethod = "GET"
-                setRequestProperty("Accept", "application/json")
-            }
-            if (connection.responseCode != 200) {
-                DebugLog.log("Weather", "http ${connection.responseCode}")
-                return@withContext null
-            }
-            JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
-        } catch (e: Exception) {
-            DebugLog.log("Weather", "request failed: ${e.javaClass.simpleName}")
-            null
-        } finally {
-            connection?.disconnect()
-        }
-    }
+    private suspend fun get(url: String): JSONObject? = Http.json(url, "Weather")
 }

@@ -332,7 +332,8 @@ object CapsulePolicy {
         blockedApps: Set<String> = emptySet(),
         hideInLandscape: Boolean = false,
         isLandscape: Boolean = false,
-    ): Boolean = enabled && fits && !(hideInLandscape && isLandscape) &&
+        cameraBusy: Boolean = false,
+    ): Boolean = enabled && fits && !(hideInLandscape && isLandscape) && !cameraBusy &&
         (isTest || (if (allApps) pkg !in blockedApps else pkg in apps))
 
     /** A live event (code, delivery, download, directions) stays on the capsule: the card shows its start, and again only a new code. */

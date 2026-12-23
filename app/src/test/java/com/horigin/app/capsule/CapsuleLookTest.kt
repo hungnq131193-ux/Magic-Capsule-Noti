@@ -276,12 +276,4 @@ class CapsuleLookTest {
         assertEquals(null, com.horigin.app.sources.WeatherSource.firstRainSlot(listOf(0.5, 0.0)))
         assertEquals(null, com.horigin.app.sources.WeatherSource.firstRainSlot(listOf(0.0, 0.0)))
     }
-
-    @Test
-    fun weatherAlertsTakeTurnsWithTheTemperature() {
-        val step = 30_000L
-        assertEquals(0, CapsuleLook.weatherTurn(5 * step, 1, step))
-        assertEquals(listOf(0, 1, 0, 1), (0 until 4).map { CapsuleLook.weatherTurn(it * step, 2, step) })
-        assertEquals(listOf(0, 1, 2, 0), (0 until 4).map { CapsuleLook.weatherTurn(it * step, 3, step) })
-    }
 }

@@ -10,6 +10,7 @@ import com.horigin.app.core.AppSettings
 import com.horigin.app.core.DebugLog
 import com.horigin.app.core.Diag
 import com.horigin.app.core.SettingsData
+import com.horigin.app.overlay.CameraWatch
 import com.horigin.app.overlay.DropCard
 import com.horigin.app.overlay.DropModel
 import java.text.SimpleDateFormat
@@ -70,6 +71,7 @@ object CardPresenter {
         if (!tryOut && item.key in dismissed && current?.key != item.key) return false
         val fits = CapsulePolicy.fitsCard(isCall = isCall, isOwn = item.pkg == context.packageName && !tryOut, incomingCall = item.incomingCall)
         val landscape = DropCard.isLandscape(context)
+        val cameraBusy = s.dropHideCamera && CameraWatch.busy
         if (!CapsulePolicy.goesOnCard(
                 enabled = s.dropEnabled,
                 fits = fits,
@@ -80,12 +82,18 @@ object CardPresenter {
                 blockedApps = s.dropBlockedApps,
                 hideInLandscape = s.dropHideLandscape,
                 isLandscape = landscape,
+                cameraBusy = cameraBusy,
             )
         ) {
             if (s.dropEnabled && fits && s.dropHideLandscape && landscape) {
                 note(context, s, item.app, context.getString(R.string.drop_log_landscape))
                 if (tryOut) {
                     Toast.makeText(context.applicationContext, R.string.drop_landscape_muted_toast, Toast.LENGTH_SHORT).show()
+                }
+            } else if (s.dropEnabled && fits && cameraBusy) {
+                note(context, s, item.app, context.getString(R.string.drop_log_camera))
+                if (tryOut) {
+                    Toast.makeText(context.applicationContext, R.string.drop_camera_muted_toast, Toast.LENGTH_SHORT).show()
                 }
             } else if (fits) {
                 note(context, s, item.app, context.getString(R.string.drop_log_not_picked))

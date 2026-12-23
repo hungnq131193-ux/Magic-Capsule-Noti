@@ -24,6 +24,7 @@ import com.horigin.app.core.AppSettings
 import com.horigin.app.core.DebugLog
 import com.horigin.app.core.Diag
 import com.horigin.app.core.PermissionChecker
+import com.horigin.app.overlay.CameraWatch
 import com.horigin.app.overlay.DropCard
 import com.horigin.app.tiles.MasterTile
 import java.util.concurrent.ConcurrentHashMap
@@ -34,8 +35,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -48,27 +47,32 @@ class NotifListener : NotificationListenerService() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    private val screenOn = MutableStateFlow(true)
+    /** 0 while the screen is off; goes up each time it lights or is unlocked. */
+    private val awake = MutableStateFlow(1)
+    private val live by lazy { LiveInfo(applicationContext, scope, awake) }
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             DebugLog.log("Screen", "${intent.action?.substringAfterLast('.')} ${Diag.screen(context)}")
-            if (intent.action != Intent.ACTION_USER_PRESENT) screenOn.value = intent.action == Intent.ACTION_SCREEN_ON
             when (intent.action) {
                 Intent.ACTION_SCREEN_OFF -> CapsuleMirror.onScreenOff(context)
-                Intent.ACTION_USER_PRESENT -> CapsuleMirror.onScreenUsable(context)
+                Intent.ACTION_USER_PRESENT -> onUsable(context)
                 Intent.ACTION_SCREEN_ON ->
-                    if (!context.getSystemService(KeyguardManager::class.java).isKeyguardLocked) {
-                        CapsuleMirror.onScreenUsable(context)
-                    }
+                    if (!context.getSystemService(KeyguardManager::class.java).isKeyguardLocked) onUsable(context)
             }
+            awake.value = if (intent.action == Intent.ACTION_SCREEN_OFF) 0 else awake.value + 1
+        }
+
+        private fun onUsable(context: Context) {
+            CapsuleMirror.onScreenUsable(context)
+            live.onUsable()
         }
     }
 
     override fun onCreate() {
         super.onCreate()
         AppSettings.init(applicationContext)
-        screenOn.value = getSystemService(PowerManager::class.java).isInteractive
+        awake.value = if (getSystemService(PowerManager::class.java).isInteractive) 1 else 0
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_OFF)
             addAction(Intent.ACTION_SCREEN_ON)
@@ -83,6 +87,7 @@ class NotifListener : NotificationListenerService() {
         _connected.value = false
         scope.cancel()
         DropCard.standBy(this, false)
+        CameraWatch.watch(this, false)
         super.onDestroy()
     }
 
@@ -96,7 +101,7 @@ class NotifListener : NotificationListenerService() {
             HonorCapsule.capabilities().forEach { DebugLog.log("Honor", it) }
             reconcileActive(missedSinceMs = lastConnectedMs)
         }
-        startWeather()
+        live.start()
         standByJob?.cancel()
         standByJob = scope.launch {
             AppSettings.awaitLoaded()
@@ -114,44 +119,7 @@ class NotifListener : NotificationListenerService() {
         CapsuleMirror.showBrief(this, if (on) "🌙" else "🔔", getString(if (on) R.string.dnd_on else R.string.dnd_off))
     }
 
-    private var weatherJob: Job? = null
     private var standByJob: Job? = null
-
-    /**
-     * Weather capsule: looks every 30 s while the switch is on and the screen is lit, downloads less often
-     * (see [WeatherSource]). Nothing at all runs while the screen is off.
-     * ponytail: runs only while MagicOS keeps this process unfrozen; no foreground service by design.
-     */
-    private fun startWeather() {
-        weatherJob?.cancel()
-        weatherJob = scope.launch {
-            AppSettings.awaitLoaded()
-            AppSettings.state
-                .map { s ->
-                    listOf(
-                        s.capsuleEnabled && s.capsuleOngoingEnabled && s.weatherEnabled && s.weatherLat.isNotEmpty(),
-                        s.weatherPlace,
-                        s.weatherLat,
-                        s.weatherLon,
-                    )
-                }
-                .distinctUntilChanged()
-                .collectLatest { (on, place, lat, lon) ->
-                    if (on != true) {
-                        WeatherSource.clear()
-                        CapsuleMirror.showWeather(this@NotifListener, null)
-                        return@collectLatest
-                    }
-                    screenOn.collectLatest { lit ->
-                        while (lit) {
-                            WeatherSource.refresh(place as String, lat as String, lon as String)
-                            CapsuleMirror.showWeather(this@NotifListener, WeatherSource.current.value)
-                            delay(WeatherSource.REFRESH_MS)
-                        }
-                    }
-                }
-        }
-    }
 
     override fun onListenerDisconnected() {
         lastConnectedMs = System.currentTimeMillis()

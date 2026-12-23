@@ -16,6 +16,8 @@ import com.horigin.app.core.DebugLog
 import com.horigin.app.ui.MainActivity
 import java.text.DateFormat
 import java.util.Date
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 /** Things the user puts on the capsule: a pinned note and a timer. Both survive a restart (settings). */
@@ -129,10 +131,13 @@ class TimerDoneReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         AppSettings.init(context.applicationContext)
         val pending = goAsync()
-        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
-            AppSettings.awaitLoaded()
-            IslandExtras.timerDone(context.applicationContext)
-            pending.finish()
+        CoroutineScope(Dispatchers.Main).launch {
+            try {
+                AppSettings.awaitLoaded()
+                IslandExtras.timerDone(context.applicationContext)
+            } finally {
+                pending.finish()
+            }
         }
     }
 }

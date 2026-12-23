@@ -283,6 +283,34 @@ object CapsulePolicy {
     fun migrateBannerDone(done: Set<String>, pkg: String, channelKey: String): Set<String> =
         if (pkg in done) done - pkg + channelKey else done
 
+    /**
+     * Telegram and its forks name their channels `0channel_<what>_<random number>`. While such an app is open it wants
+     * its in-app channel at "high": a lower one is deleted and made anew under another number, banner on again.
+     */
+    private val RENEWED_CHANNEL = Regex("""^\d+channel_.+_-?\d+$""")
+
+    fun renewsChannels(channelId: String): Boolean = RENEWED_CHANNEL.matches(channelId)
+
+    /** Channel used only while the app itself is open; its banner follows the app's own in-app switch. */
+    fun isInAppChannel(channelId: String): Boolean = renewsChannels(channelId) && "_ia_" in channelId
+
+    /** [channelKey] without the random number, so a remade channel is known as the same one. */
+    private fun channelFamily(channelKey: String): String =
+        if (renewsChannels(channelKey.substringAfter('|'))) channelKey.substringBeforeLast('_') else channelKey
+
+    private fun withoutOlder(keys: Set<String>, channelKey: String): Set<String> {
+        val family = channelFamily(channelKey)
+        return keys.filterTo(LinkedHashSet()) { it == channelKey || channelFamily(it) != family }
+    }
+
+    /** [done] after a banner of [channelKey]; channels it has replaced are gone for good and must not pile up. */
+    fun updateBannerDone(done: Set<String>, pkg: String, channelKey: String): Set<String> =
+        withoutOlder(migrateBannerDone(done, pkg, channelKey), channelKey)
+
+    /** Channels whose banner covers the card, after a message on [channelKey] that [popsBanner] or no longer does. */
+    fun updateOverlaps(now: Set<String>, channelKey: String, popsBanner: Boolean): Set<String> =
+        withoutOlder(now, channelKey).let { if (popsBanner) it + channelKey else it - channelKey }
+
     /** The chat came back only because it now contains the reply the user just sent from the card. */
     fun isOwnReply(key: String, text: String, nowMs: Long, replyKey: String, reply: String, repliedMs: Long): Boolean =
         key == replyKey && nowMs - repliedMs in 0..OWN_REPLY_MS && reply.isNotEmpty() && text.trim().endsWith(reply)

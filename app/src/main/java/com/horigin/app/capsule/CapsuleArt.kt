@@ -12,7 +12,7 @@ import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
-import com.horigin.app.capsule.CapsuleMirror.ICON_PX
+import com.horigin.app.capsule.AppIdentity.ICON_PX
 
 /** Draws high-DPI (192x192) sharp icons, countdown halos, context stamps and badges inside the capsule. */
 object CapsuleArt {
@@ -20,7 +20,7 @@ object CapsuleArt {
     private const val TRACKER_PX = 64
 
     fun accent(logo: Bitmap, fallback: Int): Int {
-        val small = CapsuleMirror.scaleBitmapSafe(logo, SAMPLE_PX) ?: return fallback
+        val small = AppIdentity.scaleBitmapSafe(logo, SAMPLE_PX) ?: return fallback
         val px = IntArray(SAMPLE_PX * SAMPLE_PX)
         small.getPixels(px, 0, SAMPLE_PX, 0, 0, SAMPLE_PX, SAMPLE_PX)
         return CapsuleLook.accentFrom(px, fallback)
@@ -255,4 +255,32 @@ object CapsuleArt {
         paint.shader = BitmapShader(src, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply { setLocalMatrix(matrix) }
         canvas.drawOval(dst, paint)
     }
+
+    /** Left picture of the capsule: progress ring, turn arrow, sender with app badge, or just the logo. */
+    fun forStyle(
+        style: CapsuleLook.Style,
+        logo: Bitmap,
+        picture: Bitmap?,
+        accent: Int,
+        progress: Int,
+        max: Int,
+        indeterminate: Boolean,
+    ): Bitmap = when (style) {
+        CapsuleLook.Style.PROGRESS ->
+            progressRing(logo, if (indeterminate || max <= 0) -1f else progress.toFloat() / max, accent)
+        CapsuleLook.Style.NAVIGATION -> picture ?: logo
+        CapsuleLook.Style.MESSAGE, CapsuleLook.Style.CALL ->
+            if (picture != null) avatarWithBadge(picture, logo) else logo
+        else -> logo
+    }
+
+    fun emoji(emoji: String): Bitmap =
+        Bitmap.createBitmap(ICON_PX, ICON_PX, Bitmap.Config.ARGB_8888).also { bmp ->
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                textSize = ICON_PX * 0.78f
+                textAlign = Paint.Align.CENTER
+            }
+            val fm = paint.fontMetrics
+            Canvas(bmp).drawText(emoji, ICON_PX / 2f, ICON_PX / 2f - (fm.ascent + fm.descent) / 2f, paint)
+        }
 }

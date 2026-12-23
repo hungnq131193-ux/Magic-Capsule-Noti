@@ -11,39 +11,39 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class OtaUpdaterTest {
+class OtaReleaseTest {
 
     @Test
     fun detectsBothSemanticVersionBumpsAndSameVersionCiRebuilds() {
-        assertEquals(-1, OtaUpdater.compareVersions("1.0.0", "v1.0.1"))
-        assertEquals(0, OtaUpdater.compareVersions("1.0.0", "v1.0.0-93"))
-        assertEquals(1, OtaUpdater.compareVersions("1.1.0", "1.0.9"))
-        assertEquals(93, OtaUpdater.parseBuildCodeFromApkName("Magic-Capsule-Noti-v1.0.0-93.apk"))
-        assertEquals(0, OtaUpdater.parseBuildCodeFromApkName("Magic-Capsule-Noti-v1.0.0.apk"))
-        assertEquals(0, OtaUpdater.parseBuildCodeFromApkName("app-release.apk"))
+        assertEquals(-1, OtaRelease.compareVersions("1.0.0", "v1.0.1"))
+        assertEquals(0, OtaRelease.compareVersions("1.0.0", "v1.0.0-93"))
+        assertEquals(1, OtaRelease.compareVersions("1.1.0", "1.0.9"))
+        assertEquals(93, OtaRelease.parseBuildCodeFromApkName("Magic-Capsule-Noti-v1.0.0-93.apk"))
+        assertEquals(0, OtaRelease.parseBuildCodeFromApkName("Magic-Capsule-Noti-v1.0.0.apk"))
+        assertEquals(0, OtaRelease.parseBuildCodeFromApkName("app-release.apk"))
 
         // Clean APK naming without build suffix still upgrades cleanly across versions
-        assertTrue(OtaUpdater.isNewerRelease("1.0.0", 102, "1.0.1", 0))
+        assertTrue(OtaRelease.isNewerRelease("1.0.0", 102, "1.0.1", 0))
 
         // Semantic upgrade 1.0.0 -> 1.0.1
-        assertTrue(OtaUpdater.isNewerRelease("1.0.0", 92, "1.0.1", 93))
+        assertTrue(OtaRelease.isNewerRelease("1.0.0", 92, "1.0.1", 93))
         // Same versionName on GitHub, newer CI commit build 92 -> 93
-        assertTrue(OtaUpdater.isNewerRelease("1.0.0", 92, "1.0.0", 93))
+        assertTrue(OtaRelease.isNewerRelease("1.0.0", 92, "1.0.0", 93))
         // Same build -> not newer
-        assertFalse(OtaUpdater.isNewerRelease("1.0.0", 92, "1.0.0", 92))
+        assertFalse(OtaRelease.isNewerRelease("1.0.0", 92, "1.0.0", 92))
         // Older version -> not newer even if buildCode were larger
-        assertFalse(OtaUpdater.isNewerRelease("1.0.1", 92, "1.0.0", 99))
+        assertFalse(OtaRelease.isNewerRelease("1.0.1", 92, "1.0.0", 99))
     }
 
     @Test
     fun enforcesTrustedGithubDownloadOrigins() {
-        assertTrue(OtaUpdater.isTrustedGithubDownloadUrl("https://github.com/hungnq131193-ux/Magic-Capsule-Noti/releases/download/v1.0.1/Magic-Capsule-Noti-v1.0.1-95.apk"))
-        assertTrue(OtaUpdater.isTrustedGithubDownloadUrl("https://objects.githubusercontent.com/github-production-release-asset/123"))
-        assertTrue(OtaUpdater.isTrustedGithubDownloadUrl("https://release-assets.githubusercontent.com/github-production-release-asset/456"))
+        assertTrue(OtaRelease.isTrustedGithubDownloadUrl("https://github.com/hungnq131193-ux/Magic-Capsule-Noti/releases/download/v1.0.1/Magic-Capsule-Noti-v1.0.1-95.apk"))
+        assertTrue(OtaRelease.isTrustedGithubDownloadUrl("https://objects.githubusercontent.com/github-production-release-asset/123"))
+        assertTrue(OtaRelease.isTrustedGithubDownloadUrl("https://release-assets.githubusercontent.com/github-production-release-asset/456"))
 
-        assertFalse(OtaUpdater.isTrustedGithubDownloadUrl("http://github.com/hungnq131193-ux/Magic-Capsule-Noti/releases/download/v1.0.1/a.apk"))
-        assertFalse(OtaUpdater.isTrustedGithubDownloadUrl("https://github.com/evil-user/Magic-Capsule-Noti/releases/download/v1.0.1/a.apk"))
-        assertFalse(OtaUpdater.isTrustedGithubDownloadUrl("https://evil.example.com/Magic-Capsule-Noti.apk"))
+        assertFalse(OtaRelease.isTrustedGithubDownloadUrl("http://github.com/hungnq131193-ux/Magic-Capsule-Noti/releases/download/v1.0.1/a.apk"))
+        assertFalse(OtaRelease.isTrustedGithubDownloadUrl("https://github.com/evil-user/Magic-Capsule-Noti/releases/download/v1.0.1/a.apk"))
+        assertFalse(OtaRelease.isTrustedGithubDownloadUrl("https://evil.example.com/Magic-Capsule-Noti.apk"))
     }
 
     @Test
@@ -75,7 +75,7 @@ class OtaUpdaterTest {
             }
         """.trimIndent()
 
-        val parsed = OtaUpdater.parseLatestReleaseJson(json, currentVersion = "1.0.0", currentBuildCode = 92)
+        val parsed = OtaRelease.parseLatestReleaseJson(json, currentVersion = "1.0.0", currentBuildCode = 92)
         assertNotNull(parsed)
         parsed!!
         assertTrue(parsed.hasUpdate)
@@ -87,7 +87,7 @@ class OtaUpdaterTest {
         assertTrue(parsed.notes.contains("Đảo kính lỏng"))
 
         // Draft releases must be ignored.
-        assertNull(OtaUpdater.parseLatestReleaseJson(json.replace("\"draft\": false", "\"draft\": true"), "1.0.0", 92))
+        assertNull(OtaRelease.parseLatestReleaseJson(json.replace("\"draft\": false", "\"draft\": true"), "1.0.0", 92))
     }
 
     @Test
@@ -103,11 +103,11 @@ class OtaUpdaterTest {
                 zos.write(ByteArray(64) { 2 })
                 zos.closeEntry()
             }
-            val sha = OtaUpdater.sha256Hex(good)
+            val sha = OtaRelease.sha256Hex(good)
             assertEquals(64, sha.length)
-            assertTrue(OtaUpdater.isValidDownloadedApkFile(good, good.length(), sha))
-            assertFalse(OtaUpdater.isValidDownloadedApkFile(good, good.length() + 10L, sha))
-            assertFalse(OtaUpdater.isValidDownloadedApkFile(good, good.length(), "b".repeat(64)))
+            assertTrue(OtaRelease.isValidDownloadedApkFile(good, good.length(), sha))
+            assertFalse(OtaRelease.isValidDownloadedApkFile(good, good.length() + 10L, sha))
+            assertFalse(OtaRelease.isValidDownloadedApkFile(good, good.length(), "b".repeat(64)))
 
             // Missing classes.dex -> rejected.
             ZipOutputStream(FileOutputStream(badZip)).use { zos ->
@@ -115,7 +115,7 @@ class OtaUpdaterTest {
                 zos.write(ByteArray(80) { 3 })
                 zos.closeEntry()
             }
-            assertFalse(OtaUpdater.isValidDownloadedApkFile(badZip, badZip.length(), ""))
+            assertFalse(OtaRelease.isValidDownloadedApkFile(badZip, badZip.length(), ""))
         } finally {
             good.delete()
             badZip.delete()

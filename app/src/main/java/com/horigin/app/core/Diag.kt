@@ -3,7 +3,6 @@ package com.horigin.app.core
 import android.app.KeyguardManager
 import android.content.Context
 import android.os.PowerManager
-import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import java.util.Collections
 
@@ -54,7 +53,7 @@ object Diag {
         "screenOn=${context.getSystemService(PowerManager::class.java).isInteractive} " +
             "locked=${context.getSystemService(KeyguardManager::class.java).isKeyguardLocked}"
 
-    fun posted(context: Context, sbn: StatusBarNotification, @Suppress("UNUSED_PARAMETER") map: NotificationListenerService.RankingMap?) {
+    fun posted(context: Context, sbn: StatusBarNotification) {
         if (sbn.packageName == context.packageName) return
         val isNewKey = seenKeys.add(sbn.key)
         if (isNewKey && !sbn.isOngoing) {

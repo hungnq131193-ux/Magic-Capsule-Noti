@@ -9,7 +9,6 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.res.ColorStateList
 import android.content.res.Configuration
-import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Outline
@@ -45,31 +44,6 @@ import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-/** What one drop card shows. */
-class DropModel(
-    /** Which notification this is: another one drips in anew, the same one only changes its words. */
-    val key: String,
-    val app: String,
-    val title: String,
-    val text: String,
-    val picture: Bitmap,
-    /** App logo on the corner of [picture]; null when the picture is the logo itself. */
-    val badge: Bitmap?,
-    val reply: Notification.Action?,
-    val markRead: Notification.Action?,
-    val holdMs: Long,
-    /** The phone's own banner covers the usual place for a few seconds: stand below it until then. */
-    val underBanner: Boolean,
-    val onOpen: () -> Unit,
-    val onReplied: (String) -> Unit,
-    /** The card has started to leave, whatever the reason. */
-    val onGone: () -> Unit,
-    val onUserDismiss: () -> Unit = {},
-    val isCall: Boolean = false,
-    val answer: PendingIntent? = null,
-    val decline: PendingIntent? = null,
-)
-
 /**
  * Liquid-glass banner that drips out of the camera. Supports both upward swipe (back into the camera)
  * and horizontal left/right swipe dismiss.
@@ -99,43 +73,6 @@ class DropCardView(
         fun sendReply(action: Notification.Action, text: String): Boolean
         fun fire(action: Notification.Action): Boolean
         fun fireIntent(intent: PendingIntent?): Boolean
-    }
-
-    /**
-     * Draws a crisp opposite-hue rounded contour directly on the TextView's Layout before painting
-     * the fill, keeping white text readable over white apps and dark text readable over dark images
-     * without ever calling setTextColor() (zero invalidation loop).
-     */
-    private class ContrastLabel(context: Context) : TextView(context) {
-        var strokeColor: Int = Color.TRANSPARENT
-        var strokePx: Float = 0f
-
-        override fun onDraw(canvas: Canvas) {
-            val l = layout
-            if (l != null && strokePx > 0f && Color.alpha(strokeColor) > 0 &&
-                compoundDrawablesRelative.all { it == null } &&
-                (gravity and Gravity.VERTICAL_GRAVITY_MASK) == Gravity.TOP
-            ) {
-                val p = paint
-                val savedColor = p.color
-                val savedStyle = p.style
-                val savedWidth = p.strokeWidth
-                val savedJoin = p.strokeJoin
-                canvas.save()
-                canvas.translate(totalPaddingLeft.toFloat(), (extendedPaddingTop - scrollY).toFloat())
-                p.style = Paint.Style.STROKE
-                p.strokeJoin = Paint.Join.ROUND
-                p.strokeWidth = strokePx
-                p.color = strokeColor
-                l.draw(canvas)
-                canvas.restore()
-                p.style = savedStyle
-                p.strokeWidth = savedWidth
-                p.strokeJoin = savedJoin
-                p.color = savedColor
-            }
-            super.onDraw(canvas)
-        }
     }
 
     private val density = resources.displayMetrics.density

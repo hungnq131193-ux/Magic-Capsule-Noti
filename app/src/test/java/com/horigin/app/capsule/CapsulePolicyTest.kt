@@ -415,4 +415,27 @@ class CapsulePolicyTest {
         assertEquals(done, CapsulePolicy.migrateBannerDone(done, "com.zing.zalo", "com.zing.zalo|chat_v2"))
         assertFalse("com.zing.zalo|chat_v2" in done)
     }
+
+    @Test
+    fun telegramInAppChannelIsKnownByItsName() {
+        assertTrue(CapsulePolicy.isInAppChannel("0channel_private_ia_d41d8_-7721034455667788990"))
+        assertFalse(CapsulePolicy.isInAppChannel("0channel_private_d41d8_7721034455667788990"))
+        assertTrue(CapsulePolicy.renewsChannels("1channel_123456789_-42"))
+        assertFalse(CapsulePolicy.renewsChannels("zalo_chat_2"))
+        assertFalse(CapsulePolicy.isInAppChannel("news_ia_3"))
+    }
+
+    @Test
+    fun remadeChannelReplacesTheOldOneAndIsListedAgain() {
+        val old = "org.telegram.messenger|0channel_private_ia_d41d8_-111"
+        val new = "org.telegram.messenger|0channel_private_ia_d41d8_222"
+        val outside = "org.telegram.messenger|0channel_private_d41d8_333"
+        val done = CapsulePolicy.updateBannerDone(setOf(old, outside, "com.x|a_1"), "org.telegram.messenger", new)
+        assertEquals(setOf(outside, "com.x|a_1"), done)
+        assertEquals(setOf(new, outside), CapsulePolicy.updateOverlaps(setOf(old, outside), new, popsBanner = true))
+        // Switched off inside Telegram: the next channel no longer pops, so the row goes away by itself.
+        assertEquals(setOf(outside), CapsulePolicy.updateOverlaps(setOf(old, outside), new, popsBanner = false))
+        // Channels of other apps that merely end in a number stay apart.
+        assertEquals(setOf("com.x|a_1", "com.x|a_2"), CapsulePolicy.updateOverlaps(setOf("com.x|a_1"), "com.x|a_2", true))
+    }
 }

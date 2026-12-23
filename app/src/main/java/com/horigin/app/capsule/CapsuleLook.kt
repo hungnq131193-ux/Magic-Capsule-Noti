@@ -16,15 +16,9 @@ object CapsuleLook {
     /** Smart context stamp drawn on the capsule instead of a plain static icon + text. */
     enum class Stamp { NONE, MONEY_IN, MONEY_OUT, OTP, VOICE, DELIVERY }
 
-    /** Longest subtitle line; short enough to stay readable beside the camera. */
-    const val FRAME_CHARS = 18
-    const val MAX_TEXT_FRAMES = 6
-    const val NAME_FRAME_MS = 1_500L
-    const val TEXT_FRAME_MS = 2_200L
     const val MIN_LUMINANCE = 0.18
 
     private const val CHIP_CHARS = 8
-    const val LIVE_CHIP_FRAME_CHARS = 8
 
     /**
      * Lookahead width for B2 Edge-Fade Ribbon scroll: ~8-9 characters render bright white while
@@ -390,32 +384,6 @@ object CapsuleLook {
 
     private fun isVoiceWaveFrame(line: String): Boolean =
         line.startsWith("ılılı ") || line.startsWith("lılıl ") || line.startsWith("ı|ı|ı ") || line.startsWith("l|ılı ")
-
-    /** The name, then the message in whole-word pieces, like film subtitles. */
-    fun subtitleFrames(title: String, body: String): List<String> {
-        val name = collapse(title)
-        val text = collapse(body)
-        if (text.isEmpty() || text == name) return listOf(name)
-        val pieces = ArrayList<String>()
-        var rest = text
-        while (rest.isNotEmpty() && pieces.size < MAX_TEXT_FRAMES) {
-            if (rest.length <= FRAME_CHARS) {
-                pieces += rest
-                rest = ""
-                break
-            }
-            val space = rest.lastIndexOf(' ', FRAME_CHARS)
-            val piece = if (space > 0) rest.substring(0, space) else safeTake(rest, FRAME_CHARS)
-            pieces += piece
-            rest = rest.substring(piece.length).trimStart()
-        }
-        if (rest.isNotEmpty()) pieces[pieces.lastIndex] = safeTake(pieces.last(), FRAME_CHARS - 1).trimEnd() + "…"
-        return if (name.isEmpty()) pieces else listOf(name) + pieces
-    }
-
-    fun frameDurationMs(index: Int): Long = if (index == 0) NAME_FRAME_MS else TEXT_FRAME_MS
-
-    fun subtitleDurationMs(frames: List<String>): Long = frames.indices.sumOf { frameDurationMs(it) }
 
     /** Most common vivid hue of a logo, lightened until it reads well on black. */
     fun accentFrom(pixels: IntArray, fallback: Int): Int {

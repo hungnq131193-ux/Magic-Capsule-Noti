@@ -256,6 +256,8 @@
     <string name="drop_banner_overlap_title">Tắt biểu ngữ gốc bị trùng (%1$d)</string>
     <string name="drop_banner_hint">Ứng dụng dưới đây vẫn đang bật Biểu ngữ hệ thống đè lên biểu ngữ kính (biểu ngữ kính tạm lùi xuống vài giây). Tắt Biểu ngữ kênh tin nhắn của app đó (giữ kênh cuộc gọi) để ra sát camera:</string>
     <string name="drop_banner_open">Cài đặt %1$s</string>
+    <string name="drop_banner_open_app">Mở cài đặt trong %1$s</string>
+    <string name="drop_banner_in_app">%1$s tự bật lại biểu ngữ này mỗi khi bạn đang mở nó, nên tắt trong cài đặt máy không giữ được. Tắt hẳn: %1$s → Cài đặt → Thông báo và âm thanh → mục thông báo trong ứng dụng → tắt “In-App Pop on Screen”.</string>
     <string name="drop_banner_done">Đã tắt</string>
     <string name="drop_log_toggle">Nhật ký biểu ngữ gần đây (%1$d)</string>
     <string name="drop_log_shown">lên biểu ngữ, sau %1$d ms</string>

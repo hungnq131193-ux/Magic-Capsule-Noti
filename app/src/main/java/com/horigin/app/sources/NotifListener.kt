@@ -15,6 +15,7 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import androidx.core.content.ContextCompat
 import androidx.core.os.BundleCompat
+import com.horigin.app.R
 import com.horigin.app.capsule.CapsuleMirror
 import com.horigin.app.capsule.CapsulePolicy
 import com.horigin.app.capsule.HonorCapsule
@@ -110,7 +111,7 @@ class NotifListener : NotificationListenerService() {
 
     override fun onInterruptionFilterChanged(interruptionFilter: Int) {
         val on = interruptionFilter != INTERRUPTION_FILTER_ALL && interruptionFilter != INTERRUPTION_FILTER_UNKNOWN
-        CapsuleMirror.showBrief(this, if (on) "🌙" else "🔔", getString(if (on) com.horigin.app.R.string.dnd_on else com.horigin.app.R.string.dnd_off))
+        CapsuleMirror.showBrief(this, if (on) "🌙" else "🔔", getString(if (on) R.string.dnd_on else R.string.dnd_off))
     }
 
     private var weatherJob: Job? = null
@@ -161,7 +162,7 @@ class NotifListener : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification, rankingMap: RankingMap?) {
-        Diag.posted(this, sbn, rankingMap)
+        Diag.posted(this, sbn)
         if (sbn.packageName == packageName) return
         rememberSeenApp(sbn)
         if (AppSettings.isLoaded) {

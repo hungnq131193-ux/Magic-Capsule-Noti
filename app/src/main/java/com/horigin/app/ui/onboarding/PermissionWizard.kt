@@ -169,7 +169,7 @@ fun PermissionWizard(settings: SettingsData, listenerConnected: Boolean, resumeT
     // Card 2: Runtime connection status + App Theme.
     ConnectionAndThemeCard(settings, listenerConnected, liveAllowed)
 
-    // Card 3: Version 1.0.3 & GitHub OTA updater.
+    // Card 3: Version & GitHub OTA updater.
     AboutAndOtaCard()
 }
 

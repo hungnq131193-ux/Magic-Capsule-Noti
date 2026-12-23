@@ -38,34 +38,9 @@ class CapsuleLookTest {
     fun neverSplitsAnEmojiInHalf() {
         val out = CapsuleLook.shortName("😀😀😀😀😀😀😀😀😀")
         assertFalse(Character.isHighSurrogate(out.dropLast(1).last()))
-        CapsuleLook.subtitleFrames("A", "😀".repeat(40)).forEach {
-            assertFalse(it, Character.isHighSurrogate(it.last()) || Character.isLowSurrogate(it.first()))
-        }
         CapsuleLook.messageFrames("A", "😀".repeat(40), person = false).forEach {
             assertFalse(it, Character.isHighSurrogate(it.last()) || Character.isLowSurrogate(it.first()))
         }
-    }
-
-    @Test
-    fun subtitlesShowNameThenWholeWordsThenTheRestLine() {
-        val frames = CapsuleLook.subtitleFrames("Minh Anh", "Tối nay ăn gì? Em đang ở siêu thị nè")
-        assertEquals("Minh Anh", frames.first())
-        assertEquals("Tối nay ăn gì? Em đang ở siêu thị nè", frames.drop(1).joinToString(" "))
-        assertTrue(frames.drop(1).all { it.length <= CapsuleLook.FRAME_CHARS })
-    }
-
-    @Test
-    fun subtitlesAreBoundedForVeryLongMessages() {
-        val frames = CapsuleLook.subtitleFrames("Lan", "rất dài ".repeat(200))
-        assertEquals(1 + CapsuleLook.MAX_TEXT_FRAMES, frames.size)
-        assertTrue(frames.last().endsWith("…"))
-        assertTrue(CapsuleLook.subtitleDurationMs(frames) <= 16_000L)
-    }
-
-    @Test
-    fun subtitlesNeedTwoDifferentLines() {
-        assertEquals(listOf("Zalo"), CapsuleLook.subtitleFrames("Zalo", ""))
-        assertEquals(listOf("Zalo"), CapsuleLook.subtitleFrames("Zalo", "Zalo"))
     }
 
     @Test

@@ -14,8 +14,14 @@
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
+    <!-- The user links a nearby device so that Android 15+ stops hiding notification texts (core/FullContent.kt). -->
+    <uses-feature android:name="android.software.companion_device_setup" android:required="false" />
+
     <!-- Lets the app picker and capsule mirror load app names and icons without QUERY_ALL_PACKAGES. -->
     <queries>
+        <intent>
+            <action android:name="android.settings.NOTIFICATION_ASSISTANT_SETTINGS" />
+        </intent>
         <intent>
             <action android:name="android.intent.action.MAIN" />
         </intent>

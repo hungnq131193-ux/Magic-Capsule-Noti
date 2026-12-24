@@ -100,7 +100,18 @@
     <string name="capsule_hide_text">Ẩn nội dung riêng tư</string>
     <string name="capsule_hide_text_desc">Chỉ hiện tên ứng dụng và loại tin (ví dụ: 💬 3 tin), giấu người gửi &amp; nội dung.</string>
     <string name="capsule_hidden_title">Thông báo mới</string>
-    <string name="capsule_hidden_text">Chạm để mở ứng dụng xem.</string>
+    <string name="capsule_hidden_by_user">Nội dung đang ẩn theo cài đặt của bạn.</string>
+    <string name="capsule_hidden_by_system">Android đang ẩn nội dung này. Mở Magic Capsule Noti để cho phép xem.</string>
+    <string name="full_content_warning">Android đã ẩn nội dung của %1$d thông báo với Magic Capsule vì cho rằng trong đó có mã OTP. Chọn một cách dưới đây.</string>
+    <string name="full_content_still_hidden">Đã liên kết nhưng Android vẫn ẩn nội dung của %1$d thông báo. Bấm Kết nối lại, hoặc dùng cách dưới đây.</string>
+    <string name="full_content_open">Liên kết thiết bị</string>
+    <string name="full_content_way_assistant">Tắt “Thông báo nâng cao” (Enhanced notifications) trong trang cài đặt sắp mở: không cần thiết bị nào. Đổi lại, máy không còn gợi ý trả lời nhanh, và mọi app được đọc thông báo đều thấy mã OTP.</string>
+    <string name="full_content_way_link">Hoặc bật Bluetooth, Wi-Fi rồi liên kết với một thiết bị của bạn ở gần (tai nghe, đồng hồ, bộ phát Wi-Fi…): chỉ riêng app này được xem đủ.</string>
+    <string name="full_content_open_assistant">Mở Thông báo nâng cao</string>
+    <string name="full_content_switch">Xem đủ nội dung bị Android ẩn</string>
+    <string name="full_content_switch_desc">Từ Android 15, hệ thống che tin nó coi là nhạy cảm (mã OTP…). Liên kết với một thiết bị của bạn ở gần để xem đủ; app không kết nối tới thiết bị đó.</string>
+    <string name="full_content_done">Đã liên kết. Thông báo mới sẽ hiện đủ nội dung.</string>
+    <string name="full_content_failed">Chưa liên kết được (%1$s). Hãy bật Bluetooth, Wi-Fi rồi thử lại.</string>
 
     <string name="capsule_mode">Trạng thái hoạt động</string>
     <string name="capsule_device_live">Live Update: %1$s</string>

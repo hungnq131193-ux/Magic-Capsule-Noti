@@ -707,3 +707,13 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
 - Lịch và tỷ số hỏi `site.web.api.espn.com` trước, hỏng thì `site.api.espn.com` (hai hệ thống máy chủ khác nhau, địa chỉ sau có bộ lọc 403). Cả hai hỏng thì thẻ Bóng đá ghi mã lỗi.
 - ESPN ghi trận hoãn là `post` + chưa xong: không lên viên nang, thẻ ghi "chưa có lịch hoặc bị hoãn".
 - Người dùng thử vc137 và duyệt đưa lên GitHub (2026-12-23). Tỷ số trong lúc trận đang đá chưa từng được thấy từ nguồn thật.
+
+## 2026-12-24 — 1.0.8 (thông báo chỉ hiện câu "mở ứng dụng để xem")
+- Câu này chỉ hiện trong hai trường hợp: người dùng bật *Ẩn nội dung riêng tư*, hoặc Android 15+ đã thay chữ trước khi giao cho app. Chưa xác nhận trên máy là trường hợp nào, nên nay mỗi trường hợp một câu riêng và app đếm số tin bị Android ẩn.
+- Mã nguồn Android 16 (`isAppTrustedNotificationListenerService`): app nghe thông báo được xem đủ khi có quyền hệ thống, được cấp qua adb (`cmd appops set com.horigin.app RECEIVE_SENSITIVE_NOTIFICATIONS allow`), hoặc có liên kết thiết bị đồng hành. `FullContent` dùng cách thứ ba: người dùng tự chọn thiết bị trong hộp thoại hệ thống, không thêm quyền, tắt được. Sau khi đổi phải gắn lại trình nghe.
+### 1.0.8 test 2 (vc139)
+- Ảnh của người dùng xác nhận là Android che (tin Telegram), không phải công tắc của app.
+- Lỗi của vc138: `requestRebind` khi trình nghe đang nối thì không làm gì (`ManagedServices.setComponentState`), nên liên kết xong vẫn chưa được tin cậy. Nay `bindAnew` gỡ rồi gắn lại.
+- Thêm cách không cần thiết bị: tắt "Thông báo nâng cao". Chính bộ phận này gắn nhãn nhạy cảm (`KEY_SENSITIVE_CONTENT`), tắt thì không tin nào bị che. MagicOS có trang này hay không: chưa biết.
+- Lỗi liên kết gần nhất được ghi ngay trên thẻ cảnh báo để chụp gửi lại.
+- Người dùng thử vc139 trên máy HONOR và duyệt đưa lên GitHub (2026-12-24): liên kết thiết bị qua hộp thoại hệ thống (danh sách có cả Wi-Fi) hoạt động, nội dung hiện đủ.

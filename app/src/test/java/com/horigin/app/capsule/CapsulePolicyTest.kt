@@ -292,6 +292,16 @@ class CapsulePolicyTest {
     }
 
     @Test
+    fun tellsWhoHidesTheText() {
+        val placeholder = "Đã ẩn nội dung thông báo nhạy cảm"
+        fun by(user: Boolean, body: String) = CapsulePolicy.hiddenBy(user, "Zalo", body, placeholder)
+        assertEquals(CapsulePolicy.Hidden.NO, by(false, "Tối nay ăn gì?"))
+        assertEquals(CapsulePolicy.Hidden.BY_SYSTEM, by(false, placeholder))
+        assertEquals(CapsulePolicy.Hidden.BY_USER, by(true, "Tối nay ăn gì?"))
+        assertEquals(CapsulePolicy.Hidden.BY_USER, by(true, placeholder))
+    }
+
+    @Test
     fun detectsSensitiveRedactionPlaceholders() {
         assertTrue(CapsulePolicy.isSensitivePlaceholder("Đã ẩn nội dung thông báo nhạy cảm", null))
         assertTrue(CapsulePolicy.isSensitivePlaceholder("Sensitive notification content hidden", null))

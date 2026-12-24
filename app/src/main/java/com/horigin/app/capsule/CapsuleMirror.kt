@@ -14,6 +14,7 @@ import com.horigin.app.R
 import com.horigin.app.core.AppSettings
 import com.horigin.app.core.DebugLog
 import com.horigin.app.core.Diag
+import com.horigin.app.core.FullContent
 import com.horigin.app.core.PermissionChecker
 import com.horigin.app.core.SettingsData
 import com.horigin.app.overlay.DropCard
@@ -242,13 +243,19 @@ object CapsuleMirror {
         }
 
         val app = AppIdentity.resolveAppLabel(context, sbn.packageName, n, sbn.user)
-        val hide = (s.capsuleHideText && kind == CapsulePolicy.Kind.SHORT) ||
-            CapsulePolicy.isSensitivePlaceholder(extracted.title, NotifReader.redactedText) ||
-            CapsulePolicy.isSensitivePlaceholder(extracted.body, NotifReader.redactedText)
+        val hidden = CapsulePolicy.hiddenBy(
+            userHides = s.capsuleHideText && kind == CapsulePolicy.Kind.SHORT,
+            title = extracted.title,
+            body = extracted.body,
+            systemRedacted = NotifReader.redactedText,
+        )
+        val hide = hidden != CapsulePolicy.Hidden.NO
         val isMessage = n.category == Notification.CATEGORY_MESSAGE || extracted.isPerson
         val kindChip = CapsuleLook.kindChip(n.category, isMessage, n.number)
         val (resolvedTitle, resolvedBody) = if (hide) {
-            app.ifEmpty { context.getString(R.string.capsule_hidden_title) } to context.getString(R.string.capsule_hidden_text)
+            app.ifEmpty { context.getString(R.string.capsule_hidden_title) } to context.getString(
+                if (hidden == CapsulePolicy.Hidden.BY_SYSTEM) R.string.capsule_hidden_by_system else R.string.capsule_hidden_by_user,
+            )
         } else {
             CapsulePolicy.resolveTextFields(
                 app = app,
@@ -332,6 +339,7 @@ object CapsuleMirror {
             }
         }
         lastHash[sbn.key] = StampHash(hash, now)
+        if (hidden == CapsulePolicy.Hidden.BY_SYSTEM) FullContent.noteHidden(context)
 
         val comboKey = "${sbn.packageName}|${if (isMessage) CapsuleLook.shortName(resolvedTitle) else resolvedTitle.take(16)}"
         val combo = if (kind == CapsulePolicy.Kind.SHORT) comboTracker.record(comboKey, now) else 1

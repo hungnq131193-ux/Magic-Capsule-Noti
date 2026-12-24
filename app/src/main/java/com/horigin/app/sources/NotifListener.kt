@@ -9,6 +9,8 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
 import android.service.notification.NotificationListenerService
@@ -180,6 +182,7 @@ class NotifListener : NotificationListenerService() {
 
     companion object {
         private const val REBIND_COOLDOWN_MS = 4_000L
+        private const val UNBIND_SETTLE_MS = 500L
         private const val EXTRA_BUILDER_APP_INFO = "android.appInfo"
 
         @Volatile
@@ -234,6 +237,28 @@ class NotifListener : NotificationListenerService() {
                     IslandExtras.restore(listener)
                 }
             }
+        }
+
+        /**
+         * Binds a listener that is already connected anew; [requestRebind] alone does nothing then. Only at binding does
+         * Android decide whether this app may see hidden texts. Call it with the app open: until the second step the
+         * listener is off, and opening the app ([ensureBound]) would put it back.
+         */
+        fun bindAnew(context: Context) {
+            val now = instance ?: return ensureBound(context, force = true)
+            try {
+                now.requestUnbind()
+            } catch (e: RuntimeException) {
+                DebugLog.log("Notif", "requestUnbind failed: ${e.javaClass.simpleName}")
+            }
+            val cn = ComponentName(context.applicationContext, NotifListener::class.java)
+            Handler(Looper.getMainLooper()).postDelayed({
+                try {
+                    requestRebind(cn)
+                } catch (e: RuntimeException) {
+                    DebugLog.log("Notif", "requestRebind failed: ${e.javaClass.simpleName}")
+                }
+            }, UNBIND_SETTLE_MS)
         }
 
         /**

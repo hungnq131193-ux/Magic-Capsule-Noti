@@ -64,6 +64,8 @@ fun HomeScreen(
     val postGranted = remember(resumeTick) { PermissionChecker.canPostNotifications(context) }
     val diagStatus by CapsuleMirror.status.collectAsState()
 
+    val fullContent = rememberFullContent(resumeTick)
+    if (notifAccess) FullContentWarning(fullContent)
     Warnings(notifAccess, postGranted, listenerConnected, resumeTick, openPermissions)
     CapsuleDemo()
 
@@ -102,6 +104,7 @@ fun HomeScreen(
                     description = stringResource(R.string.capsule_hide_text_desc),
                     checked = settings.capsuleHideText,
                 ) { AppSettings.edit { copy(capsuleHideText = it) } }
+                FullContentSwitch(fullContent)
             }
         }
 

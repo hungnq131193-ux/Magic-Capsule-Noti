@@ -343,6 +343,15 @@ object CapsulePolicy {
     fun shouldReplayShort(nowMs: Long, postedMs: Long, lastConnectedMs: Long): Boolean =
         nowMs - postedMs in 0..REPLAY_WINDOW_MS && postedMs > lastConnectedMs
 
+    /** Who keeps the text of a notification off the capsule. */
+    enum class Hidden { NO, BY_USER, BY_SYSTEM }
+
+    fun hiddenBy(userHides: Boolean, title: String, body: String, systemRedacted: String?): Hidden = when {
+        userHides -> Hidden.BY_USER
+        isSensitivePlaceholder(title, systemRedacted) || isSensitivePlaceholder(body, systemRedacted) -> Hidden.BY_SYSTEM
+        else -> Hidden.NO
+    }
+
     /** Detects Android 15+ system placeholders replacing OTP / sensitive notification text. */
     fun isSensitivePlaceholder(value: String, systemRedacted: String?): Boolean {
         val v = value.trim()

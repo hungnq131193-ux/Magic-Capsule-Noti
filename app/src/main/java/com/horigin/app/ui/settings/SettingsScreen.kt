@@ -1,5 +1,10 @@
 package com.horigin.app.ui.settings
 
+import android.Manifest
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -16,9 +21,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -37,15 +40,18 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.horigin.app.R
 import com.horigin.app.capsule.Ambient
 import com.horigin.app.capsule.IslandExtras
 import com.horigin.app.core.AppSettings
 import com.horigin.app.core.SettingsData
+import com.horigin.app.sources.LocationSource
 import com.horigin.app.sources.Lunar
 import com.horigin.app.sources.WeatherSource
 import com.horigin.app.ui.common.CardDivider
 import com.horigin.app.ui.common.CardTitle
+import com.horigin.app.ui.common.GlassButton
 import com.horigin.app.ui.common.HintText
 import com.horigin.app.ui.common.SectionCard
 import com.horigin.app.ui.common.Segments
@@ -74,6 +80,26 @@ fun SettingsScreen(settings: SettingsData) {
 private fun TurnsCard(settings: SettingsData) {
     var picking by remember { mutableStateOf(false) }
     val liveWeather by WeatherSource.current.collectAsState()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    fun follow() {
+        AppSettings.edit(onSaved = { scope.launch { LocationSource.update(context.applicationContext, force = true) } }) {
+            copy(weatherEnabled = true, weatherAuto = true)
+        }
+    }
+    val asking = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            follow()
+        } else {
+            Toast.makeText(context, R.string.feat_weather_auto_denied, Toast.LENGTH_LONG).show()
+            // Without a position the weather still needs a place.
+            if (AppSettings.state.value.weatherLat.isEmpty()) picking = true
+        }
+    }
+    val startFollowing = {
+        if (LocationSource.allowed(context)) follow() else asking.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+    }
 
     SectionCard {
         CardTitle(stringResource(R.string.turns_title))
@@ -85,8 +111,14 @@ private fun TurnsCard(settings: SettingsData) {
             checked = settings.weatherEnabled,
         ) { on ->
             AppSettings.edit { copy(weatherEnabled = on) }
-            if (on && settings.weatherLat.isEmpty()) picking = true
+            if (on && settings.weatherLat.isEmpty()) startFollowing()
         }
+        SettingSwitch(
+            title = stringResource(R.string.feat_weather_auto),
+            description = stringResource(R.string.feat_weather_auto_desc),
+            checked = settings.weatherAuto,
+        ) { on -> if (on) startFollowing() else AppSettings.edit { copy(weatherAuto = false) } }
+        AnimatedVisibility(visible = settings.weatherAuto) { FollowState() }
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -109,7 +141,7 @@ private fun TurnsCard(settings: SettingsData) {
                 }
             }
             Spacer(Modifier.width(8.dp))
-            FilledTonalButton(onClick = { picking = true }) {
+            GlassButton(onClick = { picking = true }) {
                 Text(stringResource(R.string.feat_weather_choose))
             }
         }
@@ -142,6 +174,7 @@ private fun TurnsCard(settings: SettingsData) {
                 AppSettings.edit {
                     copy(
                         weatherEnabled = true,
+                        weatherAuto = false,
                         weatherPlace = place.name,
                         weatherLat = "%.4f".format(Locale.US, place.latitude),
                         weatherLon = "%.4f".format(Locale.US, place.longitude),
@@ -192,7 +225,7 @@ private fun PinCard(settings: SettingsData) {
         )
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            FilledTonalButton(
+            GlassButton(
                 enabled = note.isNotBlank(),
                 onClick = {
                     IslandExtras.pin(appContext, note)
@@ -231,7 +264,7 @@ private fun TimerCard(settings: SettingsData) {
                     modifier = Modifier.weight(1f),
                 )
                 Spacer(Modifier.width(8.dp))
-                OutlinedButton(onClick = { IslandExtras.cancelTimer(appContext) }) {
+                GlassButton(onClick = { IslandExtras.cancelTimer(appContext) }) {
                     Text(stringResource(R.string.timer_cancel))
                 }
             }
@@ -250,7 +283,7 @@ private fun TimerCard(settings: SettingsData) {
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 for (m in timerChoices) {
-                    FilledTonalButton(
+                    GlassButton(
                         onClick = {
                             IslandExtras.startTimer(appContext, m, label)
                             label = ""
@@ -266,7 +299,33 @@ private fun TimerCard(settings: SettingsData) {
     }
 }
 
-/** Searches a place by name (Open-Meteo geocoding) so no location permission is needed. */
+/** What stands between the weather and the phone's position, if anything. */
+@Composable
+private fun FollowState() {
+    val context = LocalContext.current
+    val state by LocationSource.state.collectAsState()
+    // Read again whenever the user comes back from the system's permission page.
+    val opened by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
+    val allowed = remember(opened) { LocationSource.allowed(context) }
+    val always = remember(opened) { LocationSource.allowedAlways(context) }
+    val askAlways = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    Column(Modifier.fillMaxWidth()) {
+        when {
+            !allowed -> HintText(stringResource(R.string.feat_weather_auto_denied))
+            state == LocationSource.State.LOOKING -> HintText(stringResource(R.string.feat_weather_auto_looking))
+            state == LocationSource.State.SWITCHED_OFF -> HintText(stringResource(R.string.feat_weather_auto_off))
+            state == LocationSource.State.NOT_FOUND -> HintText(stringResource(R.string.feat_weather_auto_failed))
+        }
+        if (allowed && !always) {
+            HintText(stringResource(R.string.feat_weather_auto_open_only))
+            GlassButton(onClick = { askAlways.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION) }) {
+                Text(stringResource(R.string.feat_weather_auto_always))
+            }
+        }
+    }
+}
+
+/** Searches a place by name (Open-Meteo geocoding) for those who would rather not share a position. */
 @Composable
 private fun PlacePickerDialog(onPick: (WeatherSource.Place) -> Unit, onClose: () -> Unit) {
     var query by remember { mutableStateOf("") }
@@ -292,7 +351,7 @@ private fun PlacePickerDialog(onPick: (WeatherSource.Place) -> Unit, onClose: ()
                         modifier = Modifier.weight(1f),
                     )
                     Spacer(Modifier.width(8.dp))
-                    FilledTonalButton(
+                    GlassButton(
                         enabled = query.isNotBlank() && !searching,
                         onClick = {
                             searching = true

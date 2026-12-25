@@ -19,9 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -50,6 +48,7 @@ import com.horigin.app.overlay.DropCard
 import com.horigin.app.sources.NotifListener
 import com.horigin.app.ui.common.CardDivider
 import com.horigin.app.ui.common.CardTitle
+import com.horigin.app.ui.common.GlassButton
 import com.horigin.app.ui.common.HintText
 import com.horigin.app.ui.common.SectionCard
 import com.horigin.app.ui.common.Segments
@@ -155,11 +154,11 @@ fun PermissionWizard(settings: SettingsData, listenerConnected: Boolean, resumeT
         )
         Spacer(Modifier.height(6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilledTonalButton(
+            GlassButton(
                 onClick = { OemIntents.startOrDetails(context, Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pkgUri)) },
                 modifier = Modifier.weight(1f),
             ) { Text(stringResource(R.string.perm_battery_btn), maxLines = 1) }
-            FilledTonalButton(
+            GlassButton(
                 onClick = { OemIntents.openAutoStart(context) },
                 modifier = Modifier.weight(1f),
             ) { Text(stringResource(R.string.perm_autostart_btn), maxLines = 1) }
@@ -223,7 +222,7 @@ private fun PermissionRow(
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                 ) { Text(actionLabel, fontSize = 12.5.sp, maxLines = 1) }
             } else {
-                OutlinedButton(
+                GlassButton(
                     onClick = onAction,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                 ) { Text(actionLabel, fontSize = 12.5.sp, maxLines = 1) }
@@ -267,12 +266,12 @@ private fun ConnectionAndThemeCard(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (!listenerConnected) {
-                FilledTonalButton(onClick = { NotifListener.ensureBound(context, force = true) }) {
+                GlassButton(onClick = { NotifListener.ensureBound(context, force = true) }) {
                     Text(stringResource(R.string.home_reconnect))
                 }
             }
             if (LiveUpdate.supported()) {
-                OutlinedButton(onClick = { LiveUpdate.openSettings(context) }) {
+                GlassButton(onClick = { LiveUpdate.openSettings(context) }) {
                     Text(stringResource(R.string.capsule_live_settings))
                 }
             }
@@ -331,7 +330,7 @@ private fun AboutAndOtaCard() {
                 Text(stringResource(R.string.ota_update_now))
             }
         } else {
-            FilledTonalButton(
+            GlassButton(
                 enabled = otaState !is OtaUpdater.UiState.Checking && otaState !is OtaUpdater.UiState.Downloading,
                 onClick = { OtaUpdater.checkManual(context) },
                 modifier = Modifier.fillMaxWidth(),

@@ -17,7 +17,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -46,6 +45,7 @@ import com.horigin.app.sources.LiveInfo
 import com.horigin.app.sources.PriceSource
 import com.horigin.app.ui.common.CardDivider
 import com.horigin.app.ui.common.CardTitle
+import com.horigin.app.ui.common.GlassButton
 import com.horigin.app.ui.common.HintText
 import com.horigin.app.ui.common.SectionCard
 import com.horigin.app.ui.common.Segments
@@ -97,10 +97,10 @@ internal fun FootballCard(settings: SettingsData) {
                 }
                 Spacer(Modifier.height(8.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilledTonalButton(onClick = { picking = true }, modifier = Modifier.weight(1f)) {
+                    GlassButton(onClick = { picking = true }, modifier = Modifier.weight(1f)) {
                         Text(stringResource(R.string.football_choose), maxLines = 1)
                     }
-                    FilledTonalButton(
+                    GlassButton(
                         onClick = {
                             LiveInfo.tryFootball(context, settings)
                             Toast.makeText(context, R.string.look_try_hint, Toast.LENGTH_SHORT).show()

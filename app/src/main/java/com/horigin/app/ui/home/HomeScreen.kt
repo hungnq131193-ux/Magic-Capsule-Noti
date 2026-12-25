@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -44,6 +43,7 @@ import com.horigin.app.tiles.MasterTile
 import com.horigin.app.ui.common.AppPickerDialog
 import com.horigin.app.ui.common.CardDivider
 import com.horigin.app.ui.common.CardTitle
+import com.horigin.app.ui.common.GlassButton
 import com.horigin.app.ui.common.HintText
 import com.horigin.app.ui.common.SectionCard
 import com.horigin.app.ui.common.Segments
@@ -210,7 +210,7 @@ private fun MasterAndScopeCard(
                 color = if (none) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.width(10.dp))
-            FilledTonalButton(onClick = { showPicker = true }) { Text(stringResource(R.string.feat_choose)) }
+            GlassButton(onClick = { showPicker = true }) { Text(stringResource(R.string.feat_choose)) }
         }
     }
 

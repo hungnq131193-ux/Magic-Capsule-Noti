@@ -1,102 +1,127 @@
 package com.horigin.app.ui.common
 
+import android.graphics.Paint
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** True when the app is drawn in its dark look. */
 val LocalDarkUi = staticCompositionLocalOf { true }
 
-val Accent = Color(0xFF4DA3FF)
-private val AccentLight = Color(0xFF0A6CFF)
+/** Track of a switched-on switch and of a slider: deep enough for the white knob in both themes. */
+internal val Fill = Color(0xFF0B8A84)
 
 fun appColors(dark: Boolean): ColorScheme = if (dark) {
+    val accent = Color(0xFF76EFE1)
     darkColorScheme(
-        primary = Accent,
-        onPrimary = Color.White,
-        primaryContainer = Accent.copy(alpha = 0.20f),
+        primary = accent,
+        onPrimary = Color(0xFF00201E),
+        primaryContainer = accent.copy(alpha = 0.18f),
         onPrimaryContainer = Color.White,
-        secondary = Color(0xFF8CC4FF),
-        secondaryContainer = Color(0xFF18314D),
-        onSecondaryContainer = Color(0xFFD6EAFF),
-        background = Color(0xFF090B0F),
-        surface = Color(0xFF090B0F),
-        onSurface = Color(0xFFF3F5F9),
-        onSurfaceVariant = Color(0xFF9BA4B5),
-        surfaceVariant = Color.White.copy(alpha = 0.07f),
-        surfaceContainerHigh = Color(0xFF171A21),
-        surfaceContainerHighest = Color(0xFF222630),
-        outline = Color.White.copy(alpha = 0.20f),
-        outlineVariant = Color.White.copy(alpha = 0.07f),
-        error = Color(0xFFFF6B6B),
+        secondary = Color(0xFFFFB08A),
+        secondaryContainer = Color(0xFF123A3D),
+        onSecondaryContainer = Color(0xFFD5F7F3),
+        background = Color(0xFF03161B),
+        surface = Color(0xFF03161B),
+        onSurface = Color(0xFFF4F8F9),
+        onSurfaceVariant = Color(0xFFD3E0E2),
+        surfaceVariant = Color.White.copy(alpha = 0.14f),
+        surfaceContainerHigh = Color(0xFF0C2126),
+        surfaceContainerHighest = Color(0xFF17343A),
+        outline = Color.White.copy(alpha = 0.34f),
+        outlineVariant = Color.White.copy(alpha = 0.13f),
+        error = Color(0xFFFF9A92),
     )
 } else {
+    val accent = Color(0xFF00595F)
     lightColorScheme(
-        primary = AccentLight,
+        primary = accent,
         onPrimary = Color.White,
-        primaryContainer = AccentLight.copy(alpha = 0.12f),
-        onPrimaryContainer = Color(0xFF00265E),
-        secondary = Color(0xFF3B7DD8),
-        secondaryContainer = Color(0xFFDCEAFF),
-        onSecondaryContainer = Color(0xFF00397F),
-        background = Color(0xFFF2F4F8),
-        surface = Color(0xFFF2F4F8),
-        onSurface = Color(0xFF131722),
-        onSurfaceVariant = Color(0xFF5A6275),
-        surfaceVariant = Color.Black.copy(alpha = 0.05f),
-        surfaceContainerHigh = Color(0xFFFFFFFF),
-        surfaceContainerHighest = Color(0xFFE7EAF0),
-        outline = Color.Black.copy(alpha = 0.16f),
-        outlineVariant = Color.Black.copy(alpha = 0.06f),
-        error = Color(0xFFD93A3A),
+        primaryContainer = accent.copy(alpha = 0.12f),
+        onPrimaryContainer = Color(0xFF00363A),
+        secondary = Color(0xFF9A3B1E),
+        secondaryContainer = Color(0xFFD3EFEE),
+        onSecondaryContainer = Color(0xFF00363A),
+        background = Color(0xFFD5EEEE),
+        surface = Color(0xFFD5EEEE),
+        onSurface = Color(0xFF0D1719),
+        onSurfaceVariant = Color(0xFF2C3E42),
+        surfaceVariant = Color(0xFF103036).copy(alpha = 0.12f),
+        surfaceContainerHigh = Color(0xFFF3FBFA),
+        surfaceContainerHighest = Color(0xFFDDEEED),
+        outline = Color(0xFF103036).copy(alpha = 0.42f),
+        outlineVariant = Color(0xFF103036).copy(alpha = 0.13f),
+        error = Color(0xFFA81F1F),
     )
 }
 
-/** Subtle ambient top aura pointing toward the status-bar capsule. */
+/** Tints of the glass on [AppBackdrop]. */
+internal object Glass {
+    private val night = Color(0xFF030F13)
+
+    /** Behind text. */
+    fun card(dark: Boolean) = GlassLook(if (dark) night.copy(alpha = CARD_NIGHT) else Color.White.copy(alpha = CARD_DAY))
+
+    /** The clear drop of a button or of the current choice. */
+    fun drop(dark: Boolean) = GlassLook(if (dark) Color.White.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.60f), 38.dp, 0f)
+
+    fun bar(dark: Boolean) = GlassLook(if (dark) night.copy(alpha = 0.42f) else Color.White.copy(alpha = 0.40f), 52.dp, 0.45f)
+
+    /** Nothing but glass, for the stages of the previews. */
+    val clear = GlassLook(Color.Transparent, 52.dp, 0f)
+
+    const val CARD_NIGHT = 0.48f
+    const val CARD_DAY = 0.44f
+}
+
+/** The liquid the glass lies on; painted once per window size, off the main thread. */
 @Composable
 fun AppBackdrop(content: @Composable BoxScope.() -> Unit) {
-    val glow = MaterialTheme.colorScheme.primary.copy(alpha = if (LocalDarkUi.current) 0.18f else 0.10f)
-    Box(
-        Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .drawBehind {
-                drawRect(
-                    Brush.radialGradient(
-                        listOf(glow, Color.Transparent),
-                        Offset(size.width / 2f, 0f),
-                        size.width * 0.88f,
-                    ),
-                )
-            },
-        content = content,
-    )
-}
-
-/** Rounded surface card with a crisp 0.8dp hairline rim. */
-@Composable
-fun Modifier.panel(shape: Shape = RoundedCornerShape(24.dp), tint: Color? = null): Modifier {
     val dark = LocalDarkUi.current
-    val fill = if (dark) Color(0xFF13161D) else Color.White
-    val rim = if (dark) Color.White.copy(alpha = 0.07f) else Color.Black.copy(alpha = 0.05f)
-    return this
-        .background(fill, shape)
-        .then(if (tint != null) Modifier.background(tint, shape) else Modifier)
-        .border(0.8.dp, rim, shape)
+    var size by remember { mutableStateOf(IntSize.Zero) }
+    var art by remember { mutableStateOf<Backdrop?>(null) }
+    LaunchedEffect(size, dark) {
+        if (size.width == 0 || size.height == 0) return@LaunchedEffect
+        art = Backdrop.ready(size.width, size.height, dark)
+            ?: withContext(Dispatchers.Default) { Backdrop.of(size.width, size.height, dark) }
+    }
+    // Never the picture of the other theme under this theme's text.
+    val shown = art?.takeIf { it.dark == dark }
+    val paint = remember { Paint().apply { isFilterBitmap = true } }
+    CompositionLocalProvider(LocalBackdrop provides shown) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .onSizeChanged { size = it }
+                .background(MaterialTheme.colorScheme.background)
+                .drawBehind {
+                    if (shown == null) return@drawBehind
+                    paint.shader = shown.sharp
+                    drawContext.canvas.nativeCanvas.drawRect(0f, 0f, this.size.width, this.size.height, paint)
+                },
+            content = content,
+        )
+    }
 }

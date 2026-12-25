@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -34,8 +33,6 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -52,8 +49,10 @@ import com.horigin.app.R
 import com.horigin.app.capsule.CapsuleLook
 import com.horigin.app.capsule.CapsuleMirror
 import com.horigin.app.capsule.CapsulePolicy
+import com.horigin.app.ui.common.Glass
 import com.horigin.app.ui.common.SectionCard
 import com.horigin.app.ui.common.Segments
+import com.horigin.app.ui.common.glass
 import kotlinx.coroutines.delay
 
 private const val PREVIEW_TEST_DELAY_MS = 3_000L
@@ -97,28 +96,7 @@ fun CapsuleDemo() {
         Box(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
-                .background(Brush.linearGradient(listOf(Color(0xFF132D5E), Color(0xFF472C7E), Color(0xFFB54A6A))))
-                .drawBehind {
-                    drawCircle(
-                        Brush.radialGradient(
-                            listOf(Color(0x5948D1FF), Color.Transparent),
-                            Offset(size.width * 0.20f, size.height * 0.28f),
-                            size.width * 0.50f,
-                        ),
-                        radius = size.width * 0.50f,
-                        center = Offset(size.width * 0.20f, size.height * 0.28f),
-                    )
-                    drawCircle(
-                        Brush.radialGradient(
-                            listOf(Color(0x4DFFB36B), Color.Transparent),
-                            Offset(size.width * 0.82f, size.height * 0.75f),
-                            size.width * 0.44f,
-                        ),
-                        radius = size.width * 0.44f,
-                        center = Offset(size.width * 0.82f, size.height * 0.75f),
-                    )
-                }
+                .glass(Glass.clear, 20.dp)
                 .heightIn(min = 106.dp)
                 .padding(horizontal = 14.dp, vertical = 14.dp),
         ) {

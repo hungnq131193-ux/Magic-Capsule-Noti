@@ -120,13 +120,11 @@ object CardPresenter {
         if (item.couldPopBanner && bannerDone != s.dropBannerDone) {
             AppSettings.edit { copy(dropBannerDone = CapsulePolicy.updateBannerDone(dropBannerDone, item.pkg, channelKey)) }
         }
-        val underBanner = fresh && item.couldPopBanner && channelKey !in bannerDone
         val holdMs = forcedHoldMs ?: if (item.incomingCall) CALL_CARD_HOLD_MS else (s.capsuleSeconds.coerceIn(3, 60) * 1000L)
         val shown = DropCard.show(
             app,
             DropModel(
                 key = item.key,
-                underBanner = underBanner,
                 app = item.app,
                 title = item.title,
                 text = item.text,
@@ -166,7 +164,7 @@ object CardPresenter {
             }
             if (fresh && item.sourcePostMs > 0L) {
                 val late = (System.currentTimeMillis() - item.sourcePostMs).coerceAtLeast(0L)
-                note(context, s, item.app, context.getString(if (underBanner) R.string.drop_log_low else R.string.drop_log_shown, late))
+                note(context, s, item.app, context.getString(R.string.drop_log_shown, late))
             }
             DebugLog.log("Drop", "${Diag.id(item.key)} shown mayBanner=${item.couldPopBanner}")
         } else if (isSample) {

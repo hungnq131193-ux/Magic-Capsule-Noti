@@ -14,6 +14,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.horigin.app.overlay.DropGeometry
+import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -56,6 +57,8 @@ data class SettingsData(
     val weatherPlace: String = "",
     val weatherLat: String = "",
     val weatherLon: String = "",
+    /** The place follows the phone (approximate position). */
+    val weatherAuto: Boolean = false,
     /** Text pinned on the capsule ("" = none). */
     val pinnedNote: String = "",
     /** Running timer: end time (wall clock, 0 = none) and what it is for. */
@@ -125,6 +128,7 @@ object AppSettings {
     private val kWeatherPlace = stringPreferencesKey("weather_place")
     private val kWeatherLat = stringPreferencesKey("weather_lat")
     private val kWeatherLon = stringPreferencesKey("weather_lon")
+    private val kWeatherAuto = booleanPreferencesKey("weather_auto")
     private val kPinnedNote = stringPreferencesKey("pinned_note")
     private val kTimerEnd = longPreferencesKey("timer_end")
     private val kTimerLabel = stringPreferencesKey("timer_label")
@@ -182,7 +186,12 @@ object AppSettings {
             loaded.await()
             val next = _state.value.transform()
             _state.value = next
-            store.edit { write(it, next) }
+            try {
+                store.edit { write(it, next) }
+            } catch (e: IOException) {
+                // Storage full: the choice holds until the app is closed, better than crashing.
+                DebugLog.log("Settings", "not saved: ${e.javaClass.simpleName}")
+            }
             onSaved()
         }
     }
@@ -212,6 +221,7 @@ object AppSettings {
             weatherPlace = p[kWeatherPlace] ?: d.weatherPlace,
             weatherLat = p[kWeatherLat] ?: d.weatherLat,
             weatherLon = p[kWeatherLon] ?: d.weatherLon,
+            weatherAuto = p[kWeatherAuto] ?: d.weatherAuto,
             pinnedNote = p[kPinnedNote] ?: d.pinnedNote,
             timerEndMs = p[kTimerEnd] ?: d.timerEndMs,
             timerLabel = p[kTimerLabel] ?: d.timerLabel,
@@ -257,6 +267,7 @@ object AppSettings {
         p[kWeatherPlace] = s.weatherPlace
         p[kWeatherLat] = s.weatherLat
         p[kWeatherLon] = s.weatherLon
+        p[kWeatherAuto] = s.weatherAuto
         p[kPinnedNote] = s.pinnedNote
         p[kTimerEnd] = s.timerEndMs
         p[kTimerLabel] = s.timerLabel

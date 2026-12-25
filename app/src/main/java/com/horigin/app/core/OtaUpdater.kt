@@ -139,7 +139,7 @@ object OtaUpdater {
         activeJob?.cancel()
         activeJob = scope.launch {
             val downloaded = withContext(Dispatchers.IO) {
-                downloadAndVerifyApk(appContext, info) { pct, curBytes, total ->
+                downloadAndVerifyApk(appContext, info, { isActive }) { pct, curBytes, total ->
                     scope.launch {
                         if (_state.value is UiState.Downloading) {
                             _state.value = UiState.Downloading(info, pct, curBytes, total)
@@ -238,6 +238,7 @@ object OtaUpdater {
     private fun downloadAndVerifyApk(
         context: Context,
         info: ReleaseInfo,
+        wanted: () -> Boolean,
         onProgress: (pct: Int, cur: Long, total: Long) -> Unit,
     ): File? {
         if (!OtaRelease.isTrustedGithubDownloadUrl(info.downloadUrl)) return null
@@ -245,7 +246,8 @@ object OtaUpdater {
             mkdirs()
             listFiles()?.forEach { it.delete() }
         }
-        val part = File(dir, "update.apk.part")
+        // A name of its own: a cancelled download may still be closing its file when the next one starts.
+        val part = File(dir, "update-${SystemClock.elapsedRealtime()}.part")
         val target = File(dir, "Magic-Capsule-Noti-v${info.version}.apk")
         var currentUrl = info.downloadUrl
 
@@ -276,6 +278,7 @@ object OtaUpdater {
                         var downloaded = 0L
                         var lastPct = -1
                         while (true) {
+                            if (!wanted()) return null
                             val r = input.read(buf)
                             if (r < 0) break
                             downloaded += r

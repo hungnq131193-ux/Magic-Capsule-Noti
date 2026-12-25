@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -50,6 +49,7 @@ import com.horigin.app.overlay.HonorGlass
 import com.horigin.app.ui.common.AppPickerDialog
 import com.horigin.app.ui.common.CardDivider
 import com.horigin.app.ui.common.CardTitle
+import com.horigin.app.ui.common.GlassButton
 import com.horigin.app.ui.common.HintText
 import com.horigin.app.ui.common.SectionCard
 import com.horigin.app.ui.common.Segments
@@ -143,14 +143,14 @@ fun BannerScreen(settings: SettingsData, resumeTick: Int) {
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    FilledTonalButton(
+                    GlassButton(
                         onClick = {
                             CapsuleMirror.sendTest(context, CapsuleLook.Style.MESSAGE, BANNER_TEST_DELAY_MS)
                             Toast.makeText(context, R.string.look_try_hint, Toast.LENGTH_SHORT).show()
                         },
                         modifier = Modifier.weight(1f),
                     ) { Text(stringResource(R.string.drop_try_msg), maxLines = 1) }
-                    FilledTonalButton(
+                    GlassButton(
                         onClick = {
                             CapsuleMirror.sendTest(context, CapsuleLook.Style.CALL, BANNER_TEST_DELAY_MS)
                             Toast.makeText(context, R.string.look_try_hint, Toast.LENGTH_SHORT).show()
@@ -247,7 +247,7 @@ fun BannerScreen(settings: SettingsData, resumeTick: Int) {
                 color = if (none) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.width(10.dp))
-            FilledTonalButton(onClick = { picking = true }) { Text(stringResource(R.string.feat_choose)) }
+            GlassButton(onClick = { picking = true }) { Text(stringResource(R.string.feat_choose)) }
         }
 
         BannerOverlaps(settings)

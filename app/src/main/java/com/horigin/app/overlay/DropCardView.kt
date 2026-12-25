@@ -98,8 +98,6 @@ class DropCardView(
     private var dragY = 0f
     private var swipeFade = 1f
 
-    /** How far below its usual place the card stands while the phone's banner is there. */
-    private var low = 0f
     private var blur: BackdropBlur? = null
 
     /** Full-surface MagicOS liquid glass for level 0 ("Kính lỏng"). */
@@ -126,8 +124,7 @@ class DropCardView(
     private var pulseAnim: ValueAnimator? = null
     private var revealAnim: ValueAnimator? = null
     private var dragAnim: ValueAnimator? = null
-    private var lowAnim: ValueAnimator? = null
-    private val anims get() = listOf(mainAnim, sizeAnim, revealAnim, pulseAnim, dragAnim, lowAnim)
+    private val anims get() = listOf(mainAnim, sizeAnim, revealAnim, pulseAnim, dragAnim)
 
     private val glass = GlassShader(
         density,
@@ -358,7 +355,7 @@ class DropCardView(
         model = next
         if (!first) holdHeight()
         if (again) backToStart()
-        if (first || again) standLow(next.underBanner)
+        if (first || again) place(0f, 0f)
         expanded = false
         chevron.rotation = 0f
         bind(next)
@@ -400,39 +397,11 @@ class DropCardView(
         setShift(0f)
     }
 
-    private val rise = Runnable {
-        lowAnim = ValueAnimator.ofFloat(low, 0f).apply {
-            duration = RISE_MS
-            interpolator = DecelerateInterpolator(1.6f)
-            addUpdateListener { place(dragX, dragY, it.animatedValue as Float) }
-            addListener(object : AnimatorListenerAdapter() {
-                override fun onAnimationEnd(animation: Animator) {
-                    if (low == 0f) roomBelow(0f)
-                }
-            })
-            start()
-        }
-    }
-
-    private fun standLow(on: Boolean) {
-        removeCallbacks(rise)
-        lowAnim?.cancel()
-        val by = if (on) BANNER_DP * density else 0f
-        roomBelow(by)
-        place(0f, 0f, by)
-        if (on) postDelayed(rise, BANNER_MS)
-    }
-
-    private fun roomBelow(extra: Float) {
-        content.layoutParams = (content.layoutParams as LayoutParams).apply { bottomMargin = dp(ROOM_BELOW) + extra.roundToInt() }
-    }
-
-    private fun place(dx: Float, dy: Float, down: Float) {
+    private fun place(dx: Float, dy: Float) {
         dragX = dx
         dragY = dy
-        low = down
         content.translationX = dx
-        content.translationY = dy + down
+        content.translationY = dy
         val span = width.takeIf { it > 0 }?.toFloat() ?: (360f * density)
         swipeFade = (1f - abs(dx) / (span * 0.80f)).coerceIn(0f, 1f)
         if (landed && !leaving) content.alpha = swipeFade
@@ -576,7 +545,6 @@ class DropCardView(
             host.setTyping(false)
         }
         removeCallbacks(enterRunnable)
-        removeCallbacks(rise)
         anims.forEach { it?.cancel() }
         lens?.off()
         texts.setRenderEffect(null)
@@ -611,7 +579,6 @@ class DropCardView(
             host.setTyping(false)
         }
         removeCallbacks(enterRunnable)
-        removeCallbacks(rise)
         anims.forEach { it?.cancel() }
         lens?.off()
         texts.setRenderEffect(null)
@@ -646,7 +613,6 @@ class DropCardView(
         removeCallbacks(layLens)
         removeCallbacks(liftLens)
         lens?.off()
-        removeCallbacks(rise)
         anims.forEach {
             it?.removeAllListeners()
             it?.cancel()
@@ -713,9 +679,9 @@ class DropCardView(
 
     private fun box() = CardBox(
         content.left + dragX,
-        content.top + dragY + low,
+        content.top + dragY,
         content.right + dragX,
-        content.bottom + dragY + low + bottomShift,
+        content.bottom + dragY + bottomShift,
         corner,
     )
 
@@ -829,9 +795,9 @@ class DropCardView(
         when (ev.actionMasked) {
             MotionEvent.ACTION_MOVE -> {
                 if (dragAxis == DropGeometry.AXIS_X) {
-                    place(ev.rawX - downX, 0f, low)
+                    place(ev.rawX - downX, 0f)
                 } else {
-                    place(0f, min(0f, ev.rawY - downY + touchSlop) * 0.6f, low)
+                    place(0f, min(0f, ev.rawY - downY + touchSlop) * 0.6f)
                 }
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
@@ -863,7 +829,7 @@ class DropCardView(
                             interpolator = DecelerateInterpolator(1.6f)
                             addUpdateListener {
                                 val p = 1f - (it.animatedValue as Float)
-                                place(startX * p, startY * p, low)
+                                place(startX * p, startY * p)
                             }
                             addListener(object : AnimatorListenerAdapter() {
                                 override fun onAnimationEnd(animation: Animator) {
@@ -992,9 +958,5 @@ class DropCardView(
         const val SMOKE_BOTTOM = 0xFF11131A.toInt()
 
         val MILK = floatArrayOf(0.03f, 0.46f, 0.84f)
-
-        const val BANNER_DP = 116f
-        const val BANNER_MS = 4_500L
-        const val RISE_MS = 420L
     }
 }

@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -20,7 +19,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
@@ -32,8 +30,11 @@ import androidx.compose.ui.unit.sp
 import com.horigin.app.R
 import com.horigin.app.core.SettingsData
 import com.horigin.app.overlay.DropContrast
+import com.horigin.app.ui.common.Glass
+import com.horigin.app.ui.common.GlassLook
 import com.horigin.app.ui.common.LocalDarkUi
 import com.horigin.app.ui.common.SectionCard
+import com.horigin.app.ui.common.glass
 
 /** Still picture of the glass card with the chosen glass and ink. */
 @Composable
@@ -45,22 +46,12 @@ internal fun GlassBannerPreview(settings: SettingsData) {
         nightMode = darkUi,
         wallpaperDark = darkUi,
     )
-    val liquid = settings.dropGlass == 0
-    val cardBrush = when (settings.dropGlass) {
-        0 -> if (lightInk) {
-            Brush.linearGradient(listOf(Color(0x52343C52), Color(0x361B202E), Color(0x4A2E384E)))
-        } else {
-            Brush.linearGradient(listOf(Color(0x66FFFFFF), Color(0x3BE8F2FF), Color(0x5CF6FAFF)))
-        }
-        1 -> if (lightInk) {
-            Brush.verticalGradient(listOf(Color(0x8E1E222D), Color(0x88151821)))
-        } else {
-            Brush.verticalGradient(listOf(Color(0x94F7F3FD), Color(0x88EFE9F8)))
-        }
-        else -> Brush.verticalGradient(listOf(Color(0xE0F9F8FD), Color(0xD8F2EFF9)))
+    val smoke = if (lightInk) Color(0xFF151A21) else Color.White
+    val card = when (settings.dropGlass) {
+        0 -> GlassLook(smoke.copy(alpha = 0.34f), haze = 0.4f)
+        1 -> GlassLook(smoke.copy(alpha = 0.56f), haze = 1f)
+        else -> GlassLook(Color(0xFFF6F4FB).copy(alpha = 0.86f), haze = 1f)
     }
-    val rimWidth = if (liquid) 0.55.dp else 1.2.dp
-    val rimColor = if (liquid) Color.White.copy(alpha = 0.42f) else Color.White.copy(alpha = 0.68f)
     val ink = if (lightInk) Color.White else Color(0xFF141720)
     val subInk = if (lightInk) Color(0xFFE7ECF5) else Color(0xFF282D3B)
 
@@ -68,16 +59,7 @@ internal fun GlassBannerPreview(settings: SettingsData) {
         Box(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
-                .background(
-                    Brush.linearGradient(
-                        if (darkUi) {
-                            listOf(Color(0xFF10254A), Color(0xFF392363), Color(0xFF8C3957))
-                        } else {
-                            listOf(Color(0xFF9AC5FF), Color(0xFFCBB8FF), Color(0xFFFFC8B8))
-                        },
-                    ),
-                )
+                .glass(Glass.clear, 20.dp)
                 .padding(horizontal = 14.dp, vertical = 12.dp),
         ) {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -91,9 +73,7 @@ internal fun GlassBannerPreview(settings: SettingsData) {
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(cardBrush)
-                        .border(rimWidth, rimColor, RoundedCornerShape(22.dp))
+                        .glass(card, 22.dp)
                         .padding(horizontal = 13.dp, vertical = 11.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {

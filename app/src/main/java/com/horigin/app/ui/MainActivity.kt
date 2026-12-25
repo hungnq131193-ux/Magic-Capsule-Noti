@@ -3,13 +3,15 @@ package com.horigin.app.ui
 import android.app.Activity
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,8 +28,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -44,16 +46,24 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -66,17 +76,25 @@ import com.horigin.app.core.DebugLog
 import com.horigin.app.core.OtaUpdater
 import com.horigin.app.core.PermissionChecker
 import com.horigin.app.overlay.DropCard
+import com.horigin.app.sources.LocationSource
 import com.horigin.app.sources.NotifListener
 import com.horigin.app.tiles.MasterTile
 import com.horigin.app.ui.banner.BannerScreen
 import com.horigin.app.ui.common.AppBackdrop
+import com.horigin.app.ui.common.Drip
+import com.horigin.app.ui.common.Glass
+import com.horigin.app.ui.common.GlassPane
+import com.horigin.app.ui.common.LocalBackdrop
 import com.horigin.app.ui.common.LocalDarkUi
 import com.horigin.app.ui.common.appColors
-import com.horigin.app.ui.common.panel
+import com.horigin.app.ui.common.glass
+import com.horigin.app.ui.common.glassHost
+import com.horigin.app.ui.common.pull
 import com.horigin.app.ui.home.HomeScreen
 import com.horigin.app.ui.onboarding.PermissionWizard
 import com.horigin.app.ui.settings.SettingsScreen
 import java.util.Locale
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -93,6 +111,15 @@ class MainActivity : ComponentActivity() {
                 1 -> false
                 2 -> true
                 else -> isSystemInDarkTheme()
+            }
+            // The theme chosen here may differ from the phone's, and then its bar icons could not be seen.
+            LaunchedEffect(dark) {
+                val style = if (dark) {
+                    SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                } else {
+                    SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+                }
+                enableEdgeToEdge(style, style)
             }
             CompositionLocalProvider(LocalDarkUi provides dark) {
                 MaterialTheme(colorScheme = appColors(dark)) {
@@ -117,6 +144,8 @@ class MainActivity : ComponentActivity() {
                 NotifListener.ensureBound(ctx)
             }
             CapsuleMirror.onLookChanged(ctx)
+            // Without "always allow" the position can only be read while the app is open: now.
+            if (s.weatherEnabled && s.weatherAuto) LocationSource.update(ctx, retry = true)
             MasterTile.requestUpdate(ctx)
         }
     }
@@ -289,7 +318,7 @@ private fun Header(title: Int, on: Boolean) {
             )
         }
         Row(
-            Modifier.panel(RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 6.dp),
+            Modifier.glass(Glass.card(LocalDarkUi.current), 99.dp).padding(horizontal = 13.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
@@ -309,18 +338,53 @@ private fun Header(title: Int, on: Boolean) {
     }
 }
 
-/** Floating frosted bottom navigation bar with 4 balanced sections. */
+/** Floating glass bar; a clear drop glides to the current tab, is pulled long on the way and can be dragged. */
 @Composable
 private fun BottomBar(selected: Int, modifier: Modifier, onSelect: (Int) -> Unit) {
+    val dark = LocalDarkUi.current
+    val art = LocalBackdrop.current
+    val scope = rememberCoroutineScope()
+    val bar = remember { GlassPane() }
+    val drop = remember { GlassPane() }
+    val at = remember { Animatable(selected.toFloat()) }
+    val current by rememberUpdatedState(selected)
+    val choose by rememberUpdatedState(onSelect)
+    val side = 5.dp
+    LaunchedEffect(selected) { at.animateTo(selected.toFloat(), tween(440, easing = Drip)) }
     Row(
         modifier
             .navigationBarsPadding()
             .padding(horizontal = 12.dp, vertical = 10.dp)
             .fillMaxWidth()
-            .shadow(18.dp, RoundedCornerShape(28.dp))
-            .panel(RoundedCornerShape(28.dp))
-            .padding(5.dp),
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
+            .glassHost(bar)
+            .onGloballyPositioned { drop.at = it.positionInWindow() }
+            .drawBehind {
+                bar.draw(this, art, dark, Glass.bar(dark), 99.dp)
+                val cell = (size.width - 2 * side.toPx()) / tabs.size
+                val pull = pull(at.value)
+                val wide = cell * (1 + 0.22f * pull)
+                val high = (size.height - 2 * side.toPx()) * (1 - 0.08f * pull)
+                val middle = side.toPx() + cell * (at.value.coerceIn(-0.05f, tabs.size - 0.95f) + 0.5f)
+                drop.draw(
+                    this, art, dark, Glass.drop(dark), 99.dp,
+                    Offset((middle - wide / 2).coerceIn(2f, size.width - wide - 2f), (size.height - high) / 2), Size(wide, high),
+                )
+            }
+            .pointerInput(Unit) {
+                val cell = (size.width - 2 * side.toPx()) / tabs.size
+                val settle = { target: Int ->
+                    if (target != current) choose(target) else scope.launch { at.animateTo(target.toFloat(), tween(440, easing = Drip)) }
+                }
+                detectHorizontalDragGestures(
+                    onDragEnd = { settle(at.value.roundToInt().coerceIn(0, tabs.lastIndex)) },
+                    onDragCancel = { settle(current) },
+                ) { change, _ ->
+                    change.consume()
+                    val to = ((change.position.x - side.toPx()) / cell - 0.5f).coerceIn(0f, tabs.lastIndex.toFloat())
+                    scope.launch { at.snapTo(to) }
+                }
+            }
+            .padding(side),
     ) {
         tabs.forEachIndexed { index, t ->
             val active = index == selected
@@ -328,24 +392,19 @@ private fun BottomBar(selected: Int, modifier: Modifier, onSelect: (Int) -> Unit
                 if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 label = "tabTint",
             )
-            val bg by animateColorAsState(
-                if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.15f) else Color.Transparent,
-                label = "tabBg",
-            )
             Column(
                 Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(bg)
-                    .clickable { onSelect(index) }
-                    .padding(vertical = 7.dp, horizontal = 2.dp),
+                    .clip(CircleShape)
+                    .selectable(active, role = Role.Tab) { onSelect(index) }
+                    .padding(vertical = 8.dp, horizontal = 2.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Icon(painterResource(t.icon), contentDescription = null, tint = tint, modifier = Modifier.size(21.dp))
+                Icon(painterResource(t.icon), contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
                 Text(
                     stringResource(t.title),
                     fontSize = 11.sp,
-                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
                     color = tint,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

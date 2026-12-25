@@ -717,3 +717,11 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
 - Thêm cách không cần thiết bị: tắt "Thông báo nâng cao". Chính bộ phận này gắn nhãn nhạy cảm (`KEY_SENSITIVE_CONTENT`), tắt thì không tin nào bị che. MagicOS có trang này hay không: chưa biết.
 - Lỗi liên kết gần nhất được ghi ngay trên thẻ cảnh báo để chụp gửi lại.
 - Người dùng thử vc139 trên máy HONOR và duyệt đưa lên GitHub (2026-12-24): liên kết thiết bị qua hộp thoại hệ thống (danh sách có cả Wi-Fi) hoạt động, nội dung hiện đủ.
+
+## 2026-12-24 — 1.0.9 (giao diện kính lỏng, thời tiết tự theo vị trí, sửa lỗi)
+- **Giao diện**: kính trong trên nền chất lỏng, cùng cách làm với bộ gõ GBrams nhưng nền khác. `LiquidArt` vẽ các lớp chất lỏng đổ chồng lên nhau và giọt nước (toán thuần, vẽ một lần ở luồng nền cho mỗi cỡ cửa sổ). `LiquidGlass` bẻ cong đúng phần nền nằm sau từng tấm kính (AGSL, Android 13+; máy cũ hơn chỉ có lớp phủ và viền sáng). Không có hoạt ảnh chạy nền nên không tốn pin khi đứng yên.
+- Tấm kính nằm ở lớp vẽ riêng, là anh em chứ không phải cha của chữ: khi cuộn chỉ vẽ lại kính. `LiquidArtTest` giữ tương phản chữ phụ ≥ 4,5 ở mọi điểm của nền; giảm lớp phủ (`Glass.CARD_*`) thì phải qua test này.
+- **Vị trí** (`LocationSource`): chỉ quyền gần đúng, `LocationManager` của máy (không cần dịch vụ Google), làm tròn 2 số lẻ. 30 phút/lần khi màn hình sáng, dùng lại vị trí app khác vừa hỏi; đi chưa quá 3 km thì giữ nơi cũ. Android không cho đọc vị trí khi app không mở, trừ khi chọn "Luôn cho phép"; không cho thì cập nhật mỗi lần mở app. Mặc định tắt.
+- **Sửa lỗi**: hẹn giờ kết thúc lúc máy tắt hoặc đang cập nhật app thì mất luôn chuông (nay báo muộn); hủy tải bản cập nhật rồi tải lại ngay làm hỏng bản tải mới; thu hồi quyền đọc thông báo thì viên nang cũ nằm lại mãi; bộ nhớ đầy lúc lưu cài đặt làm văng app; chọn giao diện khác với máy thì không thấy chữ trên thanh trạng thái.
+### 1.0.9 test 2 (vc141)
+- Người dùng báo biểu ngữ kính đôi khi tụt gần giữa màn hình. Nguyên nhân: từ 1.0.2, tin có kênh mức HIGH thì thẻ đứng thấp 116 dp trong 4,5 s để nhường biểu ngữ của máy. MagicOS vẫn báo HIGH khi biểu ngữ đã tắt, nên thẻ tụt dù phía trên trống. Bỏ hẳn: thẻ luôn sát camera; biểu ngữ của máy còn bật thật thì có thể che thẻ vài giây (đã có thẻ nhắc tắt).

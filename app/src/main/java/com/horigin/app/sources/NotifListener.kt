@@ -90,6 +90,8 @@ class NotifListener : NotificationListenerService() {
         scope.cancel()
         DropCard.standBy(this, false)
         CameraWatch.watch(this, false)
+        // Access was taken away, not just a rebind: nothing would ever update or remove what is on the capsule now.
+        if (!PermissionChecker.hasNotificationAccess(this)) CapsuleMirror.clearAll(applicationContext)
         super.onDestroy()
     }
 

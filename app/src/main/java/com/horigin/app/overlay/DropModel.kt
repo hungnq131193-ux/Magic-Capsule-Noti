@@ -17,8 +17,6 @@ class DropModel(
     val reply: Notification.Action?,
     val markRead: Notification.Action?,
     val holdMs: Long,
-    /** The phone's own banner covers the usual place for a few seconds: stand below it until then. */
-    val underBanner: Boolean,
     val onOpen: () -> Unit,
     val onReplied: (String) -> Unit,
     /** The card has started to leave, whatever the reason. */

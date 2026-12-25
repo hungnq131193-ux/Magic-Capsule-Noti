@@ -73,7 +73,8 @@ object IslandExtras {
             schedule(context, s.timerEndMs)
             showTimer(context, s.timerEndMs, s.timerLabel)
         } else if (s.timerEndMs > 0L) {
-            AppSettings.edit { copy(timerEndMs = 0L, timerLabel = "") }
+            // It ended while the phone was off or the app was being updated: say so late rather than never.
+            timerDone(context)
         }
     }
 
@@ -95,6 +96,8 @@ object IslandExtras {
 
     /** The timer's own alert: a sound and a banner, the one place this app alerts by itself. */
     fun timerDone(context: Context) {
+        // Already told by [restore], which can run just before the alarm arrives.
+        if (AppSettings.state.value.timerEndMs == 0L) return
         val name = AppSettings.state.value.timerLabel.ifEmpty { context.getString(R.string.timer_default) }
         AppSettings.edit { copy(timerEndMs = 0L, timerLabel = "") }
         CapsuleMirror.clearStatus(context, CapsuleMirror.TIMER_KEY)
@@ -117,6 +120,7 @@ object IslandExtras {
             .setContentText(context.getString(R.string.timer_done_text))
             .setCategory(Notification.CATEGORY_ALARM)
             .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
             .setContentIntent(open)
             .build()
         try {

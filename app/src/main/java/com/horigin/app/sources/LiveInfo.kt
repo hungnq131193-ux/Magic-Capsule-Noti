@@ -57,6 +57,7 @@ internal class LiveInfo(private val context: Context, private val scope: Corouti
             old?.cancelAndJoin()
             AppSettings.awaitLoaded()
             launch { weather() }
+            launch { whereabouts() }
             launch { turns() }
             launch { charging() }
             launch { football() }
@@ -88,6 +89,14 @@ internal class LiveInfo(private val context: Context, private val scope: Corouti
         while (true) {
             WeatherSource.refresh(p.name, p.latitude, p.longitude)
             delay(WeatherSource.REFRESH_MS)
+        }
+    }
+
+    /** Lets the weather follow the phone; [LocationSource] keeps its own pace, this only knocks. */
+    private suspend fun whereabouts() = runWhile({ s -> true.takeIf { on(s) && s.weatherEnabled && s.weatherAuto } }, off = {}) {
+        while (true) {
+            LocationSource.update(context)
+            delay(PLACE_TICK_MS)
         }
     }
 
@@ -243,6 +252,7 @@ internal class LiveInfo(private val context: Context, private val scope: Corouti
 
     companion object {
         private const val FIRST_WEATHER_MS = 6_000L
+        private const val PLACE_TICK_MS = 5 * 60_000L
         private const val EMPTY_MS = 5_000L
         private const val CHARGE_HOLD_MS = 6_000L
         private const val MATCH_TURN_MS = 20_000L

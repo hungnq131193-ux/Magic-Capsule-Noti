@@ -60,7 +60,7 @@
     <string name="about_version">Phiên bản %1$s</string>
     <string name="about_notes_title">Cập nhật &amp; Giới thiệu</string>
     <string name="about_note_native">Thuần viên nang gốc Magic Capsule / Live Update, không dùng Trợ năng. Nhạc dùng hoàn toàn trình phát gốc của máy.</string>
-    <string name="about_note_privacy">Mạng chỉ dùng cho OTA GitHub và các mục bạn bật trong Tiện ích: thời tiết, bóng đá, giá vàng, giá xăng. Nội dung thông báo không bao giờ được lưu hay gửi đi đâu.</string>
+    <string name="about_note_privacy">Mạng chỉ dùng cho OTA GitHub và các mục bạn bật trong Tiện ích: thời tiết, bóng đá, giá vàng, giá xăng. Vị trí gần đúng chỉ được đọc khi bạn bật “Tự động lấy vị trí”. Nội dung thông báo không bao giờ được lưu hay gửi đi đâu.</string>
 
     <string name="ota_check">Kiểm tra cập nhật từ GitHub</string>
     <string name="ota_checking">Đang kiểm tra bản mới trên GitHub…</string>
@@ -164,9 +164,18 @@
     <string name="demo_live_hint">Cuộc gọi, hẹn giờ và tiến trình tải bám trên đảo tới khi kết thúc</string>
 
     <string name="feat_weather">Thời tiết</string>
-    <string name="feat_weather_desc">Nhiệt độ, đếm ngược sắp mưa, cảnh báo AQI và tia UV cao (Open-Meteo, không cần quyền vị trí).</string>
+    <string name="feat_weather_desc">Nhiệt độ, đếm ngược sắp mưa, cảnh báo AQI và tia UV cao (Open-Meteo).</string>
     <string name="feat_weather_place">Địa điểm: %1$s</string>
     <string name="feat_weather_place_none">Chưa chọn</string>
+    <string name="feat_weather_auto">Tự động lấy vị trí</string>
+    <string name="feat_weather_auto_desc">Đi đâu thời tiết theo đó. Chỉ dùng vị trí gần đúng (làm tròn khoảng 1 km), chỉ gửi cho dịch vụ thời tiết và dịch vụ tên địa danh của máy.</string>
+    <string name="feat_weather_auto_open_only">Hiện chỉ cập nhật vị trí khi bạn mở app. Muốn tự cập nhật cả khi không mở, chọn “Luôn cho phép”.</string>
+    <string name="feat_weather_auto_always">Luôn cho phép</string>
+    <string name="feat_weather_auto_looking">Đang tìm vị trí…</string>
+    <string name="feat_weather_auto_off">Vị trí của máy đang tắt. Bật Vị trí trong bảng điều khiển rồi mở lại app.</string>
+    <string name="feat_weather_auto_failed">Chưa lấy được vị trí, app sẽ tự thử lại. Nơi đang hiện là nơi gần nhất đã biết.</string>
+    <string name="feat_weather_auto_denied">Chưa có quyền Vị trí nên không tự lấy được.</string>
+    <string name="weather_here">Vị trí hiện tại</string>
     <string name="feat_weather_choose">Chọn nơi</string>
     <string name="weather_search_hint">Tên thành phố, ví dụ Hà Nội</string>
     <string name="weather_search">Tìm</string>
@@ -332,14 +341,13 @@
     <string name="drop_apps_card">Ứng dụng hiện biểu ngữ</string>
     <string name="drop_apps_picker_title">Chọn ứng dụng hiện biểu ngữ</string>
     <string name="drop_banner_overlap_title">Tắt biểu ngữ gốc bị trùng (%1$d)</string>
-    <string name="drop_banner_hint">Ứng dụng dưới đây vẫn đang bật Biểu ngữ hệ thống đè lên biểu ngữ kính (biểu ngữ kính tạm lùi xuống vài giây). Tắt Biểu ngữ kênh tin nhắn của app đó (giữ kênh cuộc gọi) để ra sát camera:</string>
+    <string name="drop_banner_hint">Ứng dụng dưới đây vẫn đang bật Biểu ngữ hệ thống và có thể che biểu ngữ kính vài giây. Tắt Biểu ngữ kênh tin nhắn của app đó (giữ kênh cuộc gọi) để không bị che:</string>
     <string name="drop_banner_open">Cài đặt %1$s</string>
     <string name="drop_banner_open_app">Mở cài đặt trong %1$s</string>
     <string name="drop_banner_in_app">%1$s tự bật lại biểu ngữ này mỗi khi bạn đang mở nó, nên tắt trong cài đặt máy không giữ được. Tắt hẳn: %1$s → Cài đặt → Thông báo và âm thanh → mục thông báo trong ứng dụng → tắt “In-App Pop on Screen”.</string>
     <string name="drop_banner_done">Đã tắt</string>
     <string name="drop_log_toggle">Nhật ký biểu ngữ gần đây (%1$d)</string>
     <string name="drop_log_shown">lên biểu ngữ, sau %1$d ms</string>
-    <string name="drop_log_low">lên biểu ngữ (dưới biểu ngữ máy), sau %1$d ms</string>
     <string name="drop_log_locked">máy đang khóa, chờ mở khóa</string>
     <string name="drop_log_camera">camera đang dùng, chỉ lên viên nang</string>
     <string name="drop_log_landscape">màn hình xoay ngang, chỉ lên viên nang</string>

@@ -97,12 +97,9 @@ jobs:
           TAG: ${{ steps.meta.outputs.tag }}
           VER: ${{ steps.meta.outputs.version }}
         run: |
-          {
-            echo "## Magic Capsule Noti v${VER}"
-            echo ""
-            git log -n 5 --pretty=format:"- %s (\`%h\`)"
-            echo ""
-          } > release-notes.md
+          # CHANGELOG.md holds only the newest version; the app shows it in its update dialog.
+          head -n 1 CHANGELOG.md | grep -qxF "## Magic Capsule Noti v${VER}" || { echo "::error::CHANGELOG.md is not for v${VER}"; exit 1; }
+          cp CHANGELOG.md release-notes.md
 
           if gh release view "$TAG" >/dev/null 2>&1; then
             OLD_ASSETS=$(gh release view "$TAG" --json assets --jq '.assets[].name' | grep -E '\.apk$' || true)

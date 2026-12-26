@@ -66,6 +66,7 @@ object CardPresenter {
         onOpened: () -> Unit,
         onGone: () -> Unit,
     ): Boolean {
+        if (!s.dropEnabled) return false
         val isCall = item.style == CapsuleLook.Style.CALL
         val tryOut = isSample && (item.style == CapsuleLook.Style.MESSAGE || isCall)
         if (!tryOut && item.key in dismissed && current?.key != item.key) return false
@@ -85,12 +86,12 @@ object CardPresenter {
                 cameraBusy = cameraBusy,
             )
         ) {
-            if (s.dropEnabled && fits && s.dropHideLandscape && landscape) {
+            if (fits && s.dropHideLandscape && landscape) {
                 note(context, s, item.app, context.getString(R.string.drop_log_landscape))
                 if (tryOut) {
                     Toast.makeText(context.applicationContext, R.string.drop_landscape_muted_toast, Toast.LENGTH_SHORT).show()
                 }
-            } else if (s.dropEnabled && fits && cameraBusy) {
+            } else if (fits && cameraBusy) {
                 note(context, s, item.app, context.getString(R.string.drop_log_camera))
                 if (tryOut) {
                     Toast.makeText(context.applicationContext, R.string.drop_camera_muted_toast, Toast.LENGTH_SHORT).show()
@@ -166,7 +167,7 @@ object CardPresenter {
                 val late = (System.currentTimeMillis() - item.sourcePostMs).coerceAtLeast(0L)
                 note(context, s, item.app, context.getString(R.string.drop_log_shown, late))
             }
-            DebugLog.log("Drop", "${Diag.id(item.key)} shown mayBanner=${item.couldPopBanner}")
+            DebugLog.log("Drop") { "${Diag.id(item.key)} shown mayBanner=${item.couldPopBanner}" }
         } else if (isSample) {
             // The try-out must not look as if nothing had changed.
             Toast.makeText(app, app.getString(R.string.drop_error, DropCard.failure.value.orEmpty()), Toast.LENGTH_LONG).show()

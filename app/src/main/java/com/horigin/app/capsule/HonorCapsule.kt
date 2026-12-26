@@ -6,6 +6,8 @@ import android.graphics.Bitmap
 import android.graphics.drawable.Icon
 import android.os.Parcelable
 import java.lang.reflect.InvocationTargetException
+import java.lang.reflect.Method
+import java.util.Optional
 
 /**
  * Attaches HONOR's own Magic Capsule data to a notification that Magic Capsule Noti posts itself.
@@ -70,14 +72,6 @@ object HonorCapsule {
 
     /** True when this phone's framework has the HONOR capsule classes. */
     fun available(): Boolean = api != null
-
-    /** Setter names this firmware offers, for the debug log (no user data). */
-    fun capabilities(): List<String> {
-        val a = api ?: return emptyList()
-        return listOf("data" to a.data, "status" to a.status, "extra" to a.extra).map { (name, cls) ->
-            name + ": " + cls.methods.map { it.name }.filter { it.startsWith("set") }.distinct().sorted().joinToString(" ")
-        }
-    }
 
     /** A running clock: epoch time it counts from, or counts down to. */
     class Clock(val epochMs: Long, val countDown: Boolean)
@@ -185,9 +179,15 @@ object HonorCapsule {
         }
     }
 
+    /** Setters by class, name and type; empty = this MagicOS lacks it. The capsule is posted several times a second. */
+    private val setters = HashMap<Triple<Class<*>, String, Class<*>>, Optional<Method>>()
+
     private fun optional(target: Any, name: String, type: Class<*>, value: Any?): Boolean = try {
-        target.javaClass.getMethod(name, type).invoke(target, value)
-        true
+        val setter = setters.getOrPut(Triple(target.javaClass, name, type)) {
+            Optional.ofNullable(runCatching { target.javaClass.getMethod(name, type) }.getOrNull())
+        }.orElse(null)
+        setter?.invoke(target, value)
+        setter != null
     } catch (e: Throwable) {
         false
     }

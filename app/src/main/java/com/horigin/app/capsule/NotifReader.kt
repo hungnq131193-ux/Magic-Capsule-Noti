@@ -24,6 +24,7 @@ internal object NotifReader {
     const val ETA_GRACE_MS = 60_000L
     private const val ETA_MAX_MS = 3 * 60 * 60_000L
     private const val MAX_SOURCE_ACTIONS = 3
+    const val EXTRA_CALL_TYPE = "android.callType"
     private const val EXTRA_ANSWER_INTENT = "android.answerIntent"
     private const val EXTRA_DECLINE_INTENT = "android.declineIntent"
     private const val EXTRA_HANG_UP_INTENT = "android.hangUpIntent"
@@ -68,22 +69,24 @@ internal object NotifReader {
                 )
         }.take(MAX_SOURCE_ACTIONS)
 
-    /** Extracts Answer and Decline PendingIntents from CallStyle extras or VoIP notification actions. */
-    fun extractCallActions(n: Notification, extras: Bundle): Pair<PendingIntent?, PendingIntent?> {
+    /** Buttons of a call. [hangUp] ends a call that is already on; it says the phone is not (only) ringing. */
+    class CallActions(val answer: PendingIntent?, val decline: PendingIntent?, val hangUp: PendingIntent?, val labels: List<String>)
+
+    /** Reads them from CallStyle, or from the labels of the buttons when the app draws its own. */
+    fun callActions(n: Notification): CallActions {
         fun extraIntent(key: String): PendingIntent? = try {
-            BundleCompat.getParcelable(extras, key, PendingIntent::class.java)
+            BundleCompat.getParcelable(n.extras, key, PendingIntent::class.java)
         } catch (_: RuntimeException) {
             null
         }
         val actions = n.actions.orEmpty().filter { it.actionIntent != null && it.remoteInputs.isNullOrEmpty() }
-        val answer = extraIntent(EXTRA_ANSWER_INTENT)
-            ?: actions.firstOrNull { CapsuleLook.isAnswerCallLabel(it.title?.toString().orEmpty()) }?.actionIntent
-        val decline = extraIntent(EXTRA_DECLINE_INTENT)
-            ?: extraIntent(EXTRA_HANG_UP_INTENT)
-            ?: actions.firstOrNull {
-                it.actionIntent != answer && CapsuleLook.isDeclineCallLabel(it.title?.toString().orEmpty())
-            }?.actionIntent
-        return answer to decline
+        fun labelled(fits: (String) -> Boolean) = actions.firstOrNull { fits(it.title?.toString().orEmpty()) }?.actionIntent
+        return CallActions(
+            answer = extraIntent(EXTRA_ANSWER_INTENT) ?: labelled(CapsuleLook::isAnswerCallLabel),
+            decline = extraIntent(EXTRA_DECLINE_INTENT) ?: labelled(CapsuleLook::isDeclineCallLabel),
+            hangUp = extraIntent(EXTRA_HANG_UP_INTENT) ?: labelled(CapsuleLook::isHangUpLabel),
+            labels = actions.map { it.title?.toString().orEmpty() },
+        )
     }
 
     /** Picture of the latest sender in a MessagingStyle conversation or of the caller. */

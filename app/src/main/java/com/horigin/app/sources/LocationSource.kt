@@ -13,6 +13,7 @@ import android.os.SystemClock
 import com.horigin.app.R
 import com.horigin.app.core.AppSettings
 import com.horigin.app.core.DebugLog
+import com.horigin.app.core.Lang
 import java.util.Locale
 import kotlin.coroutines.resume
 import kotlin.math.asin
@@ -77,7 +78,7 @@ internal object LocationSource {
         _state.value = State.LOOKING
         try {
             val spot = find(context, lm)
-            DebugLog.log("Place", if (spot == null) "no position" else "position found")
+            DebugLog.log("Place") { if (spot == null) "no position" else "position found" }
             if (spot != null) {
                 take(context, spot)
                 foundAt = now
@@ -142,7 +143,7 @@ internal object LocationSource {
     /** Name of the town, or null when the phone cannot tell. */
     private suspend fun placeName(context: Context, at: Location): String? {
         if (!Geocoder.isPresent()) return null
-        val coder = Geocoder(context, Locale.forLanguageTag("vi"))
+        val coder = Geocoder(context, Lang.locale)
         val found = withTimeoutOrNull(NAME_MS) {
             if (Build.VERSION.SDK_INT >= 33) {
                 suspendCancellableCoroutine { c ->
@@ -173,7 +174,7 @@ internal object LocationSource {
     private fun <T> quietly(block: () -> T): T? = try {
         block()
     } catch (e: RuntimeException) {
-        DebugLog.log("Place", "refused: ${e.javaClass.simpleName}")
+        DebugLog.log("Place") { "refused: ${e.javaClass.simpleName}" }
         null
     }
 

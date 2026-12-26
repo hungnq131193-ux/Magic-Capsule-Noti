@@ -20,12 +20,12 @@ import androidx.core.os.BundleCompat
 import com.horigin.app.R
 import com.horigin.app.capsule.CapsuleMirror
 import com.horigin.app.capsule.CapsulePolicy
-import com.horigin.app.capsule.HonorCapsule
 import com.horigin.app.capsule.IslandExtras
 import com.horigin.app.core.AppSettings
 import com.horigin.app.core.DebugLog
 import com.horigin.app.core.Diag
 import com.horigin.app.core.PermissionChecker
+import com.horigin.app.grip.CallWatch
 import com.horigin.app.overlay.CameraWatch
 import com.horigin.app.overlay.DropCard
 import com.horigin.app.tiles.MasterTile
@@ -52,10 +52,11 @@ class NotifListener : NotificationListenerService() {
     /** 0 while the screen is off; goes up each time it lights or is unlocked. */
     private val awake = MutableStateFlow(1)
     private val live by lazy { LiveInfo(applicationContext, scope, awake) }
+    private val calls by lazy { CallWatch(this, scope, awake) }
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            DebugLog.log("Screen", "${intent.action?.substringAfterLast('.')} ${Diag.screen(context)}")
+            DebugLog.log("Screen") { "${intent.action?.substringAfterLast('.')} ${Diag.screen(context)}" }
             when (intent.action) {
                 Intent.ACTION_SCREEN_OFF -> CapsuleMirror.onScreenOff(context)
                 Intent.ACTION_USER_PRESENT -> onUsable(context)
@@ -73,7 +74,6 @@ class NotifListener : NotificationListenerService() {
 
     override fun onCreate() {
         super.onCreate()
-        AppSettings.init(applicationContext)
         awake.value = if (getSystemService(PowerManager::class.java).isInteractive) 1 else 0
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_OFF)
@@ -87,6 +87,7 @@ class NotifListener : NotificationListenerService() {
         unregisterReceiver(screenReceiver)
         if (instance === this) instance = null
         _connected.value = false
+        calls.stop()
         scope.cancel()
         DropCard.standBy(this, false)
         CameraWatch.watch(this, false)
@@ -98,18 +99,18 @@ class NotifListener : NotificationListenerService() {
     override fun onListenerConnected() {
         instance = this
         _connected.value = true
-        DebugLog.log("Notif", "listener connected")
+        DebugLog.log("Notif") { "listener connected" }
         MasterTile.requestUpdate(applicationContext)
         scope.launch {
             AppSettings.awaitLoaded()
-            HonorCapsule.capabilities().forEach { DebugLog.log("Honor", it) }
             reconcileActive(missedSinceMs = lastConnectedMs)
         }
         live.start()
+        calls.start()
         standByJob?.cancel()
         standByJob = scope.launch {
             AppSettings.awaitLoaded()
-            AppSettings.state.map { it.capsuleEnabled && it.dropEnabled }.distinctUntilChanged()
+            AppSettings.state.map { it.needsStandBy }.distinctUntilChanged()
                 .collect { DropCard.standBy(this@NotifListener, it) }
         }
         scope.launch {
@@ -129,13 +130,15 @@ class NotifListener : NotificationListenerService() {
         lastConnectedMs = System.currentTimeMillis()
         if (instance === this) instance = null
         _connected.value = false
-        DebugLog.log("Notif", "listener disconnected")
+        calls.stop()
+        DebugLog.log("Notif") { "listener disconnected" }
         MasterTile.requestUpdate(applicationContext)
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification, rankingMap: RankingMap?) {
         Diag.posted(this, sbn)
         if (sbn.packageName == packageName) return
+        calls.posted(sbn)
         rememberSeenApp(sbn)
         if (AppSettings.isLoaded) {
             CapsuleMirror.onPosted(this, sbn, rankingMap)
@@ -148,6 +151,7 @@ class NotifListener : NotificationListenerService() {
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification, rankingMap: RankingMap?, reason: Int) {
+        calls.removed(sbn)
         CapsuleMirror.onRemoved(this, sbn, reason)
     }
 
@@ -251,14 +255,14 @@ class NotifListener : NotificationListenerService() {
             try {
                 now.requestUnbind()
             } catch (e: RuntimeException) {
-                DebugLog.log("Notif", "requestUnbind failed: ${e.javaClass.simpleName}")
+                DebugLog.log("Notif") { "requestUnbind failed: ${e.javaClass.simpleName}" }
             }
             val cn = ComponentName(context.applicationContext, NotifListener::class.java)
             Handler(Looper.getMainLooper()).postDelayed({
                 try {
                     requestRebind(cn)
                 } catch (e: RuntimeException) {
-                    DebugLog.log("Notif", "requestRebind failed: ${e.javaClass.simpleName}")
+                    DebugLog.log("Notif") { "requestRebind failed: ${e.javaClass.simpleName}" }
                 }
             }, UNBIND_SETTLE_MS)
         }
@@ -291,13 +295,13 @@ class NotifListener : NotificationListenerService() {
                     PackageManager.DONT_KILL_APP,
                 )
             } catch (e: RuntimeException) {
-                DebugLog.log("Notif", "component toggle failed: ${e.javaClass.simpleName}")
+                DebugLog.log("Notif") { "component toggle failed: ${e.javaClass.simpleName}" }
             }
             try {
                 requestRebind(cn)
-                DebugLog.log("Notif", "rebind requested (force=$force)")
+                DebugLog.log("Notif") { "rebind requested (force=$force)" }
             } catch (e: RuntimeException) {
-                DebugLog.log("Notif", "requestRebind failed: ${e.javaClass.simpleName}")
+                DebugLog.log("Notif") { "requestRebind failed: ${e.javaClass.simpleName}" }
             }
         }
     }

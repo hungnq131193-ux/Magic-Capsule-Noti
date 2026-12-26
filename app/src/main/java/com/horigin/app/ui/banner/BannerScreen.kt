@@ -1,9 +1,5 @@
 package com.horigin.app.ui.banner
 
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
-import android.provider.Settings
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
@@ -24,7 +20,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -43,6 +38,7 @@ import com.horigin.app.capsule.CapsuleMirror
 import com.horigin.app.capsule.CardPresenter
 import com.horigin.app.core.AppSettings
 import com.horigin.app.core.SettingsData
+import com.horigin.app.oem.OemIntents
 import com.horigin.app.overlay.DropCard
 import com.horigin.app.overlay.DropGeometry
 import com.horigin.app.overlay.HonorGlass
@@ -78,10 +74,7 @@ fun BannerScreen(settings: SettingsData, resumeTick: Int) {
     var picking by remember { mutableStateOf(false) }
     var showLog by rememberSaveable { mutableStateOf(false) }
 
-    val askPermission = {
-        val direct = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.fromParts("package", context.packageName, null))
-        if (!context.tryStart(direct)) context.tryStart(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION))
-    }
+    val askPermission = { OemIntents.openOverlaySettings(context) }
 
     fun updateDropApps(all: Boolean, chosen: Set<String>, blocked: Set<String>) {
         AppSettings.edit {
@@ -299,10 +292,8 @@ fun BannerScreen(settings: SettingsData, resumeTick: Int) {
 @Composable
 private fun SpeedCard(settings: SettingsData, canPlay: Boolean) {
     val appContext = LocalContext.current.applicationContext
-    var speed by remember(settings.dropSpeedMs) { mutableIntStateOf(settings.dropSpeedMs) }
 
     fun apply(ms: Int) {
-        speed = ms
         // A card that is still open would only swap its words instead of dripping in again.
         DropCard.hide(animated = false)
         AppSettings.edit(
@@ -314,25 +305,17 @@ private fun SpeedCard(settings: SettingsData, canPlay: Boolean) {
         CardTitle(stringResource(R.string.drop_speed_card))
         SettingSlider(
             title = stringResource(R.string.drop_speed),
-            valueLabel = stringResource(R.string.drop_speed_val, speed / 1000f),
-            value = speed,
+            value = settings.dropSpeedMs,
             range = DropGeometry.FASTEST_MS..DropGeometry.SLOWEST_MS,
-            onDone = { apply(speed) },
-        ) { speed = DropGeometry.enterMs(it) }
+            label = { stringResource(R.string.drop_speed_val, DropGeometry.enterMs(it) / 1000f) },
+        ) { apply(DropGeometry.enterMs(it)) }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             HintText(stringResource(R.string.drop_speed_fast))
             HintText(stringResource(R.string.drop_speed_slow))
         }
         HintText(stringResource(if (canPlay) R.string.drop_speed_hint else R.string.drop_speed_hint_off))
-        if (speed != DropGeometry.ENTER_MS) {
+        if (settings.dropSpeedMs != DropGeometry.ENTER_MS) {
             TextButton(onClick = { apply(DropGeometry.ENTER_MS) }) { Text(stringResource(R.string.drop_speed_reset)) }
         }
     }
-}
-
-internal fun Context.tryStart(intent: Intent): Boolean = try {
-    startActivity(intent)
-    true
-} catch (_: RuntimeException) {
-    false
 }

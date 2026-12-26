@@ -6,6 +6,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CapsuleLookTest {
+    private val before = java.util.Locale.getDefault()
+
+    @org.junit.Before
+    fun vietnamese() = java.util.Locale.setDefault(java.util.Locale.forLanguageTag("vi"))
+
+    @org.junit.After
+    fun restore() = java.util.Locale.setDefault(before)
+
     private val click = 1
     private val swipe = 2
     private val appCancel = 8
@@ -258,11 +266,14 @@ class CapsuleLookTest {
         assertFalse(CapsuleLook.isAnswerCallLabel("Nhắn tin"))
 
         assertTrue(CapsuleLook.isDeclineCallLabel("Từ chối"))
-        assertTrue(CapsuleLook.isDeclineCallLabel("Kết thúc"))
-        assertTrue(CapsuleLook.isDeclineCallLabel("Cúp máy"))
+        assertTrue(CapsuleLook.isHangUpLabel("Kết thúc"))
+        assertFalse(CapsuleLook.isDeclineCallLabel("Kết thúc"))
+        assertTrue(CapsuleLook.isHangUpLabel("Cúp máy"))
+        assertFalse(CapsuleLook.isDeclineCallLabel("Cúp máy"))
         assertTrue(CapsuleLook.isDeclineCallLabel("Decline"))
         assertTrue(CapsuleLook.isDeclineCallLabel("Reject"))
-        assertTrue(CapsuleLook.isDeclineCallLabel("Hang up"))
+        assertTrue(CapsuleLook.isHangUpLabel("Hang up"))
+        assertFalse(CapsuleLook.isDeclineCallLabel("Hang up"))
         assertFalse(CapsuleLook.isDeclineCallLabel("Trả lời"))
     }
 
@@ -275,5 +286,13 @@ class CapsuleLookTest {
         assertEquals(2, com.horigin.app.sources.WeatherSource.firstRainSlot(listOf(0.0, 0.1, 0.4, 1.0)))
         assertEquals(null, com.horigin.app.sources.WeatherSource.firstRainSlot(listOf(0.5, 0.0)))
         assertEquals(null, com.horigin.app.sources.WeatherSource.firstRainSlot(listOf(0.0, 0.0)))
+    }
+
+    @Test
+    fun speaksEnglish() {
+        java.util.Locale.setDefault(java.util.Locale.ENGLISH)
+        assertEquals("💬 3 new", CapsuleLook.kindChip("msg", true, 3))
+        assertEquals("🔔 New", CapsuleLook.kindChip(null, false, 0))
+        assertEquals(listOf("ılıl -12.5M"), CapsuleLook.highlight("GD: -12,500,000VND"))
     }
 }

@@ -54,9 +54,9 @@ internal object OwnItems {
 
     fun fuel(context: Context, main: PriceSource.Fuel, all: List<PriceSource.Fuel>, zone: Int, seen: Int): Ambient.Line = Ambient.Line(
         emoji = "⛽",
-        title = "${main.name}: ${PriceSource.dong(main.price(zone))}" +
+        title = "${main.label}: ${PriceSource.dong(main.price(zone))}" +
             change((main.price(zone) - seen).toLong(), seen.toLong()) { PriceSource.dong(it.toInt()) },
-        details = all.filter { it !== main }.take(3).joinToString(" • ") { "${it.name} ${PriceSource.dong(it.price(zone))}" }
+        details = all.filter { it !== main }.take(3).joinToString(" • ") { "${it.label} ${PriceSource.dong(it.price(zone))}" }
             .ifEmpty { context.getString(R.string.fuel_zone, zone) },
         chip = PriceSource.dong(main.price(zone)),
     )

@@ -14,6 +14,14 @@ import org.junit.Test
 
 /** The answers in `resources` are cut from real ones of 2026-12-23. */
 class LiveSourcesTest {
+    private val before = java.util.Locale.getDefault()
+
+    @org.junit.Before
+    fun vietnamese() = java.util.Locale.setDefault(java.util.Locale.forLanguageTag("vi"))
+
+    @org.junit.After
+    fun restore() = java.util.Locale.setDefault(before)
+
     private fun res(name: String) = javaClass.classLoader!!.getResource(name)!!.readText()
     private val min = 60_000L
 
@@ -191,5 +199,14 @@ class LiveSourcesTest {
         assertFalse(CameraWatch.isBusy(emptyList(), 10_000L))
         assertFalse(CameraWatch.isBusy(listOf(9_000L), 10_000L))
         assertTrue(CameraWatch.isBusy(listOf(9_000L, 5_000L), 10_000L))
+    }
+
+    @Test
+    fun speaksEnglish() {
+        java.util.Locale.setDefault(java.util.Locale.ENGLISH)
+        assertEquals("134.5M", PriceSource.millions(134_500_000L))
+        assertEquals("18,040đ", PriceSource.dong(18_040))
+        assertEquals("Premier League", FootballSource.LEAGUES.first { it.slug == "eng.1" }.label)
+        assertEquals("Diesel 0,05S-II", PriceSource.Fuel("Dầu DO 0,05S-II", 1, 1).label)
     }
 }

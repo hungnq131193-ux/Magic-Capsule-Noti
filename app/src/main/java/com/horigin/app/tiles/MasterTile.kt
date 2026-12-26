@@ -22,15 +22,13 @@ import kotlinx.coroutines.launch
 class MasterTile : TileService() {
 
     override fun onStartListening() {
-        DebugLog.log("Panel", "tile visible: control panel opened, or a tile refresh was requested")
-        AppSettings.init(applicationContext)
+        DebugLog.log("Panel") { "tile visible: control panel opened, or a tile refresh was requested" }
         val ready = PermissionChecker.hasNotificationAccess(this) && PermissionChecker.canPostNotifications(this)
         // Opened in a fresh process, the settings are not read yet and would show their defaults.
         CoroutineScope(Dispatchers.Main.immediate).launch { render(AppSettings.awaitLoaded().capsuleEnabled && ready) }
     }
 
     override fun onClick() {
-        AppSettings.init(applicationContext)
         val ready = PermissionChecker.hasNotificationAccess(this) && PermissionChecker.canPostNotifications(this)
         if (!ready) {
             openApp()
@@ -61,7 +59,7 @@ class MasterTile : TileService() {
                 startActivityAndCollapse(intent)
             }
         } catch (e: RuntimeException) {
-            DebugLog.log("Tile", "open app failed: ${e.javaClass.simpleName}")
+            DebugLog.log("Tile") { "open app failed: ${e.javaClass.simpleName}" }
         }
     }
 
@@ -71,7 +69,7 @@ class MasterTile : TileService() {
             try {
                 requestListeningState(context, ComponentName(context, MasterTile::class.java))
             } catch (e: RuntimeException) {
-                DebugLog.log("Tile", "requestListeningState failed: ${e.javaClass.simpleName}")
+                DebugLog.log("Tile") { "requestListeningState failed: ${e.javaClass.simpleName}" }
             }
         }
     }

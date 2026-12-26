@@ -1,5 +1,6 @@
 package com.horigin.app.sources
 
+import com.horigin.app.core.Lang
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -15,6 +16,11 @@ internal object PriceSource {
     /** VND per litre in price zones 1 and 2. */
     data class Fuel(val name: String, val zone1: Int, val zone2: Int) {
         fun price(zone: Int): Int = if (zone == 2) zone2 else zone1
+
+        /** [name] is what the price page writes, in Vietnamese. */
+        val label: String get() = Lang.pick(
+            name, name.replace("Xăng", "Petrol").replace("Dầu DO", "Diesel").replace("Dầu hỏa", "Kerosene").replace("Dầu", "Oil"),
+        )
     }
 
     private const val GOLD_URL = "https://webgia.com/gia-vang/sjc/"
@@ -89,16 +95,19 @@ internal object PriceSource {
     fun mainFuel(list: List<Fuel>): Fuel? =
         list.firstOrNull { RON95_3.containsMatchIn(it.name) } ?: list.firstOrNull { it.name.contains("RON 95") }
 
-    /** "134,5tr" (one decimal), or "134,25tr" when that is needed to be exact. */
+    /** "134,5tr" (one decimal), or "134,25tr" when that is needed to be exact; in English "134.5M". */
     fun millions(vnd: Long): String {
         val hundredths = Math.round(vnd / 10_000.0)
         val whole = hundredths / 100
         val rest = "%02d".format(java.util.Locale.ROOT, hundredths % 100).trimEnd('0')
-        return if (rest.isEmpty()) "${whole}tr" else "$whole,${rest}tr"
+        return if (rest.isEmpty()) whole.toString() + Lang.pick("tr", "M") else Lang.pick("$whole,${rest}tr", "$whole.${rest}M")
     }
 
-    /** "18.040đ". */
-    fun dong(vnd: Int): String = "%,d".format(java.util.Locale.ROOT, vnd).replace(',', '.') + "đ"
+    /** "18.040đ", in English "18,040đ". */
+    fun dong(vnd: Int): String {
+        val text = "%,d".format(java.util.Locale.ROOT, vnd) + "đ"
+        return Lang.pick(text.replace(',', '.'), text)
+    }
 
     private fun rows(html: String): List<List<String>> = TABLE.findAll(html).flatMap { t ->
         ROW.findAll(t.groupValues[1]).map { r -> CELL.findAll(r.groupValues[1]).map { plain(it.groupValues[1]) }.toList() }

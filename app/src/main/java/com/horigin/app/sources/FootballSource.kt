@@ -1,5 +1,6 @@
 package com.horigin.app.sources
 
+import com.horigin.app.core.Lang
 import java.time.OffsetDateTime
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -14,7 +15,9 @@ import org.json.JSONObject
  * when a team's next match is and once a minute only while that match is on. V.League is not in this source.
  */
 internal object FootballSource {
-    class League(val slug: String, val label: String)
+    class League(val slug: String, private val vi: String, private val en: String = vi) {
+        val label: String get() = Lang.pick(vi, en)
+    }
 
     data class Team(val id: String, val abbr: String, val name: String) {
         /** The form in the settings and in `raw/football_teams.txt`. */
@@ -45,18 +48,18 @@ internal object FootballSource {
     enum class Phase { FAR, SOON, LIVE, DONE, VOID }
 
     val LEAGUES = listOf(
-        League("aff.championship", "ĐT Việt Nam & Đông Nam Á"),
-        League("eng.1", "Ngoại hạng Anh"),
-        League("esp.1", "La Liga (Tây Ban Nha)"),
-        League("ita.1", "Serie A (Ý)"),
-        League("ger.1", "Bundesliga (Đức)"),
-        League("fra.1", "Ligue 1 (Pháp)"),
+        League("aff.championship", "ĐT Việt Nam & Đông Nam Á", "Vietnam & Southeast Asia"),
+        League("eng.1", "Ngoại hạng Anh", "Premier League"),
+        League("esp.1", "La Liga (Tây Ban Nha)", "La Liga (Spain)"),
+        League("ita.1", "Serie A (Ý)", "Serie A (Italy)"),
+        League("ger.1", "Bundesliga (Đức)", "Bundesliga (Germany)"),
+        League("fra.1", "Ligue 1 (Pháp)", "Ligue 1 (France)"),
         League("uefa.champions", "Champions League"),
         League("uefa.europa", "Europa League"),
-        League("afc.asian.cup", "ĐT dự Cúp châu Á"),
-        League("fifa.world", "ĐT dự World Cup"),
+        League("afc.asian.cup", "ĐT dự Cúp châu Á", "Asian Cup national teams"),
+        League("fifa.world", "ĐT dự World Cup", "World Cup national teams"),
         League("ksa.1", "Saudi Pro League"),
-        League("usa.1", "MLS (Mỹ)"),
+        League("usa.1", "MLS (Mỹ)", "MLS (USA)"),
     )
 
     /** The same data from two separate server networks: when one refuses or is out of reach, the other is asked. */

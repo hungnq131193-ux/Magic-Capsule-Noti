@@ -1,6 +1,10 @@
 package com.horigin.app.core
 
 import android.app.Activity
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -8,6 +12,8 @@ import android.net.Uri
 import android.os.SystemClock
 import android.provider.Settings
 import androidx.core.content.FileProvider
+import com.horigin.app.R
+import com.horigin.app.ui.MainActivity
 import java.io.BufferedInputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -17,6 +23,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
@@ -26,7 +33,8 @@ import kotlinx.coroutines.withContext
 /**
  * GitHub Releases OTA updater for `hungnq131193-ux/Magic-Capsule-Noti`.
  *
- * - Zero background polling (0% idle battery drain): checks on app launch (throttled) or manual tap.
+ * - Checks when the app is opened (throttled), on a tap, and once in 24 hours from the notification listener
+ *   ([watch]), which tells a new release once in the status bar. Never with the screen off.
  * - Versions, the release JSON and file checks are in [OtaRelease].
  * - Enforces trusted GitHub HTTPS origins, APK ZIP integrity, and published SHA-256 `digest`.
  */
@@ -35,6 +43,8 @@ object OtaUpdater {
 
     private const val AUTO_CHECK_COOLDOWN_MS = 15 * 60_000L
     private const val MAX_APK_BYTES = 45L * 1024L * 1024L
+    private const val UPDATE_CHANNEL = "app_update"
+    private const val UPDATE_ID = 7311
     private const val APK_MIME = "application/vnd.android.package-archive"
 
     sealed class UiState {
@@ -63,7 +73,52 @@ object OtaUpdater {
     @Volatile
     private var pendingInstallApk: File? = null
 
+    private var lastTryMs = 0L
+
+    /** Runs while the screen is on; the listener is there anyway, so this needs no service and no alarm of its own. */
+    suspend fun watch(context: Context) {
+        while (true) {
+            delay(OtaRelease.untilCheck(System.currentTimeMillis(), AppSettings.state.value.updateCheckedMs, lastTryMs))
+            lastTryMs = System.currentTimeMillis()
+            // Nobody could be told.
+            if (!PermissionChecker.canPostNotifications(context)) continue
+            val result = fetch(context)
+            if (result is FetchOutcome.NetworkError) continue
+            val info = (result as? FetchOutcome.Success)?.info?.takeIf { it.hasUpdate }
+            val news = info != null && info.key != AppSettings.state.value.updateTold
+            AppSettings.edit { copy(updateCheckedMs = System.currentTimeMillis(), updateTold = info?.key ?: updateTold) }
+            if (info != null && news) tell(context, info)
+        }
+    }
+
+    private fun tell(context: Context, info: ReleaseInfo) {
+        // Ready for the tap, without asking GitHub again.
+        if (_state.value is UiState.Idle || _state.value is UiState.UpToDate) _state.value = UiState.Available(info, showDialog = true)
+        val nm = context.getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(
+            NotificationChannel(UPDATE_CHANNEL, context.getString(R.string.ota_channel), NotificationManager.IMPORTANCE_DEFAULT),
+        )
+        val open = PendingIntent.getActivity(
+            context, UPDATE_ID, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE,
+        )
+        val n = Notification.Builder(context, UPDATE_CHANNEL)
+            .setSmallIcon(R.drawable.ic_stat_island)
+            .setContentTitle(context.getString(R.string.ota_available_badge, info.version))
+            .setContentText(context.getString(R.string.ota_notice_text))
+            .setAutoCancel(true)
+            .setContentIntent(open)
+            .build()
+        try {
+            nm.notify(UPDATE_ID, n)
+        } catch (e: RuntimeException) {
+            DebugLog.log("Update") { "notify failed ${e.javaClass.simpleName}" }
+        }
+    }
+
+    /** The app was opened. */
     fun checkAuto(context: Context) {
+        context.getSystemService(NotificationManager::class.java).cancel(UPDATE_ID)
         val now = SystemClock.elapsedRealtime()
         if (lastAutoCheckElapsedMs != 0L && (now - lastAutoCheckElapsedMs) < AUTO_CHECK_COOLDOWN_MS) return
         val cur = _state.value
@@ -82,7 +137,7 @@ object OtaUpdater {
     fun dismissDialog() {
         val cur = _state.value
         if (cur is UiState.Available) {
-            dismissedKey = "${cur.info.version}#${cur.info.buildCode}"
+            dismissedKey = cur.info.key
             _state.value = cur.copy(showDialog = false)
         } else if (cur is UiState.Error || cur is UiState.NeedsInstallPermission) {
             pendingInstallApk = null
@@ -102,20 +157,18 @@ object OtaUpdater {
     }
 
     private fun check(appContext: Context, manual: Boolean) {
-        val pkgInfo = runCatching { appContext.packageManager.getPackageInfo(appContext.packageName, 0) }.getOrNull()
-        val localVer = pkgInfo?.versionName.orEmpty().ifEmpty { "0.0.0" }
-        val localCode = pkgInfo?.longVersionCode?.toInt() ?: 0
+        val localVer = localVersion(appContext).first
         if (manual) _state.value = UiState.Checking
 
         activeJob?.cancel()
         activeJob = scope.launch {
-            val result = withContext(Dispatchers.IO) { fetchLatestRelease(localVer, localCode) }
-            when (result) {
+            when (val result = fetch(appContext)) {
                 is FetchOutcome.Success -> {
                     val info = result.info
                     if (info.hasUpdate) {
-                        val key = "${info.version}#${info.buildCode}"
-                        _state.value = UiState.Available(info, showDialog = manual || key != dismissedKey)
+                        _state.value = UiState.Available(info, showDialog = manual || info.key != dismissedKey)
+                        // Seen here, so not again in the status bar.
+                        AppSettings.edit { copy(updateTold = info.key) }
                     } else if (manual) {
                         _state.value = UiState.UpToDate(localVer)
                     } else {
@@ -149,7 +202,9 @@ object OtaUpdater {
             }
             if (!isActive) return@launch
             if (downloaded == null) {
-                _state.value = UiState.Error("Tải hoặc xác minh gói APK thất bại. Vui lòng thử lại.")
+                _state.value = UiState.Error(
+                    Lang.pick("Tải hoặc xác minh gói APK thất bại. Vui lòng thử lại.", "The APK could not be downloaded or verified. Please try again."),
+                )
                 return@launch
             }
             promptInstall(activity, info, downloaded)
@@ -200,7 +255,7 @@ object OtaUpdater {
             activity.startActivity(install)
         } catch (_: Exception) {
             _state.value = UiState.Error(
-                "Không mở được trình cài đặt hệ thống" + (info?.let { " cho bản ${it.version}" }.orEmpty()),
+                Lang.pick("Không mở được trình cài đặt hệ thống", "The system installer could not be opened") + info?.let { " (${it.version})" }.orEmpty(),
             )
         }
     }
@@ -209,6 +264,16 @@ object OtaUpdater {
         data class Success(val info: ReleaseInfo) : FetchOutcome()
         object NoReleaseYet : FetchOutcome()
         data class NetworkError(val reason: String) : FetchOutcome()
+    }
+
+    private fun localVersion(context: Context): Pair<String, Int> {
+        val info = runCatching { context.packageManager.getPackageInfo(context.packageName, 0) }.getOrNull()
+        return info?.versionName.orEmpty().ifEmpty { "0.0.0" } to (info?.longVersionCode?.toInt() ?: 0)
+    }
+
+    private suspend fun fetch(context: Context): FetchOutcome {
+        val (version, build) = localVersion(context)
+        return withContext(Dispatchers.IO) { fetchLatestRelease(version, build) }
     }
 
     private fun fetchLatestRelease(localVersion: String, localBuildCode: Int): FetchOutcome {
@@ -223,13 +288,15 @@ object OtaUpdater {
             }
             val code = conn.responseCode
             if (code == 404) return FetchOutcome.NoReleaseYet
-            if (code !in 200..299) return FetchOutcome.NetworkError("GitHub trả mã HTTP $code.")
+            if (code !in 200..299) return FetchOutcome.NetworkError(Lang.pick("GitHub trả mã HTTP $code.", "GitHub answered with HTTP $code."))
             val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
             val parsed = OtaRelease.parseLatestReleaseJson(body, localVersion, localBuildCode)
                 ?: return FetchOutcome.NoReleaseYet
             FetchOutcome.Success(parsed)
         } catch (_: Exception) {
-            FetchOutcome.NetworkError("Không thể kết nối tới GitHub để kiểm tra bản mới.")
+            FetchOutcome.NetworkError(
+                Lang.pick("Không thể kết nối tới GitHub để kiểm tra bản mới.", "Could not reach GitHub to check for a new version."),
+            )
         } finally {
             conn?.disconnect()
         }

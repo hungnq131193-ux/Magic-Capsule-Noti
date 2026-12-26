@@ -10,6 +10,11 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        // HONOR's own repository, only for the AI FreeGrip kit.
+        exclusiveContent {
+            forRepository { maven("https://developer.honor.com/repo") }
+            filter { includeGroup("com.hihonor.mcs") }
+        }
     }
 }
 rootProject.name = "Magic-Capsule-Noti"

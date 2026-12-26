@@ -51,7 +51,7 @@ class HonorGlass(private val view: View) {
             state = OK
             if (took > TOO_SLOW_MS) {
                 // A cold shader compile is slow once and already paid for: keep the glass. Slow again and again: give up.
-                DebugLog.log("Drop", "phone glass slow: $took ms")
+                DebugLog.log("Drop") { "phone glass slow: $took ms" }
                 if (++slow >= MAX_SLOW) fail("slow $took ms")
             }
         } catch (e: Exception) {
@@ -83,7 +83,7 @@ class HonorGlass(private val view: View) {
     }
 
     private fun fail(why: String) {
-        DebugLog.log("Drop", "phone glass: $why")
+        DebugLog.log("Drop") { "phone glass: $why" }
         off()
         state = FAILED
         failure = why

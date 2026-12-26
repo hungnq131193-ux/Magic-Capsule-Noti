@@ -3,6 +3,7 @@ package com.horigin.app.core
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import com.horigin.app.capsule.IslandExtras
 import com.horigin.app.sources.NotifListener
 import com.horigin.app.tiles.MasterTile
 import kotlinx.coroutines.CoroutineScope
@@ -16,17 +17,12 @@ class BootReceiver : BroadcastReceiver() {
         if (action != Intent.ACTION_BOOT_COMPLETED && action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         val pending = goAsync()
         val app = context.applicationContext
-        AppSettings.init(app)
         CoroutineScope(Dispatchers.Main).launch {
             try {
                 val s = AppSettings.awaitLoaded()
-                if (s.capsuleEnabled) {
-                    com.horigin.app.capsule.IslandExtras.restore(app)
-                    if (PermissionChecker.hasNotificationAccess(app)) {
-                        NotifListener.ensureBound(app)
-                        DebugLog.log("Boot", "rebind requested after $action")
-                    }
-                }
+                // Also with the capsule off: a running timer still has to ring.
+                IslandExtras.restore(app)
+                if (s.needsListener) NotifListener.ensureBound(app)
                 MasterTile.requestUpdate(app)
             } finally {
                 pending.finish()

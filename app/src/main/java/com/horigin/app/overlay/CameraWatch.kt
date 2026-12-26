@@ -41,7 +41,7 @@ object CameraWatch {
                 takenAt.clear()
             }
         } catch (e: RuntimeException) {
-            DebugLog.log("Camera", "watch failed: ${e.javaClass.simpleName}")
+            DebugLog.log("Camera") { "watch failed: ${e.javaClass.simpleName}" }
         }
     }
 

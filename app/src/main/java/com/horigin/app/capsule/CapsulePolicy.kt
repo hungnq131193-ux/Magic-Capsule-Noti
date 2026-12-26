@@ -124,11 +124,13 @@ object CapsulePolicy {
         callType: Int,
         hasChronometer: Boolean,
         hasAnswerAction: Boolean,
+        hasHangUpAction: Boolean = false,
     ): Boolean {
         if (!isCall) return false
         if (callType == 2) return false
         if (callType == 1 || callType == 3 || hasAnswerAction) return true
-        return !hasChronometer
+        // Ringing out, or on without a clock: the only button ends the call.
+        return !hasChronometer && !hasHangUpAction
     }
 
     /** True when an ongoing notification represents an active event (call, timer, nav, download) worth pinning. */
@@ -361,5 +363,7 @@ object CapsulePolicy {
     }
 
     private fun collapse(raw: String): String =
-        raw.replace('\n', ' ').replace(Regex("\\s+"), " ").trim()
+        raw.replace('\n', ' ').replace(SPACES, " ").trim()
+
+    private val SPACES = Regex("\\s+")
 }

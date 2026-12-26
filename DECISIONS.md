@@ -725,3 +725,22 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
 - **Sửa lỗi**: hẹn giờ kết thúc lúc máy tắt hoặc đang cập nhật app thì mất luôn chuông (nay báo muộn); hủy tải bản cập nhật rồi tải lại ngay làm hỏng bản tải mới; thu hồi quyền đọc thông báo thì viên nang cũ nằm lại mãi; bộ nhớ đầy lúc lưu cài đặt làm văng app; chọn giao diện khác với máy thì không thấy chữ trên thanh trạng thái.
 ### 1.0.9 test 2 (vc141)
 - Người dùng báo biểu ngữ kính đôi khi tụt gần giữa màn hình. Nguyên nhân: từ 1.0.2, tin có kênh mức HIGH thì thẻ đứng thấp 116 dp trong 4,5 s để nhường biểu ngữ của máy. MagicOS vẫn báo HIGH khi biểu ngữ đã tắt, nên thẻ tụt dù phía trên trống. Bỏ hẳn: thẻ luôn sát camera; biểu ngữ của máy còn bật thật thì có thể che thẻ vài giây (đã có thẻ nhắc tắt).
+
+## 2026-12-26 — 1.1.0 (gộp app Which Hand thành tab AI FreeGrip, tiết kiệm pin, dọn code)
+- **Gộp, không chép**: phần FreeGrip dùng lại trình nghe thông báo, bộ đọc nút cuộc gọi (`NotifReader.callActions`) và điểm chờ 1 px (`DropCard.standBy`) có sẵn; không thêm dịch vụ, không thêm quyền trong manifest, không Trợ năng, không quyền Điện thoại. Mặc định tắt, chạy được cả khi viên nang tắt.
+- `grip/`: `GripRules` (toán thuần, có test), `GripSense` (bộ HONOR AI FreeGrip, một trình nghe), `CallWatch` (nhận cuộc gọi). `overlay/CallButtons`: hai nút. Kho Maven của HONOR chỉ được dùng cho nhóm `com.hihonor.mcs`.
+- HONOR chỉ báo khi *đổi* tay nên phải nghe trước cuộc gọi: chỉ khi công tắc bật, để "Theo tay cầm", màn hình sáng và đã mở khóa. Chọn Trái/Phải thì không nghe.
+- "Accept/Decline" đơn thuần không tính là cuộc gọi (gửi file Bluetooth, lời mời lịch): phải có loại `call`, CallStyle hoặc full-screen intent. Cuộc gọi thường được ưu tiên hơn cuộc gọi của app.
+- **Pin**: nghe pin chỉ lúc màn hình sáng; thời tiết 10 phút/lần thay vì 5 (nguồn 15 phút mới đổi); chữ nhật ký chỉ ghép khi bật nhật ký; hàm của HONOR chỉ tra một lần thay vì mỗi lần đăng viên nang; biểu ngữ tắt thì không tra màn hình và tên app.
+- **Sửa lỗi**: cuộc gọi đi của app chỉ có nút "Kết thúc" bị coi là cuộc gọi đến; khởi động lại máy lúc viên nang tắt thì mất chuông hẹn giờ; cuối trang bị thanh dưới che khi chữ to hoặc dùng 3 phím điều hướng.
+- **Dọn**: bỏ xóa kênh và nhật ký của bản ≤ 0.8, `AppSettings.init` gọi lặp, đoạn gửi intent chép đôi, nhánh "chỉ HONOR" không còn chọn được.
+### 1.1.0 test 2 (vc143) — FreeGrip nhanh và mượt hơn
+- Đổi tay: chờ ổn định 150 ms thay vì 300, lần báo tay đầu tiên dùng ngay. Nút thu nhỏ ở chỗ cũ rồi hiện ở chỗ mới (200 ms, cửa sổ chỉ dời một lần) thay vì trượt 220 ms với hai cửa sổ dời ở mỗi khung hình; tắt hoạt ảnh dời cửa sổ của hệ thống.
+- Bấm rồi thì không hiện lại dù app đăng lại cùng cuộc gọi (10 giây). Cuộc gọi chỉ có nút Mở: ẩn khi máy chuyển sang đang đàm thoại.
+- Chống bấm nhầm 500 ms lúc mới hiện (trước 700), 300 ms sau khi đổi bên.
+- **Hai ngôn ngữ**: `res/values` là tiếng Anh, `res/values-vi` là tiếng Việt (để tiếng Việt làm mặc định không tên thì máy đặt tiếng Việt trước, tiếng Anh sau sẽ nhận tiếng Anh). Chọn ở tab Hệ thống, lưu bằng ngôn ngữ từng app của Android 13+; máy cũ hơn theo ngôn ngữ máy. Chữ trong mã không có Context đi qua `core/Lang.kt`. Từ khóa nhận dạng thông báo giữ cả hai thứ tiếng, không phụ thuộc lựa chọn.
+- APK chỉ giữ tài nguyên `en` và `vi` (`localeFilters`).
+
+### 1.1.0 test 3 (vc144) — báo bản mới trên thanh trạng thái
+- Trước đây chỉ kiểm tra GitHub khi mở app. Nay `OtaUpdater.watch` chạy trong trình nghe thông báo có sẵn: 24 giờ một lần (người dùng chọn), chỉ lúc màn hình sáng, lỗi mạng thì thử lại sau 30 phút. Mỗi bản chỉ báo một lần; đã thấy hộp thoại trong app thì không báo nữa. Không thêm quyền, dịch vụ hay báo thức; đổi lại, chưa cấp quyền Truy cập thông báo thì chỉ biết bản mới khi mở app.
+- Người dùng duyệt bản thử 3, đưa 1.1.0 lên GitHub 2026-12-26. Nội dung bản phát hành nay lấy từ `CHANGELOG.md` (chỉ chứa bản mới nhất, song ngữ); quy trình dừng nếu số phiên bản trong đó không khớp.

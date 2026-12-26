@@ -13,6 +13,7 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.horigin.app.grip.GripRules
 import com.horigin.app.overlay.DropGeometry
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
@@ -102,7 +103,24 @@ data class SettingsData(
     val dropHideCamera: Boolean = false,
     /** Channels (`pkg|channel`) whose banner the user says is off; the phone may still report it as on. Up to 1.0.4: whole apps. */
     val dropBannerDone: Set<String> = emptySet(),
-)
+    /** Answer / Decline buttons beside the thumb while a call rings (grip/CallWatch.kt). */
+    val gripEnabled: Boolean = false,
+    /** Side of the buttons: 0 follows the hand (HONOR AI FreeGrip), else one of GripRules' sides. */
+    val gripMode: Int = GripRules.AUTO,
+    /** Last time GitHub answered the check in the background, and the release already told in the status bar. */
+    val updateCheckedMs: Long = 0L,
+    val updateTold: String = "",
+    /** Middle of the buttons, percent of the screen height from the top. */
+    val gripHeight: Int = 60,
+    /** Side of the last known hand, for a call that comes before the phone has reported one. */
+    val gripSide: Int = GripRules.RIGHT,
+) {
+    /** Something here lives on other apps' notifications. */
+    val needsListener: Boolean get() = capsuleEnabled || gripEnabled
+
+    /** Something here has to be on the screen the moment a notification arrives, see DropCard.standBy. */
+    val needsStandBy: Boolean get() = capsuleEnabled && dropEnabled || gripEnabled
+}
 
 private val Context.settingsStore: DataStore<Preferences> by preferencesDataStore(
     "settings",
@@ -153,6 +171,12 @@ object AppSettings {
     private val kDropHideLandscape = booleanPreferencesKey("drop_card_hide_landscape")
     private val kDropHideCamera = booleanPreferencesKey("drop_card_hide_camera")
     private val kDropBannerDone = stringSetPreferencesKey("drop_card_banner_done")
+    private val kGrip = booleanPreferencesKey("grip")
+    private val kUpdateChecked = longPreferencesKey("update_checked")
+    private val kUpdateTold = stringPreferencesKey("update_told")
+    private val kGripMode = intPreferencesKey("grip_mode")
+    private val kGripHeight = intPreferencesKey("grip_height")
+    private val kGripSide = intPreferencesKey("grip_side")
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
     private lateinit var store: DataStore<Preferences>
@@ -190,7 +214,7 @@ object AppSettings {
                 store.edit { write(it, next) }
             } catch (e: IOException) {
                 // Storage full: the choice holds until the app is closed, better than crashing.
-                DebugLog.log("Settings", "not saved: ${e.javaClass.simpleName}")
+                DebugLog.log("Settings") { "not saved: ${e.javaClass.simpleName}" }
             }
             onSaved()
         }
@@ -246,6 +270,12 @@ object AppSettings {
             dropHideLandscape = p[kDropHideLandscape] ?: d.dropHideLandscape,
             dropHideCamera = p[kDropHideCamera] ?: d.dropHideCamera,
             dropBannerDone = p[kDropBannerDone] ?: d.dropBannerDone,
+            gripEnabled = p[kGrip] ?: d.gripEnabled,
+            updateCheckedMs = p[kUpdateChecked] ?: d.updateCheckedMs,
+            updateTold = p[kUpdateTold] ?: d.updateTold,
+            gripMode = (p[kGripMode] ?: d.gripMode).coerceIn(GripRules.AUTO, GripRules.RIGHT),
+            gripHeight = (p[kGripHeight] ?: d.gripHeight).coerceIn(GripRules.HIGHEST, GripRules.LOWEST),
+            gripSide = (p[kGripSide] ?: d.gripSide).coerceIn(GripRules.LEFT, GripRules.SPLIT),
         )
     }
 
@@ -292,5 +322,11 @@ object AppSettings {
         p[kDropHideLandscape] = s.dropHideLandscape
         p[kDropHideCamera] = s.dropHideCamera
         p[kDropBannerDone] = s.dropBannerDone
+        p[kGrip] = s.gripEnabled
+        p[kUpdateChecked] = s.updateCheckedMs
+        p[kUpdateTold] = s.updateTold
+        p[kGripMode] = s.gripMode
+        p[kGripHeight] = s.gripHeight
+        p[kGripSide] = s.gripSide
     }
 }

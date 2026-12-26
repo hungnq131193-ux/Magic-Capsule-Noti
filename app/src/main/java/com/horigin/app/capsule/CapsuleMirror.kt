@@ -73,8 +73,6 @@ object CapsuleMirror {
     private const val ONGOING_GAP_MS = 1_000L
     private const val READ_ENOUGH_MS = 4_000L
 
-    private const val EXTRA_CALL_TYPE = "android.callType"
-
     private data class StampHash(val hash: Int, val atMs: Long)
 
     private val main = Handler(Looper.getMainLooper())
@@ -135,7 +133,7 @@ object CapsuleMirror {
     ) = runOnMain {
         val s = AppSettings.state.value
         if (!s.capsuleEnabled) {
-            skip("capsule switched off")
+            skip { "capsule switched off" }
             return@runOnMain
         }
         val n = sbn.notification ?: return@runOnMain
@@ -165,7 +163,7 @@ object CapsuleMirror {
         )
         val cardOnly = !onCapsule && onDrop
         if (!onCapsule && !cardOnly) {
-            skip("app not allowed")
+            skip { "app not allowed" }
             return@runOnMain
         }
 
@@ -175,7 +173,7 @@ object CapsuleMirror {
         val hasChronometer = extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER, false)
         val countDown = extras.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN, false)
         val template = extras.getString(Notification.EXTRA_TEMPLATE)
-        val callType = extras.getInt(EXTRA_CALL_TYPE, 0)
+        val callType = extras.getInt(NotifReader.EXTRA_CALL_TYPE, 0)
         @Suppress("DEPRECATION")
         val hasFullScreenIntent = n.fullScreenIntent != null
 
@@ -204,25 +202,25 @@ object CapsuleMirror {
         if (kind == CapsulePolicy.Kind.REJECT) {
             // The live event was replaced by something that is no capsule ("Downloaded", silent): its last state is over.
             ongoingByKey[sbn.key]?.let { if (!outlivesItsSource(it)) finishRemoval(context, sbn.key) }
-            if (!sbn.isOngoing) CardPresenter.note(context, s, AppIdentity.resolveAppLabel(context, sbn.packageName, n, sbn.user), context.getString(R.string.drop_log_off))
-            skip("kind rejected ongoing=${sbn.isOngoing} importance=$importance category=${n.category}")
+            if (!sbn.isOngoing && s.dropEnabled) CardPresenter.note(context, s, AppIdentity.resolveAppLabel(context, sbn.packageName, n, sbn.user), context.getString(R.string.drop_log_off))
+            skip { "kind rejected ongoing=${sbn.isOngoing} importance=$importance category=${n.category}" }
             return@runOnMain
         }
         if (kind == CapsulePolicy.Kind.ONGOING && sbn.key in dismissedOngoing) {
-            skip("dismissed by user")
+            skip { "dismissed by user" }
             return@runOnMain
         }
 
         val extracted = NotifReader.extractNotificationText(context, sbn.packageName, n, extras)
         if (CapsulePolicy.isSystemOverlayNotice(sbn.packageName, extracted.title, extracted.body)) {
-            skip("system overlay notice")
+            skip { "system overlay notice" }
             return@runOnMain
         }
         @Suppress("DEPRECATION")
         val hasCustomView = n.contentView != null || n.bigContentView != null || n.headsUpContentView != null
         val hasContent = extracted.title.isNotEmpty() || extracted.body.isNotEmpty()
         if (!hasContent && !hasProgress && !hasChronometer && !hasCustomView) {
-            skip("no content")
+            skip { "no content" }
             return@runOnMain
         }
 
@@ -232,7 +230,7 @@ object CapsuleMirror {
             val recentChild = (recentGroupChildAt[groupId]?.let { (now - it) < GROUP_CHILD_WINDOW_MS } == true) ||
                 NotifReader.hasActiveNonSummaryChild(sbn)
             if (CapsulePolicy.shouldSkipGroupSummary(isGroupSummary = true, recentChildInGroup = recentChild, hasTextContent = hasContent)) {
-                skip("group summary")
+                skip { "group summary" }
                 return@runOnMain
             }
         } else if (hasContent) {
@@ -273,12 +271,13 @@ object CapsuleMirror {
             callType = callType,
         )
         val isCall = style == CapsuleLook.Style.CALL
-        val (callAnswer, callDecline) = if (isCall) NotifReader.extractCallActions(n, extras) else (null to null)
+        val call = if (isCall) NotifReader.callActions(n) else null
         val incomingCall = CapsulePolicy.isIncomingCall(
             isCall = isCall,
             callType = callType,
             hasChronometer = hasChronometer,
-            hasAnswerAction = callAnswer != null,
+            hasAnswerAction = call?.answer != null,
+            hasHangUpAction = call?.hangUp != null,
         )
         val stamp = if (hide || kind != CapsulePolicy.Kind.SHORT || isCall) {
             CapsuleLook.Stamp.NONE
@@ -325,7 +324,7 @@ object CapsuleMirror {
         if (sbn.key in dismissedOngoing) {
             val liveAgain = itemKind == CapsulePolicy.Kind.ONGOING && stamp != CapsuleLook.Stamp.OTP
             if (CapsulePolicy.staysDismissed(liveAgain, sameContent = prev?.hash == hash)) {
-                skip("dismissed by user")
+                skip { "dismissed by user" }
                 return@runOnMain
             }
             dismissedOngoing.remove(sbn.key)
@@ -334,7 +333,7 @@ object CapsuleMirror {
             if (kind == CapsulePolicy.Kind.ONGOING || (now - prev.atMs) < SHORT_DEDUP_WINDOW_MS) {
                 // The wait for its own end was voided a few lines up.
                 ongoingByKey[sbn.key]?.let { scheduleEnd(context, it) }
-                skip("unchanged")
+                skip { "unchanged" }
                 return@runOnMain
             }
         }
@@ -383,7 +382,8 @@ object CapsuleMirror {
             combo = combo,
             accent = accent,
             art = CapsuleArt.forStyle(style, appLogo, sourceLarge.takeIf { !hide }, accent, progress, effMax, indeterminate),
-            monoIcon = AppIdentity.iconToBitmap(context, n.smallIcon),
+            // The one case CapsulePoster uses it in.
+            monoIcon = if (s.capsuleRich || HonorCapsule.available()) null else AppIdentity.iconToBitmap(context, n.smallIcon),
             chips = (comboHead + baseChips).filter { it.isNotEmpty() },
             textHidden = hide,
             etaAtMs = etaAtMs,
@@ -397,8 +397,8 @@ object CapsuleMirror {
             sourcePostMs = sbn.postTime,
             cardOnly = cardOnly,
             incomingCall = incomingCall,
-            callAnswer = callAnswer,
-            callDecline = callDecline,
+            callAnswer = call?.answer,
+            callDecline = call?.decline ?: call?.hangUp,
         )
         presentItem(context, item, s)
     }
@@ -436,7 +436,7 @@ object CapsuleMirror {
 
     fun onRemoved(context: Context, sbn: StatusBarNotification, reason: Int) = runOnMain {
         if (sbn.packageName == context.packageName) {
-            DebugLog.log("Gone", "own id=${sbn.id} reason=$reason showing=${displayedKey?.let(Diag::id)}")
+            DebugLog.log("Gone") { "own id=${sbn.id} reason=$reason showing=${displayedKey?.let(Diag::id)}" }
             // REASON_CLICK / REASON_CANCEL / REASON_CANCEL_ALL: the user is done with this capsule.
             if (sbn.id == CapsulePoster.CAPSULE_NOTIFICATION_ID && reason in 1..3) dismissShown(context)
             return@runOnMain
@@ -455,7 +455,7 @@ object CapsuleMirror {
             else -> Long.MAX_VALUE / 2
         }
         val delayMs = CapsulePolicy.removalDelayMs(reason, shownMs, isShort)
-        DebugLog.log("Capsule", "${Diag.id(key)} source removed reason=$reason wait=${delayMs}ms")
+        DebugLog.log("Capsule") { "${Diag.id(key)} source removed reason=$reason wait=${delayMs}ms" }
         pendingRemovals.remove(key)?.let { main.removeCallbacks(it) }
         if (delayMs == 0L) {
             finishRemoval(context, key)
@@ -670,7 +670,7 @@ object CapsuleMirror {
         if (item.cardOnly) return@runOnMain
         currentShort = item
         postShort(context, item, s, forcedHoldMs = null, replay = true)
-        DebugLog.log("Capsule", "replayed ${items.size} after unlock")
+        DebugLog.log("Capsule") { "replayed ${items.size} after unlock" }
     }
 
     /** Removes every capsule posted by this app (used when Magic Capsule is switched off). */
@@ -848,7 +848,7 @@ object CapsuleMirror {
             missed.remove(item.key)
             missed[item.key] = item
             CardPresenter.note(context, s, item.app, context.getString(R.string.drop_log_locked))
-            DebugLog.log("Capsule", "${Diag.id(item.key)} screen not in use, waiting=${missed.size}")
+            DebugLog.log("Capsule") { "${Diag.id(item.key)} screen not in use, waiting=${missed.size}" }
             if (replaced != null && currentShort == null) restoreNextOrClear(context)
             return
         }
@@ -1043,7 +1043,7 @@ object CapsuleMirror {
 
     private fun isPowerSaving(context: Context): Boolean = context.getSystemService(PowerManager::class.java).isPowerSaveMode
 
-    private fun skip(why: String) = DebugLog.log("Skip", why)
+    private inline fun skip(why: () -> String) = DebugLog.log("Skip", why)
 
     private fun restoreNextOrClear(context: Context) {
         cancelPendingOngoing()
@@ -1058,7 +1058,7 @@ object CapsuleMirror {
                 countAsNewPost = false,
             )
         } else {
-            if (displayedKey != null) DebugLog.log("Capsule", "${Diag.id(displayedKey.orEmpty())} cleared")
+            if (displayedKey != null) DebugLog.log("Capsule") { "${Diag.id(displayedKey.orEmpty())} cleared" }
             displayedKey = null
             CapsulePoster.cancel(context)
         }
@@ -1081,18 +1081,18 @@ object CapsuleMirror {
         val honor = try {
             CapsulePoster.post(context, item, s, holdMs, line, frameIndex, haloFraction)
         } catch (e: RuntimeException) {
-            DebugLog.log("Capsule", "notify failed: ${e.javaClass.simpleName}")
+            DebugLog.log("Capsule") { "notify failed: ${e.javaClass.simpleName}" }
             _status.value = stampLine(context.getString(R.string.capsule_diag_notify_failed, e.javaClass.simpleName))
             return false
         }
         displayedKey = item.key
         lastNotifyAt = SystemClock.uptimeMillis()
         if (countAsNewPost && item.key != TEST_KEY) _postedCount.value += 1
-        DebugLog.log("Capsule", "${Diag.id(item.key)} posted kind=${item.kind} style=${item.style} mode=${s.capsuleMode} honor=${CapsulePoster.honorTag(honor)} " +
+        DebugLog.log("Capsule") { "${Diag.id(item.key)} posted kind=${item.kind} style=${item.style} mode=${s.capsuleMode} honor=${CapsulePoster.honorTag(honor)} " +
             "sinceRecv=${System.currentTimeMillis() - item.postedAtMs}ms first=$countAsNewPost subtitle=${line != null} " +
-            "hold=$holdMs mayBanner=${item.couldPopBanner} ${Diag.screen(context)}")
+            "hold=$holdMs mayBanner=${item.couldPopBanner} ${Diag.screen(context)}" }
         if (countAsNewPost) {
-            main.postDelayed({ _status.value = stampLine(CapsulePoster.describe(context, s.capsuleMode, honor)) }, CHECK_DELAY_MS)
+            main.postDelayed({ _status.value = stampLine(CapsulePoster.describe(context, honor)) }, CHECK_DELAY_MS)
         }
         return true
     }

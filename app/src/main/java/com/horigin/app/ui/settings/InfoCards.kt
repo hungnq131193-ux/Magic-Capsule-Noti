@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.horigin.app.R
 import com.horigin.app.core.AppSettings
+import com.horigin.app.core.Lang
 import com.horigin.app.core.SettingsData
 import com.horigin.app.sources.FootballSource
 import com.horigin.app.sources.LiveInfo
@@ -118,7 +119,7 @@ internal fun FootballCard(settings: SettingsData) {
 @Composable
 private fun matchLine(m: FootballSource.Match): String =
     if (m.state == "pre") {
-        val at = SimpleDateFormat("HH:mm EEEE dd/MM", Locale.forLanguageTag("vi")).format(Date(m.startMs))
+        val at = SimpleDateFormat("HH:mm EEEE dd/MM", Lang.locale).format(Date(m.startMs))
         stringResource(R.string.football_next, m.home.name, m.away.name, at)
     } else if (m.completed) {
         "${m.home.name} ${m.home.goals ?: 0}–${m.away.goals ?: 0} ${m.away.name} · ${stringResource(R.string.football_over)}"
@@ -148,7 +149,7 @@ internal fun PriceCard(settings: SettingsData) {
         SettingSwitch(
             title = stringResource(R.string.fuel_switch),
             description = if (!settings.fuelEnabled) off else PriceSource.mainFuel(fuels)?.let {
-                "${it.name}: ${PriceSource.dong(it.price(settings.fuelZone))}"
+                "${it.label}: ${PriceSource.dong(it.price(settings.fuelZone))}"
             } ?: waiting,
             checked = settings.fuelEnabled,
         ) { on -> AppSettings.edit { copy(fuelEnabled = on, fuelSeen = 0) } }

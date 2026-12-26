@@ -16,7 +16,9 @@ data class ReleaseInfo(
     val apkSizeBytes: Long,
     val sha256: String,
     val hasUpdate: Boolean,
-)
+) {
+    val key: String get() = "$version#$buildCode"
+}
 
 /** Pure rules of the updater: version order, trusted addresses, the release JSON and APK checks. No network, no Android. */
 object OtaRelease {
@@ -24,6 +26,15 @@ object OtaRelease {
     private const val TRUSTED_REPO_PREFIX = "https://github.com/$REPO_SLUG/"
     private const val TRUSTED_OBJECTS_PREFIX = "https://objects.githubusercontent.com/"
     private const val TRUSTED_ASSETS_PREFIX = "https://release-assets.githubusercontent.com/"
+
+    private const val CHECK_EVERY_MS = 24 * 3_600_000L
+    private const val RETRY_MS = 30 * 60_000L
+
+    /** Time until the next check in the background; 0 = now. [checked] = last answer, [tried] = last attempt. */
+    fun untilCheck(now: Long, checked: Long, tried: Long): Long {
+        fun left(from: Long, wait: Long) = if (from > now) 0L else maxOf(0L, from + wait - now) // The clock was set back.
+        return maxOf(left(checked, CHECK_EVERY_MS), left(tried, RETRY_MS))
+    }
 
     fun normalizeVersion(raw: String?): String {
         if (raw.isNullOrBlank()) return "0.0.0"

@@ -120,23 +120,22 @@ object DropCard {
     }
 
     /**
-     * Keeps one invisible pixel on screen while the drop card is in use. An app with a visible overlay
+     * Keeps one invisible pixel on screen while the drop card or the call buttons are in use. An app with a visible overlay
      * window is not treated as a background app, so the phone has less reason to freeze it, and the glass
      * shader is compiled before the first message needs it. Draws once, takes no touches.
      */
     fun standBy(context: Context, on: Boolean) {
-        if (Build.VERSION.SDK_INT < 33) return
         val old = waiting
-        if (!on || !canDraw(context)) {
+        if (!on || !Settings.canDrawOverlays(context)) {
             waiting = null
             if (old != null) runCatching { old.context.getSystemService(WindowManager::class.java).removeViewImmediate(old) }
             return
         }
-        ensureWallpaperWatch(context.applicationContext)
+        if (supported) ensureWallpaperWatch(context.applicationContext)
         if (old != null) return
         try {
             val app = context.applicationContext
-            val view = WarmPixel(app)
+            val view = if (Build.VERSION.SDK_INT >= 33) WarmPixel(app) else View(app)
             val params = overlayParams(1, 1).apply {
                 flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
                 alpha = 0f
@@ -144,7 +143,7 @@ object DropCard {
             app.getSystemService(WindowManager::class.java).addView(view, params)
             waiting = view
         } catch (e: RuntimeException) {
-            DebugLog.log("Drop", "stand-by failed: ${e.javaClass.simpleName}")
+            DebugLog.log("Drop") { "stand-by failed: ${e.javaClass.simpleName}" }
         }
     }
 
@@ -183,7 +182,7 @@ object DropCard {
             } catch (e: Exception) {
                 val at = e.stackTrace.firstOrNull()
                 _failure.value = "${e.javaClass.simpleName}: ${e.message.orEmpty().take(160)} (${at?.className?.substringAfterLast('.')}.${at?.methodName})"
-                DebugLog.log("Drop", "window failed, windowContext=$windowContext: ${_failure.value}")
+                DebugLog.log("Drop") { "window failed, windowContext=$windowContext: ${_failure.value}" }
             }
         }
         return false
@@ -238,7 +237,7 @@ object DropCard {
                 wallpaperDark = mood.dark,
                 host = this,
             )
-            DebugLog.log("Drop", "cut=${cut != null} bar=$bar w=$screenW wpDark=${mood.dark}")
+            DebugLog.log("Drop") { "cut=${cut != null} bar=$bar w=$screenW wpDark=${mood.dark}" }
         }
 
         fun attach(first: DropModel) {
@@ -350,7 +349,11 @@ object DropCard {
 
         override fun fire(action: Notification.Action): Boolean = send(action.actionIntent, null)
 
-        override fun fireIntent(intent: PendingIntent?): Boolean = send(intent, null)
+        override fun fireIntent(intent: PendingIntent?): Boolean {
+            // The call is taken care of here, so the buttons beside the thumb go too.
+            CallButtons.hide()
+            return send(intent, null)
+        }
 
         private fun send(intent: PendingIntent?, fill: Intent?): Boolean = sendFrom(ctx, intent, fill)
     }
@@ -373,15 +376,15 @@ object DropCard {
             intent.send(context, 0, fill, null, null, null, options.toBundle())
             true
         } catch (e: PendingIntent.CanceledException) {
-            DebugLog.log("Drop", "intent cancelled")
+            DebugLog.log("Drop") { "intent cancelled" }
             false
         } catch (e: RuntimeException) {
-            DebugLog.log("Drop", "intent failed: ${e.javaClass.simpleName}")
+            DebugLog.log("Drop") { "intent failed: ${e.javaClass.simpleName}" }
             false
         }
     }
 
-    private fun overlayParams(width: Int, height: Int) = WindowManager.LayoutParams(
+    internal fun overlayParams(width: Int, height: Int) = WindowManager.LayoutParams(
         width,
         height,
         WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,

@@ -50,7 +50,7 @@ object OemIntents {
         for ((pkg, cls) in candidates()) {
             val intent = Intent().setComponent(ComponentName(pkg, cls)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             if (tryStart(context, intent)) {
-                DebugLog.log("Oem", "opened $cls")
+                DebugLog.log("Oem") { "opened $cls" }
                 return
             }
         }
@@ -67,6 +67,11 @@ object OemIntents {
             if (tryStart(context, intent)) return
         }
     }
+
+    /** The switch for windows over other apps. */
+    fun openOverlaySettings(context: Context) = startOrDetails(
+        context, Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.fromParts("package", context.packageName, null)),
+    )
 
     fun openAppDetails(context: Context) {
         val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))

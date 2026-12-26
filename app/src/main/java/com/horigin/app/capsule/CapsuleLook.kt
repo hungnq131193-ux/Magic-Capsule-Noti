@@ -1,5 +1,6 @@
 package com.horigin.app.capsule
 
+import com.horigin.app.core.Lang
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
@@ -127,22 +128,25 @@ object CapsuleLook {
     /** Labels of incoming-call "Answer / Accept" buttons across Vietnamese & English VoIP/dialer apps. */
     fun isAnswerCallLabel(label: String): Boolean = ANSWER_CALL_LABEL.containsMatchIn(collapse(label))
 
-    /** Labels of incoming-call "Decline / Reject / Hang up" buttons across Vietnamese & English VoIP/dialer apps. */
+    /** Labels of incoming-call "Decline / Reject" buttons across Vietnamese & English VoIP/dialer apps. */
     fun isDeclineCallLabel(label: String): Boolean = DECLINE_CALL_LABEL.containsMatchIn(collapse(label))
+
+    /** Labels that end a call which is already on. */
+    fun isHangUpLabel(label: String): Boolean = HANG_UP_LABEL.containsMatchIn(collapse(label))
 
     private fun deliveryChip(title: String, body: String): String? {
         val combined = "$title $body".trim()
         if (DELIVERED_REGEX.containsMatchIn(combined)) {
-            return if (RIDE_WORDS.containsMatchIn(combined)) "🛵 Đã đến" else "📦 Đã giao"
+            return if (RIDE_WORDS.containsMatchIn(combined)) Lang.pick("🛵 Đã đến", "🛵 Arrived") else Lang.pick("📦 Đã giao", "📦 Delivered")
         }
         ARRIVING_MIN_REGEX.find(combined)?.let { m ->
-            return "🛵 ~${m.groupValues[1]} phút"
+            return "🛵 ~${m.groupValues[1]} " + Lang.pick("phút", "min")
         }
         if (OUT_FOR_DELIVERY_REGEX.containsMatchIn(combined)) {
-            return "🛵 Đang tới"
+            return Lang.pick("🛵 Đang tới", "🛵 On its way")
         }
         if (SHIPPED_REGEX.containsMatchIn(combined)) {
-            return "📦 Đang đi"
+            return Lang.pick("📦 Đang đi", "📦 Shipped")
         }
         return null
     }
@@ -165,7 +169,7 @@ object CapsuleLook {
     fun comboChip(count: Int, title: String, person: Boolean, hidden: Boolean): String {
         if (count < 2) return ""
         val badge = if (count >= 5) "⚡" else "🔥"
-        if (hidden) return "$badge ×$count tin"
+        if (hidden) return "$badge ×$count " + Lang.pick("tin", "new")
         val who = if (person) {
             val short = shortName(title)
             if (short.length <= 5) short else safeTake(short.substringBefore(' '), 5)
@@ -178,7 +182,7 @@ object CapsuleLook {
     /** Animated 4-step equalizer waveform frames for voice / audio chat messages (A4). */
     fun voiceWaveFrames(text: String): List<String> {
         val dur = VOICE_DURATION.find(text)?.groupValues?.get(1).orEmpty()
-        val tail = dur.ifEmpty { "Thoại" }
+        val tail = dur.ifEmpty { Lang.pick("Thoại", "Voice") }
         return listOf(
             "ılılı $tail",
             "lılıl $tail",
@@ -340,13 +344,13 @@ object CapsuleLook {
         return listOf("$bars $amount")
     }
 
-    /** `500.000` -> `500K`, `12,500,000` -> `12,5Tr`. Never rounds: other amounts stay as written. */
+    /** `500.000` -> `500K`, `12,500,000` -> `12,5Tr` (`12.5M`). Never rounds: other amounts stay as written. */
     private fun compactMoney(digits: String): String {
         val v = digits.filter { it.isDigit() }.toLongOrNull() ?: return digits
         return when {
             v >= 1_000_000 && v % 10_000 == 0L -> {
                 val cents = (v % 1_000_000 / 10_000).toString().padStart(2, '0').trimEnd('0')
-                "${v / 1_000_000}" + (if (cents.isEmpty()) "" else ",$cents") + "Tr"
+                "${v / 1_000_000}" + (if (cents.isEmpty()) "" else Lang.pick(",$cents", ".$cents")) + Lang.pick("Tr", "M")
             }
             v in 1_000 until 1_000_000 && v % 1_000 == 0L -> "${v / 1_000}K"
             else -> digits
@@ -355,13 +359,13 @@ object CapsuleLook {
 
     /** Stands in for text that is hidden or missing, so the chip still tells what arrived. */
     fun kindChip(category: String?, isMessage: Boolean, count: Int): String = when {
-        category == "missed_call" -> "📞 Nhỡ"
-        category == "email" -> if (count > 1) "📧 $count thư" else "📧 Mới"
-        isMessage -> if (count > 1) "💬 $count tin" else "💬 Mới"
-        category == "event" || category == "reminder" -> "⏰ Nhắc"
-        category == "promo" || category == "recommendation" -> "🎁 Gợi ý"
-        category == "err" -> "❗ Lỗi"
-        else -> "🔔 Mới"
+        category == "missed_call" -> Lang.pick("📞 Nhỡ", "📞 Missed")
+        category == "email" -> if (count > 1) Lang.pick("📧 $count thư", "📧 $count new") else Lang.pick("📧 Mới", "📧 New")
+        isMessage -> if (count > 1) Lang.pick("💬 $count tin", "💬 $count new") else Lang.pick("💬 Mới", "💬 New")
+        category == "event" || category == "reminder" -> Lang.pick("⏰ Nhắc", "⏰ Reminder")
+        category == "promo" || category == "recommendation" -> Lang.pick("🎁 Gợi ý", "🎁 Offer")
+        category == "err" -> Lang.pick("❗ Lỗi", "❗ Error")
+        else -> Lang.pick("🔔 Mới", "🔔 New")
     }
 
     /** Dwell time per frame: codes & money hold 2.3s; sender/tail anchors hold 0.95s; ribbon glides at 320ms. */
@@ -540,7 +544,7 @@ object CapsuleLook {
         return s.substring(0, if (Character.isHighSurrogate(s[n - 1])) n - 1 else n)
     }
 
-    private fun collapse(raw: String): String = raw.replace(Regex("\\s+"), " ").trim()
+    private fun collapse(raw: String): String = raw.replace(SPACES, " ").trim()
 
     private val OTP_VALID = Regex(
         "(?iu)(?:hiệu lực|hết hạn|có giá trị|sử dụng|valid|expires?)\\D{0,20}?(\\d{1,2})\\s*(?:phút|min)",
@@ -563,9 +567,11 @@ object CapsuleLook {
     private val REPLY_READ_LABEL =
         Regex("(?iu)^(trả lời|phản hồi|reply|đã đọc|đánh dấu (là )?đã đọc|mark as read|read)$")
     private val ANSWER_CALL_LABEL =
-        Regex("(?iu)^(trả lời|nghe|nghe máy|bắt máy|chấp nhận|nhận cuộc gọi|answer|accept)(\\s+.*)?$")
+        Regex("(?iu)^(trả lời|nghe|nghe máy|bắt máy|chấp nhận|nhận cuộc gọi|đồng ý|answer|accept)(\\s+.*)?$|^(接听|接受)")
     private val DECLINE_CALL_LABEL =
-        Regex("(?iu)^(từ chối|kết thúc|cúp máy|dập máy|bỏ qua|tắt máy|decline|reject|hang\\s*up|end)(\\s+.*)?$")
+        Regex("(?iu)^(từ chối|bỏ qua|decline|reject|ignore|dismiss)(\\s+.*)?$|^(拒绝|拒接|忽略)")
+    private val HANG_UP_LABEL =
+        Regex("(?iu)^(kết thúc|cúp máy|cúp|gác máy|dập máy|tắt máy|rời khỏi|hang\\s*up|end|leave)(\\s+.*)?$|^挂断")
     private val OUT_FOR_DELIVERY_REGEX =
         Regex("(?iu)(đơn hàng|kiện hàng|tài xế|shipper)\\s*(đang giao|sắp giao|đang đến|đang trên đường)|đang giao tới bạn")
     private val SHIPPED_REGEX =
@@ -573,4 +579,6 @@ object CapsuleLook {
     private val RIDE_WORDS = Regex("(?iu)\\b(tài xế|điểm đón|cuốc xe)\\b")
 
     private const val HUE_BUCKETS = 24
+
+    private val SPACES = Regex("\\s+")
 }

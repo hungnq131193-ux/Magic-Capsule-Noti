@@ -322,6 +322,8 @@ class CapsulePolicyTest {
         assertTrue(CapsulePolicy.isIncomingCall(isCall = true, callType = 0, hasChronometer = false, hasAnswerAction = false))
         // VoIP answered: chronometer ticking and no Answer button -> no longer incoming
         assertFalse(CapsulePolicy.isIncomingCall(isCall = true, callType = 0, hasChronometer = true, hasAnswerAction = false))
+        // Ringing out, or answered without a clock: only a button that ends the call
+        assertFalse(CapsulePolicy.isIncomingCall(isCall = true, callType = 0, hasChronometer = false, hasAnswerAction = false, hasHangUpAction = true))
         // Non-call notification
         assertFalse(CapsulePolicy.isIncomingCall(isCall = false, callType = 0, hasChronometer = false, hasAnswerAction = false))
     }

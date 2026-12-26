@@ -3,6 +3,7 @@ package com.horigin.app.sources
 import android.net.Uri
 import com.horigin.app.R
 import com.horigin.app.core.DebugLog
+import com.horigin.app.core.Lang
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONObject
@@ -49,8 +50,8 @@ object WeatherSource {
     /** The capsule looks again every 30 s; also how long one line of the turns stays. */
     const val REFRESH_MS = 30_000L
 
-    /** Open-Meteo renews "current" every 15 min, so asking every 30 s only kept the radio awake. */
-    private const val DOWNLOAD_MS = 5 * 60_000L
+    /** Open-Meteo renews "current" every 15 min, so asking more often only keeps the radio awake. */
+    private const val DOWNLOAD_MS = 10 * 60_000L
     private const val RETRY_MS = 60_000L
 
     /** Older than this and without network, the capsule shows nothing rather than the wrong weather. */
@@ -141,9 +142,9 @@ object WeatherSource {
                 rainAtMs = rainStart(json),
             )
             fetchedAt = now
-            DebugLog.log("Weather", "updated")
+            DebugLog.log("Weather") { "updated" }
         } catch (e: Exception) {
-            DebugLog.log("Weather", "bad response: ${e.javaClass.simpleName}")
+            DebugLog.log("Weather") { "bad response: ${e.javaClass.simpleName}" }
         }
     }
 
@@ -167,7 +168,7 @@ object WeatherSource {
     suspend fun search(query: String): List<Place> {
         val q = Uri.encode(query.trim())
         if (q.isEmpty()) return emptyList()
-        val json = get("$GEOCODING?name=$q&count=8&language=vi&format=json") ?: return emptyList()
+        val json = get("$GEOCODING?name=$q&count=8&language=${Lang.locale.language}&format=json") ?: return emptyList()
         val results = json.optJSONArray("results") ?: return emptyList()
         return (0 until results.length()).mapNotNull { i ->
             try {

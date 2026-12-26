@@ -12,16 +12,10 @@ import com.horigin.app.core.SettingsData
 
 /** Builds and posts the one notification that becomes the capsule. Holds no state; [CapsuleMirror] decides what is shown. */
 internal object CapsulePoster {
-    const val MODE_HONOR = 1
     const val MODE_LIVE = 2
     const val CAPSULE_NOTIFICATION_ID = 0x484F5247
 
-    /**
-     * New id on purpose: on the user's phone the old channel had been raised to IMPORTANCE_HIGH, so
-     * every capsule also popped up as a banner (0.8.5-log1: `capsule_mirror:4`).
-     */
     private const val CHANNEL_ID = "capsule_quiet"
-    private val OLD_CHANNELS = listOf("capsule_mirror", "capsule_media_player", "island_service")
     private const val GROUP_KEY = "horigin.capsule.primary"
 
     /** Extra life of the system timeout, which only cleans up if this process dies. */
@@ -120,12 +114,12 @@ internal object CapsulePoster {
                     progressMax = item.progressMax,
                 )
             }
-            if (mode != MODE_HONOR) LiveUpdate.request(builder, chip)
+            LiveUpdate.request(builder, chip)
             return builder.build()
         }
 
         var notification = buildCandidate(useCustomSmallIcon = true, useProgressStyle = hasProgressBar)
-        if (mode != MODE_HONOR && LiveUpdate.supported() &&
+        if (LiveUpdate.supported() &&
             LiveUpdate.hasPromotableCharacteristics(notification) == false
         ) {
             if (hasProgressBar) {
@@ -177,7 +171,6 @@ internal object CapsulePoster {
     /** What the phone made of the capsule, for the status line in the settings. */
     fun describe(
         context: Context,
-        mode: Int,
         honor: HonorCapsule.Result?,
     ): String {
         val nm = context.getSystemService(NotificationManager::class.java)
@@ -188,21 +181,19 @@ internal object CapsulePoster {
             HonorCapsule.Result.NotAvailable -> context.getString(R.string.capsule_diag_honor_missing)
             is HonorCapsule.Result.Failed -> context.getString(R.string.capsule_diag_honor_failed, honor.reason)
         }
-        if (mode != MODE_HONOR) {
-            val active = try {
-                nm.activeNotifications.firstOrNull { it.id == CAPSULE_NOTIFICATION_ID }
-            } catch (_: RuntimeException) {
-                null
-            }
-            val promoted = active?.let { LiveUpdate.isPromoted(it.notification) }
-            parts += when {
-                !LiveUpdate.supported() -> context.getString(R.string.capsule_diag_live_old)
-                LiveUpdate.canPost(context) == false -> context.getString(R.string.capsule_diag_live_blocked)
-                promoted == true -> context.getString(R.string.capsule_diag_live_ok)
-                promoted == false -> context.getString(R.string.capsule_diag_live_no)
-                active == null -> context.getString(R.string.capsule_diag_gone)
-                else -> context.getString(R.string.capsule_diag_live_unknown)
-            }
+        val active = try {
+            nm.activeNotifications.firstOrNull { it.id == CAPSULE_NOTIFICATION_ID }
+        } catch (_: RuntimeException) {
+            null
+        }
+        val promoted = active?.let { LiveUpdate.isPromoted(it.notification) }
+        parts += when {
+            !LiveUpdate.supported() -> context.getString(R.string.capsule_diag_live_old)
+            LiveUpdate.canPost(context) == false -> context.getString(R.string.capsule_diag_live_blocked)
+            promoted == true -> context.getString(R.string.capsule_diag_live_ok)
+            promoted == false -> context.getString(R.string.capsule_diag_live_no)
+            active == null -> context.getString(R.string.capsule_diag_gone)
+            else -> context.getString(R.string.capsule_diag_live_unknown)
         }
         return parts.joinToString("\n")
     }
@@ -219,7 +210,6 @@ internal object CapsulePoster {
             setShowBadge(false)
         }
         nm.createNotificationChannel(channel)
-        OLD_CHANNELS.forEach(nm::deleteNotificationChannel)
     }
 
     /** Opens the notification's source app directly when the capsule is tapped. */

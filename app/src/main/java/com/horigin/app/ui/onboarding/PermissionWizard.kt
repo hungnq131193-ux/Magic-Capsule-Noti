@@ -40,6 +40,7 @@ import com.horigin.app.capsule.CapsuleMirror
 import com.horigin.app.capsule.HonorCapsule
 import com.horigin.app.capsule.LiveUpdate
 import com.horigin.app.core.AppSettings
+import com.horigin.app.core.Lang
 import com.horigin.app.core.OtaUpdater
 import com.horigin.app.core.PermissionChecker
 import com.horigin.app.core.SettingsData
@@ -65,12 +66,13 @@ fun PermissionWizard(settings: SettingsData, listenerConnected: Boolean, resumeT
     val notifAccess = remember(key, listenerConnected) { PermissionChecker.hasNotificationAccess(context) }
     val post = remember(key) { PermissionChecker.canPostNotifications(context) }
     val battery = remember(key) { PermissionChecker.ignoresBatteryOptimizations(context) }
-    val overlay = remember(key) { DropCard.canDraw(context) }
+    val overlay = remember(key) { PermissionChecker.canDrawOverlays(context) }
+    val needsOverlay = settings.gripEnabled || settings.dropEnabled && DropCard.supported
     val honorApi = remember { HonorCapsule.available() }
     val liveAllowed = remember(key) { LiveUpdate.canPost(context) }
     val postLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { localTick++ }
 
-    val coreReady = notifAccess && post && (!settings.dropEnabled || overlay)
+    val coreReady = notifAccess && post && (!needsOverlay || overlay)
 
     // Card 1: All permissions & background launch items in one clean, scannable checklist card.
     SectionCard {
@@ -115,20 +117,16 @@ fun PermissionWizard(settings: SettingsData, listenerConnected: Boolean, resumeT
             },
         )
 
-        if (DropCard.supported) {
-            CardDivider()
-            PermissionRow(
-                title = stringResource(R.string.perm_overlay),
-                description = stringResource(R.string.perm_overlay_desc),
-                granted = if (overlay) true else if (settings.dropEnabled) false else null,
-                badgeOverride = if (!overlay && !settings.dropEnabled) stringResource(R.string.perm_optional) else null,
-                actionLabel = stringResource(if (overlay) R.string.perm_open else R.string.perm_grant_action),
-                onAction = {
-                    val direct = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, pkgUri)
-                    OemIntents.startOrDetails(context, direct)
-                },
-            )
-        }
+        CardDivider()
+
+        PermissionRow(
+            title = stringResource(R.string.perm_overlay),
+            description = stringResource(R.string.perm_overlay_desc),
+            granted = if (overlay) true else if (needsOverlay) false else null,
+            badgeOverride = if (!overlay && !needsOverlay) stringResource(R.string.perm_optional) else null,
+            actionLabel = stringResource(if (overlay) R.string.perm_open else R.string.perm_grant_action),
+            onAction = { OemIntents.openOverlaySettings(context) },
+        )
 
         CardDivider()
 
@@ -278,6 +276,15 @@ private fun ConnectionAndThemeCard(
         }
 
         CardDivider()
+
+        if (Build.VERSION.SDK_INT >= 33) {
+            CardTitle(stringResource(R.string.app_language))
+            // Each in its own language, so it can be found again after a wrong tap.
+            Segments(listOf("Tiếng Việt", "English"), if (Lang.vietnamese) 0 else 1, Modifier.padding(vertical = 6.dp)) {
+                Lang.choose(context, vietnamese = it == 0)
+            }
+            CardDivider()
+        }
 
         CardTitle(stringResource(R.string.app_theme))
         Segments(

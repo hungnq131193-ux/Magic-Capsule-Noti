@@ -89,9 +89,9 @@ fun HomeScreen(
             Column(Modifier.padding(start = 10.dp, top = 2.dp)) {
                 SettingSlider(
                     title = stringResource(R.string.capsule_seconds_label),
-                    valueLabel = stringResource(R.string.capsule_seconds_val, settings.capsuleSeconds),
                     value = settings.capsuleSeconds,
                     range = 3..30,
+                    label = { stringResource(R.string.capsule_seconds_val, it) },
                 ) { AppSettings.edit { copy(capsuleSeconds = it) } }
                 SettingSwitch(
                     title = stringResource(R.string.look_subtitles),

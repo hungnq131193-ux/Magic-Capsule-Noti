@@ -23,13 +23,13 @@ internal object Http {
                 requestMethod = "GET"
             }
             if (connection.responseCode != 200) {
-                DebugLog.log(tag, "http ${connection.responseCode}")
+                DebugLog.log(tag) { "http ${connection.responseCode}" }
                 onFail(connection.responseCode.toString())
                 return@withContext null
             }
             connection.inputStream.bufferedReader().use { it.readText() }
         } catch (e: Exception) {
-            DebugLog.log(tag, "request failed: ${e.javaClass.simpleName}")
+            DebugLog.log(tag) { "request failed: ${e.javaClass.simpleName}" }
             onFail(e.javaClass.simpleName.removeSuffix("Exception"))
             null
         } finally {
@@ -42,7 +42,7 @@ internal object Http {
         return try {
             JSONObject(body)
         } catch (e: JSONException) {
-            DebugLog.log(tag, "no json")
+            DebugLog.log(tag) { "no json" }
             onFail("JSON")
             null
         }

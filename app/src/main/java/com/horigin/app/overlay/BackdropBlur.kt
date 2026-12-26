@@ -48,7 +48,7 @@ class BackdropBlur private constructor(private val drawable: Drawable, private v
                 BackdropBlur(d, setter("setCornerRadius", Float::class.java))
             }
         } catch (e: Throwable) { // Errors too: the library reaches into the runtime.
-            DebugLog.log("Drop", "no blur: ${e.javaClass.simpleName}")
+            DebugLog.log("Drop") { "no blur: ${e.javaClass.simpleName}" }
             null
         }
     }

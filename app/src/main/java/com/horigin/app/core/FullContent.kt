@@ -77,7 +77,7 @@ object FullContent {
         try {
             manager(context)?.let { cdm -> cdm.myAssociations.forEach { cdm.disassociate(it.id) } }
         } catch (e: RuntimeException) {
-            DebugLog.log("Full", "unlink failed: ${e.javaClass.simpleName}")
+            DebugLog.log("Full") { "unlink failed: ${e.javaClass.simpleName}" }
         }
     }
 

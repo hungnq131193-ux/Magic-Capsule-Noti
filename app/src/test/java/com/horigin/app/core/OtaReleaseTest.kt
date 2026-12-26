@@ -121,4 +121,15 @@ class OtaReleaseTest {
             badZip.delete()
         }
     }
+
+    @Test
+    fun checksOnceADayAndRetriesAfterHalfAnHour() {
+        val h = 3_600_000L
+        val now = 100 * h
+        assertEquals("never", 0L, OtaRelease.untilCheck(now, checked = 0L, tried = 0L))
+        assertEquals(23 * h, OtaRelease.untilCheck(now, checked = now - h, tried = now - h))
+        assertEquals(0L, OtaRelease.untilCheck(now, checked = now - 24 * h, tried = now - 24 * h))
+        assertEquals("no network", h / 2, OtaRelease.untilCheck(now, checked = 0L, tried = now))
+        assertEquals("clock set back", 0L, OtaRelease.untilCheck(now, checked = now + h, tried = 0L))
+    }
 }

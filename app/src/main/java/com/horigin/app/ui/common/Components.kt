@@ -34,7 +34,9 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -275,29 +277,30 @@ fun SettingSwitch(
     }
 }
 
+/** [onDone] gets the chosen value once, when the finger lets go: every step would be written to the disk. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingSlider(
     title: String,
-    valueLabel: String,
     value: Int,
     range: IntRange,
-    onDone: () -> Unit = {},
-    onChange: (Int) -> Unit,
+    label: @Composable (Int) -> String,
+    onDone: (Int) -> Unit,
 ) {
+    var draft by remember(value) { mutableIntStateOf(value.coerceIn(range.first, range.last)) }
     Column(Modifier.fillMaxWidth().padding(top = 4.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(title, fontSize = 13.5.sp, color = MaterialTheme.colorScheme.onSurface)
-            Text(valueLabel, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+            Text(label(draft), fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
         }
         val off = if (LocalDarkUi.current) Color(0xFF4A5F64) else Color(0xFF8FA3A6)
         val from = range.first.toFloat()
         val to = range.last.toFloat()
-        val now = value.coerceIn(range.first, range.last).toFloat()
+        val now = draft.toFloat()
         Slider(
             value = now,
-            onValueChange = { onChange(it.roundToInt()) },
-            onValueChangeFinished = onDone,
+            onValueChange = { draft = it.roundToInt() },
+            onValueChangeFinished = { onDone(draft) },
             valueRange = from..to,
             thumb = { Box(Modifier.size(24.dp).shadow(3.dp, CircleShape).background(Color.White, CircleShape)) },
             track = {

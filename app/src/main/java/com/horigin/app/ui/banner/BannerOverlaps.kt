@@ -65,3 +65,10 @@ private fun Context.openChannel(pkg: String, channel: String) {
         .putExtra(Settings.EXTRA_CHANNEL_ID, channel)
     if (channel.isEmpty() || !tryStart(ofChannel)) tryStart(ofApp)
 }
+
+private fun Context.tryStart(intent: Intent): Boolean = try {
+    startActivity(intent)
+    true
+} catch (_: RuntimeException) {
+    false
+}

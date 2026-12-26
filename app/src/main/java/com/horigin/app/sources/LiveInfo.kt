@@ -11,6 +11,8 @@ import com.horigin.app.capsule.Ambient
 import com.horigin.app.capsule.CapsuleMirror
 import com.horigin.app.capsule.OwnItems
 import com.horigin.app.core.AppSettings
+import com.horigin.app.core.Lang
+import com.horigin.app.core.OtaUpdater
 import com.horigin.app.core.SettingsData
 import com.horigin.app.overlay.CameraWatch
 import java.time.LocalDate
@@ -58,10 +60,12 @@ internal class LiveInfo(private val context: Context, private val scope: Corouti
             AppSettings.awaitLoaded()
             launch { weather() }
             launch { whereabouts() }
-            launch { turns() }
+            // Before the turns: at a new look they must already know whether the charger is still in.
             launch { charging() }
+            launch { turns() }
             launch { football() }
             launch { prices() }
+            launch { lit.collectLatest { if (it) OtaUpdater.watch(context) } }
             launch {
                 AppSettings.state.map { it.capsuleEnabled && it.dropEnabled && it.dropHideCamera }.distinctUntilChanged()
                     .collect { CameraWatch.watch(context, it) }
@@ -143,6 +147,16 @@ internal class LiveInfo(private val context: Context, private val scope: Corouti
 
     private suspend fun charging() = AppSettings.state.map { on(it) && it.chargeEnabled }.distinctUntilChanged().collectLatest { on ->
         if (!on) return@collectLatest
+        try {
+            // Not with the screen off: a night on the charger would wake this app every few seconds for nobody.
+            lit.collectLatest { if (it) watchBattery() }
+        } finally {
+            ChargeSource.clear()
+            chargeNews = false
+        }
+    }
+
+    private suspend fun watchBattery() {
         val app = context.applicationContext
         val battery = app.getSystemService(BatteryManager::class.java)
         val receiver = object : BroadcastReceiver() {
@@ -151,17 +165,17 @@ internal class LiveInfo(private val context: Context, private val scope: Corouti
         try {
             // Sticky: the present state comes back at once.
             ContextCompat.registerReceiver(app, receiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED)
+                ?.let { onBattery(it, battery) }
             awaitCancellation()
         } finally {
             app.unregisterReceiver(receiver)
-            ChargeSource.clear()
-            chargeNews = false
         }
     }
 
     private fun onBattery(i: Intent, battery: BatteryManager?) {
+        val plugged = i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
         val left = try {
-            battery?.computeChargeTimeRemaining() ?: -1L
+            if (plugged) battery?.computeChargeTimeRemaining() ?: -1L else -1L
         } catch (_: RuntimeException) {
             -1L
         }
@@ -261,7 +275,7 @@ internal class LiveInfo(private val context: Context, private val scope: Corouti
 
         /** A made-up score for the try-out button, on the capsule for a few seconds. */
         fun tryFootball(context: Context, s: SettingsData) {
-            val team = s.footballTeams.firstNotNullOfOrNull(FootballSource.Team::of) ?: FootballSource.Team("", "VIE", "Việt Nam")
+            val team = s.footballTeams.firstNotNullOfOrNull(FootballSource.Team::of) ?: FootballSource.Team("", "VIE", Lang.pick("Việt Nam", "Vietnam"))
             CapsuleMirror.showBrief(
                 context, "⚽", context.getString(R.string.football_try_title, team.name),
                 context.getString(R.string.football_try_text), "${team.abbr} 2-1", holdMs = 10_000L, delayMs = 3_000L,

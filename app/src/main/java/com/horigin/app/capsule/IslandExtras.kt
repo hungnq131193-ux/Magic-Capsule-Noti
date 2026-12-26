@@ -126,14 +126,13 @@ object IslandExtras {
         try {
             nm.notify(TIMER_DONE_ID, n)
         } catch (e: RuntimeException) {
-            DebugLog.log("Timer", "notify failed ${e.javaClass.simpleName}")
+            DebugLog.log("Timer") { "notify failed ${e.javaClass.simpleName}" }
         }
     }
 }
 
 class TimerDoneReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        AppSettings.init(context.applicationContext)
         val pending = goAsync()
         CoroutineScope(Dispatchers.Main).launch {
             try {

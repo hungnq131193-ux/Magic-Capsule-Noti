@@ -1,12 +1,11 @@
 package com.horigin.app.capsule
 
 import android.app.Activity
-import android.app.ActivityOptions
 import android.app.PendingIntent
-import android.os.Build
 import android.os.Bundle
 import androidx.core.content.IntentCompat
 import com.horigin.app.core.DebugLog
+import com.horigin.app.overlay.DropCard
 
 /**
  * Invisible step between a tap on the capsule and the source app. A notification of Magic Capsule Noti cannot
@@ -19,31 +18,8 @@ class CapsuleOpenActivity : Activity() {
         CapsuleMirror.onOpened(this)
         val source = IntentCompat.getParcelableExtra(intent, EXTRA_INTENT, PendingIntent::class.java)
         val pkg = intent.getStringExtra(EXTRA_PACKAGE)
-        if (source == null || !send(source)) openApp(pkg)
+        if (!DropCard.sendFrom(this, source, null)) openApp(pkg)
         finish()
-    }
-
-    @Suppress("DEPRECATION")
-    private fun send(source: PendingIntent): Boolean = try {
-        if (Build.VERSION.SDK_INT >= 34) {
-            val mode = if (Build.VERSION.SDK_INT >= 36) {
-                ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_ALWAYS
-            } else {
-                ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
-            }
-            val options = ActivityOptions.makeBasic().setPendingIntentBackgroundActivityStartMode(mode)
-            source.send(this, 0, null, null, null, null, options.toBundle())
-        } else {
-            source.send()
-        }
-        DebugLog.log("Capsule", "tap: source intent sent")
-        true
-    } catch (e: PendingIntent.CanceledException) {
-        DebugLog.log("Capsule", "tap: source intent cancelled")
-        false
-    } catch (e: RuntimeException) {
-        DebugLog.log("Capsule", "tap: source intent failed ${e.javaClass.simpleName}")
-        false
     }
 
     private fun openApp(pkg: String?) {
@@ -51,9 +27,9 @@ class CapsuleOpenActivity : Activity() {
         try {
             val launch = packageManager.getLaunchIntentForPackage(pkg) ?: return
             startActivity(launch)
-            DebugLog.log("Capsule", "tap: app launched")
+            DebugLog.log("Capsule") { "tap: app launched" }
         } catch (e: RuntimeException) {
-            DebugLog.log("Capsule", "tap: launch failed ${e.javaClass.simpleName}")
+            DebugLog.log("Capsule") { "tap: launch failed ${e.javaClass.simpleName}" }
         }
     }
 

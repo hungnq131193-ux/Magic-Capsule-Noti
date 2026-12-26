@@ -45,6 +45,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -59,8 +60,10 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -90,6 +93,7 @@ import com.horigin.app.ui.common.appColors
 import com.horigin.app.ui.common.glass
 import com.horigin.app.ui.common.glassHost
 import com.horigin.app.ui.common.pull
+import com.horigin.app.ui.grip.GripScreen
 import com.horigin.app.ui.home.HomeScreen
 import com.horigin.app.ui.onboarding.PermissionWizard
 import com.horigin.app.ui.settings.SettingsScreen
@@ -104,7 +108,6 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        AppSettings.init(applicationContext)
         setContent {
             val settings by AppSettings.state.collectAsState()
             val dark = when (settings.theme) {
@@ -134,15 +137,13 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         resumeTick.intValue++
-        DebugLog.log("App", "Magic Capsule Noti opened")
+        DebugLog.log("App") { "Magic Capsule Noti opened" }
         OtaUpdater.onActivityResumed(this)
         OtaUpdater.checkAuto(this)
         val ctx = this
         lifecycleScope.launch {
             val s = AppSettings.awaitLoaded()
-            if (s.capsuleEnabled && PermissionChecker.hasNotificationAccess(ctx)) {
-                NotifListener.ensureBound(ctx)
-            }
+            if (s.needsListener) NotifListener.ensureBound(ctx)
             CapsuleMirror.onLookChanged(ctx)
             // Without "always allow" the position can only be read while the app is open: now.
             if (s.weatherEnabled && s.weatherAuto) LocationSource.update(ctx, retry = true)
@@ -151,7 +152,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
-        DebugLog.log("App", "Magic Capsule Noti left")
+        DebugLog.log("App") { "Magic Capsule Noti left" }
         super.onPause()
     }
 }
@@ -161,6 +162,7 @@ private data class TabInfo(val title: Int, val icon: Int)
 private val tabs = listOf(
     TabInfo(R.string.tab_home, R.drawable.ic_tab_home),
     TabInfo(R.string.tab_banner, R.drawable.ic_tab_banner),
+    TabInfo(R.string.tab_grip, R.drawable.ic_tab_grip),
     TabInfo(R.string.tab_extras, R.drawable.ic_tab_extras),
     TabInfo(R.string.tab_system, R.drawable.ic_tab_perms),
 )
@@ -174,14 +176,18 @@ private fun AppContent(activity: Activity, resumeTick: Int) {
     val otaState by OtaUpdater.state.collectAsState()
     val notifAccess = remember(resumeTick, listenerConnected) { PermissionChecker.hasNotificationAccess(context) }
     val postGranted = remember(resumeTick) { PermissionChecker.canPostNotifications(context) }
-    val active = settings.capsuleEnabled && notifAccess && postGranted && listenerConnected
+    val active = notifAccess && listenerConnected && (settings.capsuleEnabled && postGranted || settings.gripEnabled)
 
-    // Keeps the drop-card warm pixel & wallpaper listener ready regardless of which tab is open.
-    LaunchedEffect(resumeTick, settings.capsuleEnabled, settings.dropEnabled) {
-        DropCard.standBy(context.applicationContext, settings.capsuleEnabled && settings.dropEnabled)
+    // Again on every return: the permission may just have been given.
+    LaunchedEffect(resumeTick, settings.needsStandBy) {
+        DropCard.standBy(context.applicationContext, settings.needsStandBy)
     }
 
     val safeTab = tab.coerceIn(0, tabs.lastIndex)
+
+    // Measured: it grows with the font size and with a navigation bar of three buttons.
+    var barHeight by remember { mutableStateOf(98.dp) }
+    val density = LocalDensity.current
 
     AppBackdrop {
         Column(Modifier.fillMaxSize()) {
@@ -191,19 +197,23 @@ private fun AppContent(activity: Activity, resumeTick: Int) {
                     Modifier
                         .fillMaxSize()
                         .verticalScroll(rememberScrollState())
-                        .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 110.dp),
+                        .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = barHeight + 12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     when (current) {
-                        0 -> HomeScreen(settings, listenerConnected, resumeTick, openPermissions = { tab = 3 })
+                        0 -> HomeScreen(settings, listenerConnected, resumeTick, openPermissions = { tab = tabs.lastIndex })
                         1 -> BannerScreen(settings, resumeTick)
-                        2 -> SettingsScreen(settings)
+                        2 -> GripScreen(settings, notifAccess, resumeTick)
+                        3 -> SettingsScreen(settings)
                         else -> PermissionWizard(settings, listenerConnected, resumeTick)
                     }
                 }
             }
         }
-        BottomBar(safeTab, Modifier.align(Alignment.BottomCenter)) { tab = it }
+        BottomBar(
+            safeTab,
+            Modifier.align(Alignment.BottomCenter).onSizeChanged { barHeight = with(density) { it.height.toDp() } },
+        ) { tab = it }
     }
 
     OtaDialogs(activity, otaState)

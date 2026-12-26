@@ -1,25 +1,12 @@
 package com.horigin.app.core
 
-import android.content.Context
 import android.util.Log
-import java.io.File
 
-/**
- * Lightweight zero-disk diagnostic logger. Earlier test builds wrote to `filesDir/log`; `init`
- * cleans up any leftover log files once so no disk I/O runs during notification handling.
- */
+/** Log for a cable, off unless `setprop log.tag.HOrigin DEBUG`. The text is not even put together while it is off. */
 object DebugLog {
-    private const val LOG_TAG = "HOrigin"
+    const val TAG = "HOrigin"
 
-    fun init(context: Context) {
-        runCatching {
-            File(context.filesDir, "log").takeIf { it.exists() }?.deleteRecursively()
-        }
-    }
-
-    fun log(category: String, message: String) {
-        if (Log.isLoggable(LOG_TAG, Log.DEBUG)) {
-            Log.d(LOG_TAG, "$category: $message")
-        }
+    inline fun log(category: String, message: () -> String) {
+        if (Log.isLoggable(TAG, Log.DEBUG)) Log.d(TAG, "$category: ${message()}")
     }
 }

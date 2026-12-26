@@ -19,6 +19,9 @@ val hasReleaseSigning = releaseKeystoreFile.isFile &&
     !System.getenv("HORIGIN_KEY_PASS").isNullOrEmpty()
 
 android {
+    // Only what the app speaks: with the libraries' 80 languages inside, a phone set to Chinese, then Vietnamese, got English.
+    androidResources { localeFilters += listOf("en", "vi") }
+
     namespace = "com.horigin.app"
     compileSdk = 37
 
@@ -26,8 +29,8 @@ android {
         applicationId = "com.horigin.app"
         minSdk = 30
         targetSdk = 37
-        versionCode = maxOf(gitCommitCount, 141)
-        versionName = "1.0.9"
+        versionCode = maxOf(gitCommitCount, 144)
+        versionName = "1.1.0"
     }
 
     signingConfigs {
@@ -80,6 +83,9 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     // Blur behind the drop card (overlay/BackdropBlur.kt); there is no public API for a part of a window.
     implementation("org.lsposed.hiddenapibypass:hiddenapibypass:6.2")
+
+    // Which hand holds the phone (grip/GripSense.kt); does nothing on other makers' phones.
+    implementation("com.hihonor.mcs:smartgripkit:1.0.0.302")
 
     testImplementation("junit:junit:4.13.2")
     // The real one: the android.jar of unit tests only has empty stubs.

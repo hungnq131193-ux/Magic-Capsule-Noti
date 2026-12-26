@@ -134,7 +134,7 @@ internal class GlassPane {
     private fun newLens(): RuntimeShader? = try {
         RuntimeShader(LENS)
     } catch (e: RuntimeException) {
-        DebugLog.log("Glass", "shader failed: ${e.javaClass.simpleName}")
+        DebugLog.log("Glass") { "shader failed: ${e.javaClass.simpleName}" }
         null
     }
 }

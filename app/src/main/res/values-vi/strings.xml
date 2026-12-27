@@ -388,6 +388,13 @@
     <string name="grip_height">Độ cao của nút</string>
     <string name="grip_height_val">%1$d%% từ đáy màn hình</string>
     <string name="grip_place_hint">Chọn Trái hoặc Phải thì app không theo dõi tay cầm nữa.</string>
+    <string name="grip_order_one">Cầm một tay</string>
+    <string name="grip_order_top">Nghe ở trên</string>
+    <string name="grip_order_bottom">Nghe ở dưới</string>
+    <string name="grip_order_both">Cầm hai tay</string>
+    <string name="grip_order_left">Nghe bên trái</string>
+    <string name="grip_order_right">Nghe bên phải</string>
+    <string name="grip_order_hint">Nút Từ chối nằm ở chỗ còn lại. Bấm “Thử như có cuộc gọi” rồi đổi các lựa chọn này để xem nút chạy theo.</string>
     <string name="grip_log_title">Cuộc gọi gần đây</string>
     <string name="grip_log_empty">Chưa có cuộc gọi nào từ lúc app chạy.</string>
     <string name="grip_log_hint">Chỉ ghi tên gói ứng dụng và tên nút, không ghi người gọi. Mất khi app khởi động lại.</string>

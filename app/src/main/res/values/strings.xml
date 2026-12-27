@@ -390,6 +390,13 @@
     <string name="grip_height">Button height</string>
     <string name="grip_height_val">%1$d%% from the bottom</string>
     <string name="grip_place_hint">With Left or Right the app no longer watches the holding hand.</string>
+    <string name="grip_order_one">Held in one hand</string>
+    <string name="grip_order_top">Answer on top</string>
+    <string name="grip_order_bottom">Answer below</string>
+    <string name="grip_order_both">Held in both hands</string>
+    <string name="grip_order_left">Answer on the left</string>
+    <string name="grip_order_right">Answer on the right</string>
+    <string name="grip_order_hint">Decline takes the other place. Tap “Try it like a real call”, then change these choices to see the buttons move.</string>
     <string name="grip_log_title">Recent calls</string>
     <string name="grip_log_empty">No calls since the app started.</string>
     <string name="grip_log_hint">Only the app’s package name and the button names, never the caller. Cleared when the app restarts.</string>

@@ -1,7 +1,15 @@
 package com.horigin.app.overlay
 
+import android.graphics.Bitmap
+import android.graphics.BitmapShader
+import android.graphics.BlendMode
+import android.graphics.BlurMaskFilter
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.RenderEffect
 import android.graphics.RuntimeShader
+import android.graphics.Shader
 import androidx.annotation.RequiresApi
 
 /** Draws light, drop, thread and card in one pass on the GPU: no path is rebuilt on any frame. */
@@ -58,6 +66,49 @@ class FocusEffect(private val density: Float) {
         shader.setFloatUniform("uSoft", soft)
         shader.setFloatUniform("uBlur", 6f * density)
         return RenderEffect.createRuntimeShaderEffect(shader, "content")
+    }
+}
+
+/**
+ * One round call button (CallButtons): coloured liquid in a shell of clear glass, with the sign as a white drop on it.
+ * [glyph] is as large as the window, and so is the area to fill.
+ */
+@RequiresApi(33)
+class BeadShader(density: Float, box: CardBox, glyph: Bitmap, top: Int, bottom: Int, glow: Int) {
+    val shader = RuntimeShader(BEAD).apply {
+        setFloatUniform("uDp", density)
+        setFloatUniform("uMid", box.left + box.corner, box.top + box.corner)
+        setFloatUniform("uRadius", box.corner)
+        setFloatUniform("uDense", DENSE)
+        setColorUniform("uTop", top)
+        setColorUniform("uBottom", bottom)
+        setColorUniform("uGlow", glow)
+        setFloatUniform("uPress", 0f)
+        // Raw numbers, not a colour: the colour space of the screen must leave them alone.
+        setInputBuffer(
+            "uGlyph",
+            BitmapShader(relief(glyph, 2.4f * density), Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+                .apply { filterMode = BitmapShader.FILTER_MODE_LINEAR },
+        )
+    }
+
+    fun press(amount: Float) = shader.setFloatUniform("uPress", amount)
+
+    /** Red = the sign, green = the same blurred: how high the drop stands there. */
+    private fun relief(glyph: Bitmap, soft: Float): Bitmap {
+        val out = Bitmap.createBitmap(glyph.width, glyph.height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out).apply { drawColor(Color.BLACK) }
+        val paint = Paint().apply { blendMode = BlendMode.PLUS }
+        canvas.drawBitmap(glyph.extractAlpha(), 0f, 0f, paint.apply { color = Color.RED })
+        val at = IntArray(2)
+        val blurred = glyph.extractAlpha(Paint().apply { maskFilter = BlurMaskFilter(soft, BlurMaskFilter.Blur.NORMAL) }, at)
+        canvas.drawBitmap(blurred, at[0].toFloat(), at[1].toFloat(), paint.apply { color = Color.GREEN })
+        return out
+    }
+
+    companion object {
+        /** How much of the background the liquid covers in its middle; CallButtonsTest checks the white sign against it. */
+        const val DENSE = 0.89f
     }
 }
 
@@ -144,6 +195,70 @@ half4 main(float2 p) {
     float4 inner = float4(gc * ga * (float3(1.0) - lit) + lit, 1.0 - (1.0 - ga) * (1.0 - la));
     inner += (1.0 - inner.a) * glow * uLight;
     return half4(mix(outer, inner, inside * uShow));
+}
+"""
+
+private const val BEAD = """
+uniform float uDp;
+uniform float2 uMid;
+uniform float uRadius;
+uniform float uDense;
+uniform float uPress;
+uniform shader uGlyph;
+layout(color) uniform half4 uTop;
+layout(color) uniform half4 uBottom;
+layout(color) uniform half4 uGlow;
+
+// Some graphics libraries return garbage for the exp() of a large negative number.
+float bell(float x) { return exp(-min(x * x, 20.0)); }
+
+float height(float2 p) { return uGlyph.eval(p).g; }
+
+half4 main(float2 p) {
+    float2 n = (p - uMid) / uRadius;
+    float far = length(n);
+    float2 way = n / max(far, 0.001);
+    float d = (far - 1.0) * uRadius;
+    float inside = clamp(0.5 - d, 0.0, 1.0);
+    // The light comes from the upper left and leaves at the lower right.
+    float side = dot(way, float2(-0.55, -0.835));
+    float facing = side * side;
+
+    // Coloured liquid, dense in the middle; towards the rim it thins out and the clear glass shows the background.
+    float dense = mix(0.26, uDense, 1.0 - smoothstep(-7.4 * uDp, -1.4 * uDp, d));
+    float3 tint = mix(float3(uTop.rgb), float3(uBottom.rgb), smoothstep(0.0, 1.0, n.y * 0.58 + 0.5));
+    // What went in above gathers in a crescent below.
+    float crescent = smoothstep(0.78, 1.14, length(float2(n.x * 0.92, n.y + 0.30))) * smoothstep(0.0, 0.75, n.y);
+    tint = mix(tint, float3(uGlow.rgb), 0.70 * crescent);
+
+    // A bow of window light inside the glass, gloss from above, and a hairline rim that splits the colours.
+    float bow = bell((d + 3.4 * uDp) / (0.75 * uDp)) * (0.62 * smoothstep(0.45, 1.0, side) + 0.34 * smoothstep(0.70, 1.0, -side));
+    float gloss = 0.17 * (1.0 - smoothstep(-0.90, -0.15, n.y)) * (1.0 - smoothstep(0.86, 1.0, far));
+    float shell = smoothstep(-5.0 * uDp, 0.0, d) * mix(0.05, 0.30, facing);
+    float press = uPress * (0.08 + 0.30 * min(far, 1.0));
+    float3 at = (float3(d) + uDp * float3(0.55, 0.70, 0.86)) / (0.40 * uDp);
+    float3 rim = exp(-min(at * at, float3(20.0))) * mix(0.42, 1.0, facing);
+    float3 lit = float3(1.0) - (1.0 - bow) * (1.0 - gloss) * (1.0 - shell) * (1.0 - press) * (float3(1.0) - rim);
+    float la = max(lit.r, max(lit.g, lit.b));
+    // Where the glass is steepest it is a little darker than what lies behind it.
+    float shade = 0.22 * bell((d + 2.3 * uDp) / (1.2 * uDp)) * (1.0 - facing);
+    float4 bead = float4(tint * dense * (1.0 - shade) * (float3(1.0) - lit) + lit, 1.0 - (1.0 - dense) * (1.0 - la) * (1.0 - shade));
+
+    // The sign: a white drop with a shadow under it, and a little of the liquid's colour on the side away from the light.
+    float drop = uGlyph.eval(p).r;
+    bead.rgb *= 1.0 - 0.38 * height(p - float2(0.0, 1.6 * uDp)) * (1.0 - drop);
+    float2 by = float2(0.7 * uDp, 0.0);
+    float2 slope = float2(height(p + by.xy) - height(p - by.xy), height(p + by.yx) - height(p - by.yx));
+    float lean = clamp(-dot(slope, float2(0.55, 0.835)) * 1.6, 0.0, 1.0);
+    bead = mix(bead, float4(mix(float3(1.0), float3(uTop.rgb), 0.26 * lean), 1.0), drop);
+
+    // Around it: the shadow, and below also the light that came through. Both end before the window does.
+    float s = length(p - uMid - float2(0.0, 1.6 * uDp)) - uRadius;
+    float end = 1.0 - smoothstep(3.0 * uDp, 6.2 * uDp, s);
+    float dark = 0.22 * exp(-max(s, 0.0) / (2.6 * uDp)) * end;
+    float through = 0.36 * exp(-max(s, 0.0) / (3.0 * uDp)) * end * smoothstep(-0.1, 0.9, way.y);
+    float4 around = float4(float3(uBottom.rgb) * through, through + dark * (1.0 - through));
+    return half4(mix(around, bead, inside));
 }
 """
 

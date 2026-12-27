@@ -10,6 +10,7 @@ import com.horigin.app.core.AppSettings
 import com.horigin.app.core.DebugLog
 import com.horigin.app.core.Diag
 import com.horigin.app.core.SettingsData
+import com.horigin.app.overlay.CallButtons
 import com.horigin.app.overlay.CameraWatch
 import com.horigin.app.overlay.DropCard
 import com.horigin.app.overlay.DropModel
@@ -69,6 +70,7 @@ object CardPresenter {
         if (!s.dropEnabled) return false
         val isCall = item.style == CapsuleLook.Style.CALL
         val tryOut = isSample && (item.style == CapsuleLook.Style.MESSAGE || isCall)
+        if (item.incomingCall && !isSample && CallButtons.isTaken(context, item.key)) return false
         if (!tryOut && item.key in dismissed && current?.key != item.key) return false
         val fits = CapsulePolicy.fitsCard(isCall = isCall, isOwn = item.pkg == context.packageName && !tryOut, incomingCall = item.incomingCall)
         val landscape = DropCard.isLandscape(context)

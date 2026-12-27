@@ -3,10 +3,16 @@ package com.horigin.app.overlay
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.Configuration
+import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Shader
+import android.media.AudioManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
 import android.view.Gravity
@@ -18,10 +24,12 @@ import com.horigin.app.core.AppSettings
 import com.horigin.app.core.DebugLog
 import com.horigin.app.grip.GripRules
 import com.horigin.app.grip.GripSense
+import com.horigin.app.grip.TakenCalls
 import kotlin.math.roundToInt
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 /** Two round windows, Answer and Decline, beside the thumb while a call rings. They follow the hand. Main thread only. */
@@ -35,11 +43,33 @@ object CallButtons {
 
     /** In case the other app never tells that the ringing is over. */
     private const val GIVE_UP_MS = 90_000L
+
+    /** Between two calls, or when one is put on hold, the audio mode is normal for a moment. */
+    private const val QUIET_MS = 3_000L
     private const val LEAVE_MS = 70L
     private const val APPEAR_MS = 130L
     private const val SMALL = 0.6f
 
+    /** The coloured liquid above and below, and the light that gathers at its bottom. */
+    const val ANSWER = 0xFF19B061.toInt()
+    const val ANSWER_LOW = 0xFF037C47.toInt()
+    private const val ANSWER_GLOW = 0xFF6FF7AE.toInt()
+    const val DECLINE = 0xFFF5443D.toInt()
+    const val DECLINE_LOW = 0xFFB81220.toInt()
+    private const val DECLINE_GLOW = 0xFFFF8C73.toInt()
+
     private var now: Pair? = null
+
+    private val calls = TakenCalls()
+    private val main = Handler(Looper.getMainLooper())
+    private var audio: AudioManager? = null
+
+    /** Drops the marks of calls that have ended. While someone talks it waits for the next change of the audio mode. */
+    private val sweep: Runnable = Runnable {
+        if (GripRules.talking(audio?.mode ?: AudioManager.MODE_NORMAL)) return@Runnable
+        calls.quiet(SystemClock.uptimeMillis())
+        if (!calls.isEmpty) sweepLater()
+    }
 
     /** Which call the buttons belong to; null = none on screen. */
     val showing: String? get() = now?.key
@@ -55,19 +85,59 @@ object CallButtons {
         GripRules.side(GripRules.AUTO, hand, last = GripRules.AUTO).takeIf { it != GripRules.AUTO }?.let { lastSide = it }
     }
 
+    /** The call [keys] was answered or declined here; see [TakenCalls]. */
+    fun taken(context: Context, keys: Collection<String>, answered: Boolean) {
+        calls.add(keys, answered, SystemClock.uptimeMillis())
+        if (audio == null) {
+            val app = context.applicationContext
+            val manager = app.getSystemService(AudioManager::class.java)
+            audio = manager
+            if (Build.VERSION.SDK_INT >= 31) {
+                manager.addOnModeChangedListener(app.mainExecutor) {
+                    if (GripRules.talking(it)) calls.talking()
+                    if (!calls.isEmpty) sweepLater()
+                }
+            }
+        }
+        sweepLater()
+    }
+
+    private fun sweepLater() {
+        main.removeCallbacks(sweep)
+        main.postDelayed(sweep, QUIET_MS)
+    }
+
+    /** [other] is one more name of the call [key]. */
+    fun sameCall(key: String, other: String) = calls.same(key, other)
+
+    /** For a while after the press, and as long as someone is talking. */
+    fun isTaken(context: Context, key: String): Boolean =
+        !calls.isEmpty && calls.has(key, SystemClock.uptimeMillis(), GripRules.talking(context.getSystemService(AudioManager::class.java).mode))
+
+    /** The call [key] rings no more. */
+    fun over(key: String) {
+        calls.over(key)
+        hide(key)
+    }
+
+    /** The call [key] has ended. */
+    fun forget(key: String) = calls.forget(key)
+
     /** [decline] null = only the first button. False = not allowed to draw over other apps, or refused by the phone. */
-    fun show(context: Context, key: String, answerLabel: Int, answer: () -> Unit, decline: (() -> Unit)?): Boolean {
+    fun show(
+        context: Context, key: String, answerLabel: Int, answer: () -> Unit, decline: (() -> Unit)?, giveUpMs: Long = GIVE_UP_MS,
+    ): Boolean {
         if (!Settings.canDrawOverlays(context)) return false
         val old = now
-        if (old != null && old.key == key && (old.decline == null) == (decline == null)) {
+        if (old != null && old.key == key && old.answerLabel == answerLabel && (old.decline == null) == (decline == null)) {
             old.answer.act = answer
-            old.decline?.act = decline ?: return true
+            if (decline != null) old.decline?.act = decline
             return true
         }
         hide()
-        val next = Pair(context.applicationContext, key, answerLabel, answer, decline)
-        now = next
         return try {
+            val next = Pair(context.applicationContext, key, answerLabel, answer, decline, giveUpMs)
+            now = next
             next.attach()
             true
         } catch (e: RuntimeException) {
@@ -85,32 +155,44 @@ object CallButtons {
         old.detach()
     }
 
-    private class Pair(private val app: Context, val key: String, val answerLabel: Int, onAnswer: () -> Unit, onDecline: (() -> Unit)?) {
+    private class Pair(
+        private val app: Context,
+        val key: String,
+        val answerLabel: Int,
+        onAnswer: () -> Unit,
+        onDecline: (() -> Unit)?,
+        private val giveUpMs: Long,
+    ) {
         private val wm = app.getSystemService(WindowManager::class.java)
         private val density = app.resources.displayMetrics.density
         private val scope = MainScope()
         private var quietUntil = SystemClock.uptimeMillis() + GUARD_MS
         private val settings get() = AppSettings.state.value
         private var side = GripRules.side(settings.gripMode, GripSense.reading.value.hand, lastSide ?: settings.gripSide)
-        val answer = Round(answerLabel, 0xFF1E9E5A.toInt(), 0f, onAnswer)
-        val decline = onDecline?.let { Round(R.string.drop_decline, 0xFFD93A3A.toInt(), 135f, it) }
+        val answer = if (answerLabel == R.string.grip_open) {
+            Round(answerLabel, glyph(R.drawable.ic_bead_open, 26f, 0f), ANSWER, ANSWER_LOW, ANSWER_GLOW, onAnswer)
+        } else {
+            // One handset for both: lifted to answer, lying down to decline.
+            Round(answerLabel, glyph(R.drawable.ic_bead_call, 34f, -135f), ANSWER, ANSWER_LOW, ANSWER_GLOW, onAnswer)
+        }
+        val decline = onDecline?.let {
+            Round(R.string.drop_decline, glyph(R.drawable.ic_bead_call, 34f, 0f), DECLINE, DECLINE_LOW, DECLINE_GLOW, it)
+        }
+        private var at = spots()
 
         fun attach() {
-            val at = spots()
             wm.addView(answer, answer.at(at.answerX, at.answerY))
             decline?.let { wm.addView(it, it.at(at.declineX, at.declineY)) }
             if (settings.gripMode == GripRules.AUTO) GripSense.use(app, this, ask = false)
             scope.launch {
-                GripSense.reading.collect {
-                    val next = GripRules.side(settings.gripMode, it.hand, side)
-                    if (next != side) {
-                        side = next
-                        move()
-                    }
+                // Also while the user tries out the settings of the place.
+                combine(GripSense.reading, AppSettings.state) { reading, s -> GripRules.side(s.gripMode, reading.hand, side) }.collect {
+                    side = it
+                    if (spots() != at) move()
                 }
             }
             scope.launch {
-                delay(GIVE_UP_MS)
+                delay(giveUpMs)
                 hide(key)
             }
         }
@@ -123,7 +205,7 @@ object CallButtons {
         }
 
         private fun move() {
-            val at = spots()
+            at = spots()
             quietUntil = maxOf(quietUntil, SystemClock.uptimeMillis() + MOVE_GUARD_MS)
             answer.go(at.answerX, at.answerY)
             decline?.go(at.declineX, at.declineY)
@@ -131,15 +213,47 @@ object CallButtons {
 
         private fun spots(): GripRules.Spots {
             val screen = wm.maximumWindowMetrics.bounds
-            return GripRules.place(side, screen.width(), screen.height(), settings.gripHeight, dp(SIZE), dp(14f), dp(10f))
+            val s = settings
+            return GripRules.place(
+                side, screen.width(), screen.height(), s.gripHeight, dp(SIZE), dp(10f), dp(4f), s.gripAnswerTop, s.gripAnswerLeft,
+            )
         }
 
         private fun dp(v: Float) = (v * density).roundToInt()
 
-        inner class Round(label: Int, private val color: Int, private val turn: Float, var act: () -> Unit) : View(app) {
-            private val text = app.getString(label)
-            private val icon = app.getDrawable(R.drawable.ic_drop_call)
-            private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        /** The white sign in the middle of a button, as a picture of the whole window. */
+        private fun glyph(icon: Int, sizeDp: Float, turn: Float): Bitmap {
+            val size = dp(SIZE)
+            val half = dp(sizeDp / 2)
+            val picture = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(picture)
+            canvas.translate(size / 2f, size / 2f)
+            canvas.rotate(turn)
+            app.getDrawable(icon)?.apply { setBounds(-half, -half, half, half) }?.draw(canvas)
+            return picture
+        }
+
+        inner class Round(label: Int, private val glyph: Bitmap, top: Int, bottom: Int, glow: Int, var act: () -> Unit) : View(app) {
+            private val box = CardBox(MARGIN * density, MARGIN * density, (MARGIN + BEAD) * density, (MARGIN + BEAD) * density, BEAD / 2 * density)
+            private val frame = DropFrame(box.left, box.top, box.right, box.bottom, box.corner, 0f, 0f, 0f, 0f, 1f)
+            private val bead = if (Build.VERSION.SDK_INT >= 33) {
+                try {
+                    BeadShader(density, box, glyph, top, bottom, glow)
+                } catch (e: RuntimeException) {
+                    // A plain button is better than none while it rings.
+                    DebugLog.log("Grip") { "no glass: $e" }
+                    null
+                }
+            } else {
+                null
+            }
+            private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = if (Build.VERSION.SDK_INT >= 33 && bead != null) bead.shader else LinearGradient(0f, box.top, 0f, box.bottom, top, bottom, Shader.TileMode.CLAMP)
+            }
+
+            /** The phone's own liquid glass, or its blur where that is missing. Only at rest: both take milliseconds to set. */
+            private val lens = HonorGlass(this)
+            private var blur: BackdropBlur? = null
             private val params = DropCard.overlayParams(dp(SIZE), dp(SIZE)).apply {
                 gravity = Gravity.TOP or Gravity.LEFT
                 // It moves while it is invisible; the system would glide it over the screen late.
@@ -147,7 +261,7 @@ object CallButtons {
             }
 
             init {
-                contentDescription = text
+                contentDescription = app.getString(label)
                 appear()
                 setOnClickListener {
                     if (SystemClock.uptimeMillis() < quietUntil) return@setOnClickListener
@@ -165,6 +279,7 @@ object CallButtons {
 
             /** Shrinks here and grows there: one window move, where a slide took one per frame and stuttered. */
             fun go(x: Int, y: Int) {
+                clearGlass()
                 animate().alpha(0f).scaleX(SMALL).scaleY(SMALL).setDuration(LEAVE_MS).withEndAction {
                     at(x, y)
                     if (isAttachedToWindow) wm.updateViewLayout(this, params)
@@ -176,11 +291,25 @@ object CallButtons {
                 alpha = 0f
                 scaleX = SMALL
                 scaleY = SMALL
-                animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(APPEAR_MS).withEndAction(null)
+                animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(APPEAR_MS).withEndAction(::layGlass)
+            }
+
+            private fun layGlass() {
+                if (Build.VERSION.SDK_INT < 33 || !isAttachedToWindow) return
+                lens.put(RectF(box.left, box.top, box.right, box.bottom), box.corner, LiquidShapes.of(LiquidShapes.DOME, box, emptyList(), density))
+                if (lens.at == null) blur = BackdropBlur.of(this, dp(BLUR))
+                invalidate()
+            }
+
+            private fun clearGlass() {
+                lens.off()
+                blur = null
+                invalidate()
             }
 
             fun gone() {
                 animate().cancel()
+                clearGlass()
                 if (parent != null) wm.removeViewImmediate(this)
             }
 
@@ -190,35 +319,29 @@ object CallButtons {
                 if (this === answer) move()
             }
 
+            override fun setPressed(pressed: Boolean) {
+                super.setPressed(pressed)
+                if (Build.VERSION.SDK_INT >= 33) bead?.press(if (pressed) 1f else 0f)
+                invalidate()
+            }
+
             override fun onDraw(canvas: Canvas) {
-                val cx = width / 2f
-                val cy = height / 2f
-                val r = 38f * density
-                paint.style = Paint.Style.FILL
-                paint.color = color
-                paint.setShadowLayer(3f * density, 0f, density, 0x66000000)
-                canvas.drawCircle(cx, cy, r, paint)
-                paint.clearShadowLayer()
-                paint.style = Paint.Style.STROKE
-                paint.strokeWidth = 2f * density
-                paint.color = 0xE6FFFFFF.toInt()
-                canvas.drawCircle(cx, cy, r - density, paint)
-                val half = dp(13f)
-                val iconY = cy - 8f * density
-                canvas.save()
-                canvas.rotate(turn, cx, iconY)
-                icon?.setBounds(cx.roundToInt() - half, iconY.roundToInt() - half, cx.roundToInt() + half, iconY.roundToInt() + half)
-                icon?.draw(canvas)
-                canvas.restore()
-                paint.style = Paint.Style.FILL
-                paint.color = Color.WHITE
-                paint.textAlign = Paint.Align.CENTER
-                paint.textSize = 12f * density
-                paint.isFakeBoldText = true
-                canvas.drawText(text, cx, cy + 21f * density, paint)
+                if (Build.VERSION.SDK_INT >= 33 && bead != null) {
+                    if (canvas.isHardwareAccelerated) blur?.draw(canvas, frame)
+                    canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
+                } else {
+                    canvas.drawCircle(width / 2f, height / 2f, box.corner, paint)
+                    canvas.drawBitmap(glyph, 0f, 0f, null)
+                }
             }
         }
     }
 
-    private const val SIZE = 84f
+    /** Room for the shadow and the coloured light around the bead. */
+    private const val MARGIN = 8f
+    private const val BEAD = 60f
+    private const val SIZE = BEAD + 2 * MARGIN
+
+    /** Little: the clear edge shows what is behind it. */
+    private const val BLUR = 4f
 }

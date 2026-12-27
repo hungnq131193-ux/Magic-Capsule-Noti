@@ -7,6 +7,8 @@ import android.media.AudioManager
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
@@ -52,12 +54,15 @@ internal class CallWatch(
     private var lateRing: Job? = null
     private var on = false
 
-    /** A call already pressed here; apps post it a few times more before they notice. */
-    private var handled: String? = null
-    private var handledUntil = 0L
     private var dialer: String? = null
     private val audio = service.getSystemService(AudioManager::class.java)
     private var modeListener: AudioManager.OnModeChangedListener? = null
+    private val sessions = service.getSystemService(MediaSessionManager::class.java)
+    private val sessionListener = MediaSessionManager.OnActiveSessionsChangedListener { onSessions(it.orEmpty()) }
+
+    /** The phone has a call, whatever its state, and whether that call was already talking or dialing. */
+    private var phoneCall = false
+    private var talked = false
 
     fun start() {
         stop()
@@ -91,6 +96,13 @@ internal class CallWatch(
         if (Build.VERSION.SDK_INT >= 31) {
             modeListener = AudioManager.OnModeChangedListener(::onMode).also { audio.addOnModeChangedListener(service.mainExecutor, it) }
         }
+        try {
+            val me = ComponentName(service, service.javaClass)
+            sessions.addOnActiveSessionsChangedListener(sessionListener, me, Handler(Looper.getMainLooper()))
+            onSessions(sessions.getActiveSessions(me))
+        } catch (e: SecurityException) {
+            note(Lang.pick("không đọc được phiên cuộc gọi", "call session not readable") + ": $e")
+        }
         // A call may be ringing already.
         val now = try {
             service.activeNotifications
@@ -106,6 +118,9 @@ internal class CallWatch(
         lateRing?.cancel()
         if (Build.VERSION.SDK_INT >= 31) modeListener?.let(audio::removeOnModeChangedListener)
         modeListener = null
+        sessions.removeOnActiveSessionsChangedListener(sessionListener)
+        phoneCall = false
+        talked = false
         CallButtons.hide()
     }
 
@@ -132,7 +147,9 @@ internal class CallWatch(
         val call = NotifReader.callActions(n)
         var ring = GripRules.ring(isCall, callType, call.answer != null, call.decline != null, call.hangUp != null, fullScreen != null)
         // The phone's own dialer may ring with a bare notification.
-        if (ring == GripRules.Ring.NONE && isDialer && callType == 0 && call.labels.isEmpty() && ringing()) ring = GripRules.Ring.OPEN_ONLY
+        if (ring == GripRules.Ring.NONE && isDialer && callType == 0 && call.labels.isEmpty() &&
+            audio.mode == AudioManager.MODE_RINGTONE
+        ) ring = GripRules.Ring.OPEN_ONLY
         // Taken on the app's own screen, while its notification still looks like ringing.
         if (ring == GripRules.Ring.OPEN_ONLY && audio.mode == AudioManager.MODE_IN_COMMUNICATION) ring = GripRules.Ring.NONE
         val what = "$pkg type=$callType [${call.labels.joinToString("|")}]"
@@ -144,16 +161,23 @@ internal class CallWatch(
         }
         // A phone call keeps its buttons when an app calls at the same time.
         if (!isDialer && CallButtons.showing == PHONE) return
-        if (key == handled && SystemClock.uptimeMillis() < handledUntil) return
-        val headset = isDialer && telecom() != null
+        if (isDialer) CallButtons.sameCall(key, sbn.key)
+        // Also on the phone already, answered elsewhere: a button here could only hang up.
+        if (CallButtons.isTaken(service, key) || CallButtons.isTaken(service, sbn.key) ||
+            isDialer && audio.mode == AudioManager.MODE_IN_CALL
+        ) {
+            CallButtons.hide(key)
+            return
+        }
+        val headset = isDialer && !GripRules.talking(audio.mode) && telecom() != null
         val open = if (call.answer == null && !headset) fullScreen ?: n.contentIntent ?: return else null
         val answer = call.answer ?: open
         val decline = call.decline
         val fresh = CallButtons.showing != key
         val shown = CallButtons.show(
             service, key, if (open != null) R.string.grip_open else R.string.grip_answer,
-            answer = { if (answer != null) press(key, answer) else headsetKey(decline = false) },
-            decline = if (decline != null) ({ press(key, decline) }) else if (headset) ({ headsetKey(decline = true) }) else null,
+            answer = { if (answer != null) press(answer, answered = true, key, sbn.key) else headsetKey(decline = false) },
+            decline = if (decline != null) ({ press(decline, answered = false, key, sbn.key) }) else if (headset) ({ headsetKey(decline = true) }) else null,
         )
         if (fresh) {
             note(
@@ -169,25 +193,43 @@ internal class CallWatch(
     }
 
     private fun over(key: String) {
-        if (handled == key) handled = null
-        CallButtons.hide(key)
+        CallButtons.over(key)
     }
 
     private fun isDialer(pkg: String) = pkg == dialer || pkg.endsWith(".incallui") || pkg == TELECOM
 
-    private fun ringing() = audio.mode == AudioManager.MODE_RINGTONE
+    private fun ringing() = GripRules.ringing(audio.mode, audio.ringerMode, phoneCall, talked)
+
+    /** On vibrate or silent the audio mode stays normal while it rings; only the system's call control tells. */
+    private fun onSessions(active: List<MediaController>) {
+        if (!on) return
+        val up = active.any { it.packageName == TELECOM }
+        if (up == phoneCall) return
+        phoneCall = up
+        talked = up && GripRules.talking(audio.mode)
+        if (!up) CallButtons.forget(PHONE)
+        if (ringing()) awaitButtons() else if (!up) over(PHONE)
+    }
 
     private fun onMode(mode: Int) {
+        if (!on) return
         lateRing?.cancel()
-        if (mode != AudioManager.MODE_RINGTONE) {
-            over(PHONE)
+        note(Lang.pick("chế độ âm thanh", "audio mode") + ": $mode")
+        if (phoneCall && GripRules.talking(mode)) talked = true
+        if (!ringing()) {
+            CallButtons.hide(PHONE)
             if (mode == AudioManager.MODE_IN_COMMUNICATION && CallButtons.openOnly) CallButtons.hide()
             return
         }
-        // It rings and no notification says so: the phone's dialer draws the call by itself.
+        awaitButtons()
+    }
+
+    /** It rings and no notification says so: the phone's dialer draws the call by itself. */
+    private fun awaitButtons() {
+        lateRing?.cancel()
         lateRing = scope.launch {
             delay(LATE_RING_MS)
-            if (!ringing() || CallButtons.showing != null || handled == PHONE || telecom() == null) return@launch
+            if (!ringing() || CallButtons.showing != null || CallButtons.isTaken(service, PHONE) || telecom() == null) return@launch
             val shown = CallButtons.show(service, PHONE, R.string.grip_answer, { headsetKey(decline = false) }, { headsetKey(decline = true) })
             note(Lang.pick("chuông không kèm thông báo", "ringing without a notification") + ": shown=$shown")
         }
@@ -195,32 +237,30 @@ internal class CallWatch(
 
     /** The system's own control of a phone call; exists only during one. */
     private fun telecom(): MediaController? = try {
-        service.getSystemService(MediaSessionManager::class.java)
-            .getActiveSessions(ComponentName(service, service.javaClass)).firstOrNull { it.packageName == TELECOM }
+        sessions.getActiveSessions(ComponentName(service, service.javaClass)).firstOrNull { it.packageName == TELECOM }
     } catch (e: SecurityException) {
         note(Lang.pick("không đọc được phiên cuộc gọi", "call session not readable") + ": $e")
         null
     }
 
-    private fun press(key: String, intent: PendingIntent) {
+    private fun press(intent: PendingIntent, answered: Boolean, vararg keys: String) {
         val ok = DropCard.sendFrom(service, intent, null)
-        note(Lang.pick("đã bấm", "pressed") + ": sent=$ok")
-        done(key, ok)
+        note((if (answered) Lang.pick("đã bấm nghe", "pressed answer") else Lang.pick("đã bấm từ chối", "pressed decline")) + ": sent=$ok")
+        done(ok, answered, *keys)
     }
 
     /** [ok] false: the buttons may come back with the next post. */
-    private fun done(key: String, ok: Boolean) {
-        if (ok) {
-            handled = key
-            handledUntil = SystemClock.uptimeMillis() + HANDLED_MS
-        }
+    private fun done(ok: Boolean, answered: Boolean, vararg keys: String) {
+        val card = CardPresenter.current?.takeIf { it.incomingCall }?.key
+        if (ok) CallButtons.taken(service, listOfNotNull(*keys, card), answered)
         hideCard()
     }
 
     private fun headsetKey(decline: Boolean) {
         val call = telecom()
         val t = SystemClock.uptimeMillis()
-        val ok = if (call == null) {
+        // Once the call is on, the same key hangs up or mutes.
+        val ok = if (call == null || GripRules.talking(audio.mode)) {
             false
         } else if (decline) {
             // No release after it: some phones would take that for a press.
@@ -235,7 +275,7 @@ internal class CallWatch(
                 .map { call.dispatchMediaButtonEvent(KeyEvent(t, t, it, KeyEvent.KEYCODE_HEADSETHOOK, 0)) }.all { it }
         }
         note((if (decline) Lang.pick("phím tai nghe từ chối", "headset key decline") else Lang.pick("phím tai nghe nghe máy", "headset key answer")) + ": $ok")
-        done(PHONE, ok)
+        done(ok, !decline, PHONE)
     }
 
     /** The glass banner of the same call. */
@@ -247,7 +287,6 @@ internal class CallWatch(
         private const val PHONE = "phone"
         private const val TELECOM = "com.android.server.telecom"
         private const val LATE_RING_MS = 600L
-        private const val HANDLED_MS = 10_000L
         private const val LOG_LINES = 15
 
         private val _log = MutableStateFlow<List<String>>(emptyList())

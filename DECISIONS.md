@@ -744,3 +744,6 @@ Các quyết định agent tự đưa ra khi thực thi kế hoạch. Mục mớ
 ### 1.1.0 test 3 (vc144) — báo bản mới trên thanh trạng thái
 - Trước đây chỉ kiểm tra GitHub khi mở app. Nay `OtaUpdater.watch` chạy trong trình nghe thông báo có sẵn: 24 giờ một lần (người dùng chọn), chỉ lúc màn hình sáng, lỗi mạng thì thử lại sau 30 phút. Mỗi bản chỉ báo một lần; đã thấy hộp thoại trong app thì không báo nữa. Không thêm quyền, dịch vụ hay báo thức; đổi lại, chưa cấp quyền Truy cập thông báo thì chỉ biết bản mới khi mở app.
 - Người dùng duyệt bản thử 3, đưa 1.1.0 lên GitHub 2026-12-26. Nội dung bản phát hành nay lấy từ `CHANGELOG.md` (chỉ chứa bản mới nhất, song ngữ); quy trình dừng nếu số phiên bản trong đó không khớp.
+
+## 2026-12-27 — 1.1.1 (nút cuộc gọi kính lỏng, không cúp nhầm)
+- Bản thử 1–4 (vc149) sửa nút cuộc gọi; rà soát lần cuối (vc150) thêm `grip/TakenCalls` (toán thuần, có test): dấu "đã nghe / đã từ chối" nay bị xóa khi cuộc gọi kết thúc (hết đàm thoại 3 giây). Trước đó dấu chỉ bị xóa khi có ai hỏi tới, nên cuộc gọi mới cùng khóa thông báo bị ẩn nút nếu gọi lại trong 20 giây hoặc đến lúc đang nghe cuộc gọi khác.

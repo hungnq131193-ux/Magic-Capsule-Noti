@@ -349,10 +349,12 @@ object DropCard {
 
         override fun fire(action: Notification.Action): Boolean = send(action.actionIntent, null)
 
-        override fun fireIntent(intent: PendingIntent?): Boolean {
-            // The call is taken care of here, so the buttons beside the thumb go too.
+        override fun fireIntent(intent: PendingIntent?, key: String, answered: Boolean): Boolean {
+            val ok = send(intent, null)
+            // The call is taken care of here, so the buttons beside the thumb go too and stay away.
+            if (ok) CallButtons.taken(ctx, listOfNotNull(key, CallButtons.showing), answered)
             CallButtons.hide()
-            return send(intent, null)
+            return ok
         }
 
         private fun send(intent: PendingIntent?, fill: Intent?): Boolean = sendFrom(ctx, intent, fill)

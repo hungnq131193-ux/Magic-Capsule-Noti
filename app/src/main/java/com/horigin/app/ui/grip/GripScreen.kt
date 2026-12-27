@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -43,6 +44,7 @@ import com.horigin.app.grip.GripRules
 import com.horigin.app.grip.GripSense
 import com.horigin.app.oem.OemIntents
 import com.horigin.app.overlay.CallButtons
+import com.horigin.app.overlay.HonorGlass
 import com.horigin.app.sources.NotifListener
 import com.horigin.app.ui.common.CardTitle
 import com.horigin.app.ui.common.GlassButton
@@ -54,6 +56,7 @@ import com.horigin.app.ui.common.SettingSwitch
 import com.horigin.app.ui.common.WarningCard
 
 private const val TRY_KEY = "try"
+private const val TRY_MS = 20_000L
 
 @Composable
 fun GripScreen(settings: SettingsData, notifAccess: Boolean, resumeTick: Int) {
@@ -68,7 +71,7 @@ fun GripScreen(settings: SettingsData, notifAccess: Boolean, resumeTick: Int) {
         onPauseOrDispose { GripSense.release(context, user) }
     }
 
-    HandCard(reading, overlay)
+    HandCard(settings, reading, overlay)
     if (settings.gripEnabled && !notifAccess) {
         NeedCard(R.string.grip_need_access, R.string.perm_grant_action) {
             OemIntents.startOrDetails(context, Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
@@ -116,14 +119,40 @@ fun GripScreen(settings: SettingsData, notifAccess: Boolean, resumeTick: Int) {
             range = 100 - GripRules.LOWEST..100 - GripRules.HIGHEST,
             label = { stringResource(R.string.grip_height_val, it) },
         ) { AppSettings.edit { copy(gripHeight = 100 - it) } }
+        OrderRow(R.string.grip_order_one, R.string.grip_order_top, R.string.grip_order_bottom, settings.gripAnswerTop) {
+            AppSettings.edit { copy(gripAnswerTop = it) }
+        }
+        // Only the phone's own report knows of two hands.
+        if (settings.gripMode == GripRules.AUTO) {
+            OrderRow(R.string.grip_order_both, R.string.grip_order_left, R.string.grip_order_right, settings.gripAnswerLeft) {
+                AppSettings.edit { copy(gripAnswerLeft = it) }
+            }
+        }
+        HintText(stringResource(R.string.grip_order_hint))
     }
 
     LogCard(settings, reading, overlay)
 }
 
-/** The phone in the hand, and a try-out of the buttons. */
+/** Where Answer goes; [first] is what [firstOn] = true stands for. */
 @Composable
-private fun HandCard(reading: GripSense.Reading, overlay: Boolean) {
+private fun OrderRow(title: Int, first: Int, second: Int, firstOn: Boolean, onChange: (Boolean) -> Unit) {
+    Text(
+        stringResource(title),
+        Modifier.padding(top = 10.dp),
+        fontSize = 13.5.sp,
+        color = MaterialTheme.colorScheme.onSurface,
+    )
+    Segments(
+        listOf(stringResource(first), stringResource(second)),
+        if (firstOn) 0 else 1,
+        Modifier.padding(vertical = 8.dp),
+    ) { onChange(it == 0) }
+}
+
+/** The phone in the hand with both buttons where they will be, and a try-out of them. */
+@Composable
+private fun HandCard(settings: SettingsData, reading: GripSense.Reading, overlay: Boolean) {
     val context = LocalContext.current
     val ink = MaterialTheme.colorScheme.onSurface
     val lit = MaterialTheme.colorScheme.primary
@@ -141,6 +170,14 @@ private fun HandCard(reading: GripSense.Reading, overlay: Boolean) {
                 val gap = 8.dp.toPx()
                 val both = reading.hand == GripRules.HANDS_BOTH
                 val round = CornerRadius(mark.width / 2)
+                val side = GripRules.side(settings.gripMode, reading.hand, CallButtons.lastSide ?: settings.gripSide)
+                val button = wide * 0.2f
+                val spots = GripRules.place(
+                    side, wide.toInt(), high.toInt(), settings.gripHeight,
+                    button.toInt(), (button * 0.2f).toInt(), (button * 0.4f).toInt(), settings.gripAnswerTop, settings.gripAnswerLeft,
+                )
+                drawCircle(Color(CallButtons.ANSWER), button / 2, Offset(left + spots.answerX, spots.answerY.toFloat()))
+                drawCircle(Color(CallButtons.DECLINE), button / 2, Offset(left + spots.declineX, spots.declineY.toFloat()))
                 drawRoundRect(if (both || reading.hand == GripRules.HAND_LEFT) lit else dim, Offset(left - gap - mark.width, top), mark, round)
                 drawRoundRect(if (both || reading.hand == GripRules.HAND_RIGHT) lit else dim, Offset(left + wide + gap, top), mark, round)
             }
@@ -187,7 +224,9 @@ private fun tryOut(context: Context) {
     fun tell(text: Int) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
     // Never in the place of a real call.
     if (CallButtons.showing.let { it != null && it != TRY_KEY }) return
-    CallButtons.show(context, TRY_KEY, R.string.grip_answer, { tell(R.string.grip_try_answered) }, { tell(R.string.grip_try_declined) })
+    CallButtons.show(
+        context, TRY_KEY, R.string.grip_answer, { tell(R.string.grip_try_answered) }, { tell(R.string.grip_try_declined) }, TRY_MS,
+    )
 }
 
 @Composable
@@ -212,7 +251,8 @@ private fun LogCard(settings: SettingsData, reading: GripSense.Reading, overlay:
                 val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName
                 val report = "Magic Capsule Noti $version, AI FreeGrip\n" +
                     "${Build.MODEL}, Android ${Build.VERSION.RELEASE} (${Build.DISPLAY})\n" +
-                    "$reading\non=${settings.gripEnabled} side=${settings.gripMode} overlay=$overlay " +
+                    "$reading\non=${settings.gripEnabled} side=${settings.gripMode} answerTop=${settings.gripAnswerTop} " +
+                    "answerLeft=${settings.gripAnswerLeft} glass=${HonorGlass.state} ${HonorGlass.failure} overlay=$overlay " +
                     "access=${NotifListener.connected.value}\n" + log.joinToString("\n")
                 context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("AI FreeGrip", report))
                 Toast.makeText(context, R.string.grip_copied, Toast.LENGTH_SHORT).show()

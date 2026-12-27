@@ -1,51 +1,31 @@
-## Magic Capsule Noti v1.1.0
+## Magic Capsule Noti v1.1.1
 
 ### Tiếng Việt
 
 Mới
-- Tab AI FreeGrip: khi có cuộc gọi đến lúc đang dùng máy, nút Nghe / Từ chối hiện ngay bên tay đang cầm. Dùng cho số thường, Zalo, Messenger, Telegram.
-- Đổi tay thì nút chuyển bên theo; cầm hai tay thì mỗi bên một nút. Có thể cố định Trái / Phải và chỉnh độ cao. Tự nhận tay cầm cần máy HONOR có AI FreeGrip; máy khác vẫn dùng được khi chọn Trái / Phải.
-- Hai ngôn ngữ: Tiếng Việt và English, chọn ở tab Hệ thống (Android 13 trở lên; máy cũ hơn theo ngôn ngữ máy).
-- Tự báo trên thanh trạng thái khi GitHub có bản mới, kiểm tra 24 giờ một lần, mỗi bản báo một lần.
-
-Tiết kiệm pin
-- Không nghe thông tin pin khi màn hình tắt.
-- Thời tiết tải 10 phút một lần thay vì 5 phút.
-- Chỉ theo dõi tay cầm khi màn hình sáng và đã mở khóa; chọn Trái / Phải thì không theo dõi.
-- Bớt việc thừa mỗi lần cập nhật viên nang và khi biểu ngữ đang tắt.
+- Nút Nghe / Từ chối của AI FreeGrip có giao diện kính lỏng: chất lỏng màu trong vỏ kính trong, biểu tượng mới to và rõ hơn.
+- Tự chọn vị trí nút Nghe: ở trên hoặc ở dưới khi cầm một tay, bên trái hoặc bên phải khi cầm hai tay. Hình xem trước trong tab AI FreeGrip đổi theo ngay.
 
 Sửa lỗi
-- Cuộc gọi đi chỉ có nút Kết thúc không còn bị coi là cuộc gọi đến.
-- Khởi động lại máy lúc viên nang tắt không còn mất chuông hẹn giờ.
-- Cuối trang không còn bị thanh dưới che khi chữ to hoặc dùng 3 phím điều hướng.
-
-Dọn dẹp
-- Bỏ mã cũ không còn dùng và các đoạn trùng lặp; gói cài nhỏ hơn. Không thêm quyền trong gói cài.
-
-Cần làm sau khi cập nhật
-- Muốn dùng AI FreeGrip: mở tab này, bật công tắc và cấp các quyền app nhắc. Mặc định tính năng tắt.
+- Cuộc gọi đã nghe không còn bị cúp nhầm do nút hiện lại giữa cuộc gọi.
+- AI FreeGrip nhận cuộc gọi thường cả khi máy để rung hoặc im lặng.
+- Bấm Nghe hoặc Từ chối rồi thì nút và biểu ngữ kính không nháy lại.
+- Cuộc gọi mới của cùng một người vẫn hiện nút, kể cả khi họ gọi lại ngay hoặc lúc bạn đang nghe cuộc gọi khác.
+- Chữ trả lời đang gõ dở không còn nằm lại dưới tin nhắn của người khác.
+- Kính của máy không còn bị tắt chỉ vì vài lần chậm rải rác.
+- Máy không vẽ được kính thì dùng nút thường thay vì văng app.
 
 ### English
 
 New
-- AI FreeGrip tab: when a call comes in while you use the phone, Answer / Decline buttons appear on the side of the hand that holds it. Works for phone calls, Zalo, Messenger and Telegram.
-- Change hands and the buttons follow; hold the phone with both hands and each side gets one. You can also fix them Left / Right and set their height. Detecting the hand needs an HONOR phone with AI FreeGrip; other phones can use Left / Right.
-- Two languages: Tiếng Việt and English, chosen in the System tab (Android 13 or later; older phones follow the phone's language).
-- A status bar notification when GitHub has a new version, checked once every 24 hours and shown once per version.
-
-Battery
-- No longer listens to battery changes while the screen is off.
-- Weather downloads every 10 minutes instead of 5.
-- The holding hand is followed only while the screen is on and unlocked, and not at all with Left / Right.
-- Less work for each capsule update and while the banner is off.
+- The Answer / Decline buttons of AI FreeGrip are now liquid glass: coloured liquid in a clear glass shell, with new, larger icons.
+- Choose where Answer goes: above or below when you hold the phone in one hand, left or right when you hold it in both. The preview in the AI FreeGrip tab follows at once.
 
 Fixes
-- An outgoing call with only an End button is no longer taken for an incoming one.
-- Restarting the phone with the capsule off no longer loses a running timer.
-- The end of a page is no longer covered by the bottom bar with large text or 3-button navigation.
-
-Clean-up
-- Unused and duplicate code removed; smaller download. No new permissions in the package.
-
-After updating
-- To use AI FreeGrip, open its tab, turn on the switch and allow what the app asks for. It is off by default.
+- An answered call is no longer hung up by buttons that came back in the middle of it.
+- AI FreeGrip also sees phone calls while the phone is on vibrate or silent.
+- After Answer or Decline, the buttons and the glass banner no longer flash again.
+- A new call from the same person still brings the buttons, even if they call back at once or while you are on another call.
+- A half-typed reply no longer stays under someone else's message.
+- The phone's own glass is no longer given up after a few slow moments far apart.
+- A phone that cannot draw the glass gets plain buttons instead of a crash.

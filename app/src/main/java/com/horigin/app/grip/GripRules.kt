@@ -1,5 +1,7 @@
 package com.horigin.app.grip
 
+import android.media.AudioManager
+
 /** Pure rules of the call buttons: which side, where on the screen, and whether a notification is a ringing call. */
 object GripRules {
     /** Values of the setting; the first follows the hand. */
@@ -23,7 +25,7 @@ object GripRules {
 
     enum class Ring { NONE, BUTTONS, OPEN_ONLY }
 
-    class Spots(val answerX: Int, val answerY: Int, val declineX: Int, val declineY: Int)
+    data class Spots(val answerX: Int, val answerY: Int, val declineX: Int, val declineY: Int)
 
     /** Side of the buttons. Lying on a table or unknown = they stay on the [last] side. */
     fun side(mode: Int, hand: Int, last: Int): Int = when {
@@ -34,16 +36,29 @@ object GripRules {
         else -> last
     }
 
-    /** Middle points of both buttons. */
-    fun place(side: Int, width: Int, height: Int, heightPercent: Int, size: Int, gap: Int, edge: Int): Spots {
+    /** Middle points of both buttons. [answerTop] counts for one hand, [answerLeft] for both hands. */
+    fun place(
+        side: Int, width: Int, height: Int, heightPercent: Int, size: Int, gap: Int, edge: Int,
+        answerTop: Boolean, answerLeft: Boolean,
+    ): Spots {
         val near = edge + size / 2
         val half = (size + gap) / 2
         // On its side the screen is so low that the lowest place would push a button out.
         val y = (height * heightPercent / 100).coerceIn(half + near, maxOf(half + near, height - half - near))
-        if (side == SPLIT) return Spots(width - near, y, near, y)
+        if (side == SPLIT) return if (answerLeft) Spots(near, y, width - near, y) else Spots(width - near, y, near, y)
         val x = if (side == LEFT) near else width - near
-        return Spots(x, y + half, x, y - half)
+        return if (answerTop) Spots(x, y - half, x, y + half) else Spots(x, y + half, x, y - half)
     }
+
+    /** Audio modes of a call that is dialing or on. */
+    fun talking(mode: Int) = mode != AudioManager.MODE_NORMAL && mode != AudioManager.MODE_RINGTONE
+
+    /**
+     * Whether the phone rings. The mode says so only when it is heard: on vibrate or silent it stays normal, and a
+     * [phoneCall] that has not [talked] is a ringing one. Dialing changes the mode at once.
+     */
+    fun ringing(mode: Int, ringer: Int, phoneCall: Boolean, talked: Boolean) = mode == AudioManager.MODE_RINGTONE ||
+        mode == AudioManager.MODE_NORMAL && ringer != AudioManager.RINGER_MODE_NORMAL && phoneCall && !talked
 
     /**
      * Whether a notification is a call that rings now. [callType] is `android.callType`: 1 incoming, 2 on, 3 being

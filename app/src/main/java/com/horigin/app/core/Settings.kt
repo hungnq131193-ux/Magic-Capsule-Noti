@@ -114,6 +114,10 @@ data class SettingsData(
     val gripHeight: Int = 60,
     /** Side of the last known hand, for a call that comes before the phone has reported one. */
     val gripSide: Int = GripRules.RIGHT,
+    /** Held in one hand: Answer above Decline instead of below it. */
+    val gripAnswerTop: Boolean = false,
+    /** Held in both hands: Answer on the left instead of the right. */
+    val gripAnswerLeft: Boolean = false,
 ) {
     /** Something here lives on other apps' notifications. */
     val needsListener: Boolean get() = capsuleEnabled || gripEnabled
@@ -177,6 +181,8 @@ object AppSettings {
     private val kGripMode = intPreferencesKey("grip_mode")
     private val kGripHeight = intPreferencesKey("grip_height")
     private val kGripSide = intPreferencesKey("grip_side")
+    private val kGripAnswerTop = booleanPreferencesKey("grip_answer_top")
+    private val kGripAnswerLeft = booleanPreferencesKey("grip_answer_left")
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
     private lateinit var store: DataStore<Preferences>
@@ -276,6 +282,8 @@ object AppSettings {
             gripMode = (p[kGripMode] ?: d.gripMode).coerceIn(GripRules.AUTO, GripRules.RIGHT),
             gripHeight = (p[kGripHeight] ?: d.gripHeight).coerceIn(GripRules.HIGHEST, GripRules.LOWEST),
             gripSide = (p[kGripSide] ?: d.gripSide).coerceIn(GripRules.LEFT, GripRules.SPLIT),
+            gripAnswerTop = p[kGripAnswerTop] ?: d.gripAnswerTop,
+            gripAnswerLeft = p[kGripAnswerLeft] ?: d.gripAnswerLeft,
         )
     }
 
@@ -328,5 +336,7 @@ object AppSettings {
         p[kGripMode] = s.gripMode
         p[kGripHeight] = s.gripHeight
         p[kGripSide] = s.gripSide
+        p[kGripAnswerTop] = s.gripAnswerTop
+        p[kGripAnswerLeft] = s.gripAnswerLeft
     }
 }

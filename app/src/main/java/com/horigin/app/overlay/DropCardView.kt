@@ -72,7 +72,7 @@ class DropCardView(
         fun swipeOutHorizontally(direction: Float)
         fun sendReply(action: Notification.Action, text: String): Boolean
         fun fire(action: Notification.Action): Boolean
-        fun fireIntent(intent: PendingIntent?): Boolean
+        fun fireIntent(intent: PendingIntent?, key: String, answered: Boolean): Boolean
     }
 
     private val density = resources.displayMetrics.density
@@ -171,15 +171,16 @@ class DropCardView(
         if (m != null && action != null) finishWith(host.fire(action), m)
     }
     private val declineButton = callActionButton(R.string.drop_decline, 0, Color.parseColor("#E0E53935")) {
-        val pi = model?.decline
-        if (pi != null) host.fireIntent(pi)
+        val m = model
+        val pi = m?.decline
+        if (m != null && pi != null) host.fireIntent(pi, m.key, answered = false)
         host.leave()
     }
     private val answerButton = callActionButton(R.string.drop_answer, R.drawable.ic_drop_call, Color.parseColor("#EB20B86B")) {
         val m = model
         val pi = m?.answer
         if (pi != null) {
-            if (!host.fireIntent(pi)) m.onOpen()
+            if (!host.fireIntent(pi, m.key, answered = true)) m.onOpen()
         } else {
             m?.onOpen()
         }
@@ -395,6 +396,8 @@ class DropCardView(
         content.translationX = 0f
         content.alpha = 0f
         setShift(0f)
+        // Half an answer to one person must not wait under the message of another.
+        input.text.clear()
     }
 
     private fun place(dx: Float, dy: Float) {
